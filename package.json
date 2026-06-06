@@ -6,7 +6,8 @@
   "license": "MIT",
   "scripts": {
     "setup": "npm i && cd frontend && npm i && cd ../bff && npm i && cd ../backend && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt",
-    "dev": "concurrently -n BFF,FRONT,PY -c cyan,magenta,yellow \"npm run dev:bff\" \"npm run dev:frontend\" \"npm run dev:python\"",
+    "dev": "npm run build:frontend && concurrently -n BFF,PY -c cyan,yellow \"npm run dev:bff\" \"npm run dev:python\"",
+    "dev:hmr": "concurrently -n BFF,FRONT,PY -c cyan,magenta,yellow \"npm run dev:bff\" \"npm run dev:frontend\" \"npm run dev:python\"",
     "dev:bff": "cd bff && node --watch server.js",
     "dev:frontend": "cd frontend && npx vite",
     "dev:python": "cd backend && .venv/bin/uvicorn main:app --reload --port 8000",

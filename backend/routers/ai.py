@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from models.schemas import ChatRequest
 from models.prompts import MONTHLY_SUMMARY, ANOMALY, CHAT_SYSTEM, INVESTMENT_ANALYSIS, MEME_ROAST
-from services import ollama_client
+from services import ollama_client, llm as llm_client
 
 router = APIRouter(prefix='/ai', tags=['ai'])
 
@@ -33,7 +33,7 @@ async def chat(req: ChatRequest):
     ]
 
     async def event_stream():
-        async for chunk in ollama_client.stream(messages, thinking=False):
+        async for chunk in llm_client.stream(messages, thinking=False):
             yield f'data: {json.dumps({"content": chunk})}\n\n'
         yield 'data: [DONE]\n\n'
 
@@ -64,7 +64,7 @@ async def roast(body: dict):
         # Two short Hinglish lines need little, but Qwen3 needs headroom so the
         # punchline isn't cut off. Thinking is disabled in the client via
         # /no_think, so these tokens go to the actual roast.
-        content = await ollama_client.complete(messages, thinking=False, max_tokens=160)
+        content = await llm_client.complete(messages, thinking=False, max_tokens=160)
     except Exception as e:
         raise HTTPException(status_code=503, detail=str(e))
 
@@ -157,5 +157,5 @@ async def investment_analysis(body: dict):
         ret_pct=ret_pct,
     )
     messages = [{'role': 'user', 'content': prompt}]
-    content  = await ollama_client.complete(messages, thinking=True)
+    content  = await llm_client.complete(messages, thinking=True)
     return {'content': content}
