@@ -11,6 +11,12 @@ _SINGLE_FB  = os.getenv("OLLAMA_FALLBACK_MODEL")
 if _SINGLE_FB and _SINGLE_FB not in FALLBACKS:
     FALLBACKS.insert(0, _SINGLE_FB)
 
+# How many tokens the model may generate. Qwen3 is a reasoning model; even with
+# thinking disabled it needs real headroom to finish an answer. The old value
+# (280 for streaming, 80 for the roast) was small enough that any stray
+# reasoning ate the whole budget and the visible answer came back empty.
+NUM_PREDICT = int(os.getenv("OLLAMA_NUM_PREDICT", "1024"))
+
 
 def _model_family(model_name: str) -> str:
     """Return a normalised family string for capability gating."""
@@ -29,33 +35,68 @@ def _model_family(model_name: str) -> str:
 
 
 def _supports_think_field(model_name: str) -> bool:
-    """Only qwen3-family models support the Ollama 'think' boolean API field."""
-    return _model_family(model_name) == 'qwen3'
-
-
-def _supports_think_tokens(model_name: str) -> bool:
-    """Only qwen3-family models use <|think|> / <think> tokens."""
+    """qwen3-family models accept the Ollama 'think' boolean API field."""
     return _model_family(model_name) == 'qwen3'
 
 
 def _strip_thinking(text: str) -> str:
-    return re.sub(r'<think>.*?</think>', '', text, flags=re.DOTALL).strip()
+    """Remove <think>...</think> blocks (closed or trailing-unclosed)."""
+    if not text:
+        return ''
+    text = re.sub(r'<think>.*?</think>', '', text, flags=re.DOTALL)
+    # Drop an unterminated opening block and everything after it.
+    open_idx = text.find('<think>')
+    if open_idx != -1:
+        text = text[:open_idx]
+    return text.strip()
 
 
-def _inject_thinking(messages: list[dict], model_name: str) -> list[dict]:
-    """Inject model-specific thinking tokens only when the model supports them."""
-    if not _supports_think_tokens(model_name):
+def _apply_think_switch(messages: list[dict], model_name: str, thinking: bool) -> list[dict]:
+    """Qwen3 honours the `/think` and `/no_think` soft switches placed in the
+    conversation. The most recent switch wins, so we append it to the last user
+    message. This is the reliable way to turn reasoning off regardless of the
+    Ollama version (the `think` boolean is only respected by newer builds).
+    """
+    if _model_family(model_name) != 'qwen3':
         return messages
+    token = '/think' if thinking else '/no_think'
     msgs = [m.copy() for m in messages]
-    for m in msgs:
-        if m['role'] == 'system':
-            m['content'] = '<|think|>\n' + m['content']
+    for m in reversed(msgs):
+        if m.get('role') == 'user':
+            if token not in m['content']:
+                m['content'] = f"{m['content']}\n\n{token}"
             return msgs
-    return [{'role': 'system', 'content': '<|think|>'}] + msgs
+    # No user message — fall back to the system message.
+    for m in msgs:
+        if m.get('role') == 'system':
+            m['content'] = f"{m['content']}\n\n{token}"
+            return msgs
+    return msgs
+
+
+def _sampling(thinking: bool, max_tokens: int) -> dict:
+    """Qwen3's officially recommended sampling settings, by mode."""
+    if thinking:
+        return {'temperature': 0.6, 'top_p': 0.95, 'top_k': 20, 'min_p': 0.0,
+                'num_predict': max_tokens}
+    return {'temperature': 0.7, 'top_p': 0.8, 'top_k': 20, 'min_p': 0.0,
+            'num_predict': max_tokens}
+
+
+def _build_payload(messages, model, thinking, max_tokens, stream):
+    payload: dict = {
+        'model':    model,
+        'messages': _apply_think_switch(messages, model, thinking),
+        'stream':   stream,
+        'options':  _sampling(thinking, max_tokens),
+    }
+    if _supports_think_field(model):
+        payload['think'] = thinking
+    return payload
 
 
 async def _post(client, payload):
-    """Try primary model; if 404, walk the fallback chain."""
+    """Try the primary model; if it 404s (not pulled), walk the fallback chain."""
     tried = [payload['model']]
     try:
         r = await client.post(OLLAMA_URL, json=payload)
@@ -64,13 +105,14 @@ async def _post(client, payload):
     except httpx.HTTPStatusError as e:
         if e.response.status_code != 404:
             raise
-    # Walk fallbacks
     for fb in FALLBACKS:
         if fb in tried:
             continue
         tried.append(fb)
         try:
-            payload = {**payload, 'model': fb}
+            payload = _build_payload(payload['messages'], fb,
+                                     payload.get('think', False),
+                                     payload['options']['num_predict'], False)
             r = await client.post(OLLAMA_URL, json=payload)
             r.raise_for_status()
             return r
@@ -81,54 +123,62 @@ async def _post(client, payload):
 
 
 async def complete(messages: list[dict], thinking: bool = False, max_tokens: int = 1024) -> str:
-    msgs = _inject_thinking(messages, MODEL) if thinking else messages
-    payload: dict = {
-        'model':   MODEL,
-        'messages': msgs,
-        'stream':  False,
-        'options': {'temperature': 0.7, 'top_p': 0.95, 'top_k': 64, 'num_predict': max_tokens},
-    }
-    if _supports_think_field(MODEL):
-        payload['think'] = thinking
+    payload = _build_payload(messages, MODEL, thinking, max_tokens, stream=False)
     async with httpx.AsyncClient(timeout=180.0) as client:
         try:
             r = await _post(client, payload)
-            return _strip_thinking(r.json()['message']['content'])
+            return _strip_thinking(r.json().get('message', {}).get('content', ''))
         except httpx.ConnectError:
-            raise RuntimeError(f'Ollama not running — start with: ollama serve, then: ollama pull {MODEL}')
+            raise RuntimeError(
+                f'Ollama not reachable at {OLLAMA_BASE} — run `ollama serve`, then `ollama pull {MODEL}`'
+            )
 
 
-async def stream(messages: list[dict], thinking: bool = False) -> AsyncGenerator[str, None]:
-    msgs = _inject_thinking(messages, MODEL) if thinking else messages
-    payload: dict = {
-        'model':   MODEL,
-        'messages': msgs,
-        'stream':  True,
-        # Shorter answers — the MemeBot wants punchy, numbers-first replies.
-        # 280 tokens is enough for a 4-6 line answer with bullets and numbers.
-        'options': {'temperature': 0.55, 'top_p': 0.9, 'top_k': 40, 'num_predict': 280},
-    }
-    if _supports_think_field(MODEL):
-        payload['think'] = thinking
+async def stream(messages: list[dict], thinking: bool = False,
+                 max_tokens: int | None = None) -> AsyncGenerator[str, None]:
+    payload = _build_payload(messages, MODEL, thinking,
+                             max_tokens or NUM_PREDICT, stream=True)
     in_think = False
-    async with httpx.AsyncClient(timeout=180.0) as client:
-        async with client.stream('POST', OLLAMA_URL, json=payload) as r:
-            async for line in r.aiter_lines():
-                if not line:
-                    continue
-                parsed = json.loads(line)
-                msg    = parsed.get('message', {})
-                chunk  = msg.get('content', '')
-                # Some models emit a separate 'thinking' field during reasoning phase
-                if not chunk and msg.get('thinking'):
-                    continue  # skip thinking-only chunks silently
-                if '<think>' in chunk:
-                    in_think = True
-                if in_think:
-                    if '</think>' in chunk:
-                        in_think = False
-                        chunk = chunk.split('</think>')[-1]
-                    else:
+    yielded_any = False
+    try:
+        async with httpx.AsyncClient(timeout=180.0) as client:
+            async with client.stream('POST', OLLAMA_URL, json=payload) as r:
+                if r.status_code != 200:
+                    body = (await r.aread()).decode('utf-8', 'ignore')[:300]
+                    yield f'[AI error: Ollama HTTP {r.status_code} — {body}]'
+                    return
+                async for line in r.aiter_lines():
+                    if not line:
                         continue
-                if chunk:
-                    yield chunk
+                    try:
+                        parsed = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    msg   = parsed.get('message', {})
+                    chunk = msg.get('content', '')
+                    # Reasoning may arrive in a separate 'thinking' field — skip it.
+                    if not chunk and msg.get('thinking'):
+                        continue
+                    # Or inline as <think>...</think> — strip those segments.
+                    if '<think>' in chunk:
+                        in_think = True
+                    if in_think:
+                        if '</think>' in chunk:
+                            in_think = False
+                            chunk = chunk.split('</think>')[-1]
+                        else:
+                            continue
+                    if chunk:
+                        yielded_any = True
+                        yield chunk
+    except httpx.ConnectError:
+        yield f'[AI unavailable: Ollama not reachable at {OLLAMA_BASE}. Run `ollama serve`.]'
+        return
+    except httpx.HTTPError as e:
+        yield f'[AI error: {type(e).__name__}: {e}]'
+        return
+    if not yielded_any:
+        # Model returned only reasoning / empty content — tell the user instead
+        # of leaving the bubble blank ("No response").
+        yield ("I couldn't produce an answer for that one — try rephrasing, "
+               "or ask about a specific category, month, or merchant.")

@@ -61,9 +61,10 @@ async def roast(body: dict):
     prompt = MEME_ROAST.format(intent=intent, fact=fact[:500])
     messages = [{'role': 'user', 'content': prompt}]
     try:
-        # Two short Hinglish lines need ~80 tokens. Give some headroom for
-        # qwen3 to settle on the punchline.
-        content = await ollama_client.complete(messages, thinking=False, max_tokens=80)
+        # Two short Hinglish lines need little, but Qwen3 needs headroom so the
+        # punchline isn't cut off. Thinking is disabled in the client via
+        # /no_think, so these tokens go to the actual roast.
+        content = await ollama_client.complete(messages, thinking=False, max_tokens=160)
     except Exception as e:
         raise HTTPException(status_code=503, detail=str(e))
 
