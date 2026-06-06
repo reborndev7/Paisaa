@@ -6,7 +6,7 @@ Self-hostable, multi-user personal finance app.
 - Per-user **encrypted** SQLite database (one file per user, AES-256-GCM on
   sensitive fields)
 - Track expenses, income, recurring payments, loans, mutual funds, stocks
-- Optional AI assistant (Ollama) for natural-language Q&A over your data
+- Optional AI assistant (Grok primary, Ollama fallback) for natural-language Q&A over your data
 - Free to use, free to deploy — Vercel for the frontend, Railway for the
   backend
 
@@ -35,7 +35,7 @@ Self-hostable, multi-user personal finance app.
                                      │  Railway (Docker)              │
                                      │  • FastAPI                     │
                                      │  • yfinance, pandas, scipy     │
-                                     │  • Ollama proxy                │
+                                     │  • LLM gateway (Grok → Ollama) │
                                      └────────────────────────────────┘
 ```
 
@@ -51,10 +51,11 @@ cp .env.example .env
 # GOOGLE_CLIENT_SECRET. See "Configuration" below.
 
 npm run setup    # installs all three sub-projects
-npm run dev      # starts BFF (3001) + frontend (5173) + Python (8000)
+npm run dev      # single-port mode: BFF serves frontend on 3001 + Python (8000)
+# npm run dev:hmr  # optional: Vite HMR mode (3001 + 5173 + 8000)
 ```
 
-Open <http://localhost:5173>.
+Open <http://localhost:3001>.
 
 ### Generating secrets
 
@@ -68,7 +69,8 @@ openssl rand -hex 32     # → INTERNAL_API_TOKEN
 1. Go to **Google Cloud Console → APIs & Services → Credentials**.
 2. Create an **OAuth Client ID** of type **Web application**.
 3. Authorized JavaScript origins:
-   - `http://localhost:5173` (dev)
+   - `http://localhost:3001` (single-port dev)
+   - `http://localhost:5173` (only if using `npm run dev:hmr`)
    - your production frontend URL
 4. Authorized redirect URIs:
    - `http://localhost:3001/api/auth/google/callback` (dev)
@@ -108,6 +110,9 @@ and add the environment variables below.
 | ---------------------- | ----- |
 | `INTERNAL_API_TOKEN`   | same as the BFF |
 | `BFF_ORIGINS`          | `https://<bff>.up.railway.app` |
+| `GROK_API_KEY`         | optional, enables Grok as primary LLM |
+| `GROK_MODEL`           | optional, default `grok-3-mini` |
+| `GROK_BASE_URL`        | optional override (default `https://api.x.ai/v1`) |
 | `OLLAMA_BASE_URL`      | optional, points to your Ollama instance |
 
 Attach a **Railway volume** to the BFF service at `/data` — that's where the
@@ -172,6 +177,9 @@ See `.env.example` for every variable. Highlights:
 - `GOOGLE_*` — required for sign-in.
 - `ALLOWED_ORIGINS` — comma-separated. Must include your frontend URL in prod.
 - `DATA_DIR` — where SQLite files live.
+- `GROK_API_KEY` — optional. If set, Grok is used first for AI calls.
+- `GROK_MODEL` / `GROK_BASE_URL` — optional Grok model + endpoint overrides.
+- `OLLAMA_*` — optional local fallback when Grok is unavailable or errors.
 - `CATEGORY_SYNONYMS` — optional JSON to customise the AI assistant's
   keyword → category mapping.
 
@@ -189,7 +197,7 @@ See `.env.example` for every variable. Highlights:
 │   └── services/    encryption helper, running-balance, chat-context, xlsx I/O
 ├── backend/       FastAPI service   (deploys to Railway)
 │   ├── routers/     ai, analytics, investments
-│   └── services/    ollama_client, stock_prices, groww scraper
+│   └── services/    llm dispatcher, grok_client, ollama_client, stock_prices, groww scraper
 ├── data/          local SQLite files (gitignored)
 └── docker-compose.yml
 ```

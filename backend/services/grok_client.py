@@ -7,9 +7,9 @@ from __future__ import annotations
 import httpx, json, os
 from collections.abc import AsyncGenerator
 
-GROK_API_KEY = os.getenv("GROK_API_KEY", "")
-GROK_BASE    = os.getenv("GROK_BASE_URL", "https://api.x.ai/v1")
-GROK_MODEL   = os.getenv("GROK_MODEL", "grok-3-mini")   # free-tier model
+GROK_API_KEY = (os.getenv("GROK_API_KEY") or "").strip()
+GROK_BASE    = ((os.getenv("GROK_BASE_URL") or "https://api.x.ai/v1").strip().rstrip('/'))
+GROK_MODEL   = (os.getenv("GROK_MODEL") or "grok-3-mini").strip()   # free-tier model
 
 _HEADERS = lambda: {
     "Authorization": f"Bearer {GROK_API_KEY}",
