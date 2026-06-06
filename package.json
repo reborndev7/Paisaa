@@ -11,6 +11,7 @@
     "dev:frontend": "cd frontend && npx vite",
     "dev:python": "cd backend && .venv/bin/uvicorn main:app --reload --port 8000",
     "build:frontend": "cd frontend && npm run build",
+    "start": "npm run build:frontend && cd bff && node server.js",
     "audit": "npm audit --workspaces && cd backend && .venv/bin/pip-audit",
     "docker:build": "docker compose build",
     "docker:up":    "docker compose up -d",

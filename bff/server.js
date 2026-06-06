@@ -1,6 +1,7 @@
 import { config } from 'dotenv'
 import { resolve, dirname } from 'path'
 import { fileURLToPath } from 'url'
+import { existsSync } from 'fs'
 config({ path: resolve(dirname(fileURLToPath(import.meta.url)), '../.env') })
 
 import express from 'express'
@@ -57,7 +58,8 @@ app.use(cors({
   credentials: true,
 }))
 app.use(express.json({ limit: '1mb' }))
-app.use(apiLimiter)
+// Rate-limit only the API — static frontend assets must not consume the budget.
+app.use('/api', apiLimiter)
 
 // ── Public routes ───────────────────────────────────────────────────────────
 app.get('/api/health', (_req, res) => res.json({ ok: true, ts: new Date().toISOString() }))
@@ -108,6 +110,26 @@ app.use('/api', userArea)
 cron.schedule('0 3 * * *', () => {
   try { purgeExpiredSessions() } catch (e) { logger.error({ err: e.message }, 'session purge failed') }
 })
+
+// ── Single-port mode: serve the built frontend from this same server ────────
+// When the frontend has been built (frontend/dist exists), the BFF serves the
+// SPA on the SAME port as the API — no separate frontend port needed. The API
+// stays under /api; everything else falls back to index.html for the SPA
+// router. Disable explicitly with SERVE_FRONTEND=0, or point FRONTEND_DIST
+// elsewhere. In local dev with HMR you'd instead run Vite (see npm run dev),
+// which proxies /api here so the browser still only ever uses one origin.
+const FRONTEND_DIST = process.env.FRONTEND_DIST
+  ?? resolve(dirname(fileURLToPath(import.meta.url)), '../frontend/dist')
+if (process.env.SERVE_FRONTEND !== '0' && existsSync(FRONTEND_DIST)) {
+  app.use(express.static(FRONTEND_DIST))
+  // SPA fallback for any non-/api GET that didn't match a real static file.
+  app.get(/^\/(?!api(?:\/|$)).*/, (_req, res) => {
+    res.sendFile(resolve(FRONTEND_DIST, 'index.html'))
+  })
+  logger.info(`Serving frontend (single-port mode) from ${FRONTEND_DIST}`)
+} else {
+  logger.info('Frontend not bundled — API-only mode (run the frontend separately).')
+}
 
 app.use(errorHandler)
 
