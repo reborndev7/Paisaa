@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 64" fill="none">
+  <defs>
+    <linearGradient id="lg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0"   stop-color="#1B2A8E"/>
+      <stop offset=".45" stop-color="#4B6AE0"/>
+      <stop offset=".8"  stop-color="#7E63E8"/>
+      <stop offset="1"   stop-color="#D87840"/>
+    </linearGradient>
+    <radialGradient id="lhi" cx=".3" cy=".22" r=".75">
+      <stop offset="0" stop-color="#fff" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lshadow" x1="0" y1="40" x2="0" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity=".18"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#lg)"/>
+  <rect width="64" height="64" rx="16" fill="url(#lhi)"/>
+  <rect width="64" height="64" rx="16" fill="url(#lshadow)"/>
+  <g fill="none" stroke="#fff" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M21 18h22"/>
+    <path d="M21 26h22"/>
+    <path d="M21 18c8 0 12 3.6 12 8.4 0 4.8-4 8.4-12 8.4"/>
+    <path d="M21 34.8h6l15 11.2"/>
+  </g>
+  <rect x="1.5" y="1.5" width="61" height="61" rx="14.5" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="1"/>
+  <g font-family="'Bricolage Grotesque', system-ui, sans-serif">
+    <text x="80" y="37" font-size="29" font-weight="800" letter-spacing="-1.6" fill="#14102A">PAISAA</text>
+    <text x="80" y="54" font-size="9.5" font-weight="600" letter-spacing="3.2" fill="#6E6884">HISAAB · KITAAB</text>
+  </g>
+</svg>

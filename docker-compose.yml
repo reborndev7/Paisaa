@@ -1,0 +1,47 @@
+# Local production-like stack. Use `docker compose up` for end-to-end testing
+# of the same images you'll ship to Railway. The frontend is built statically
+# and served from the BFF in this compose file — change FRONTEND_URL +
+# ALLOWED_ORIGINS in your .env if you serve it separately from Vercel.
+
+services:
+  bff:
+    build:
+      context: ./bff
+    image: expense-tracker-bff
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      - NODE_ENV=production
+      - PORT=3001
+      - DATA_DIR=/data
+      - PYTHON_BACKEND_URL=http://backend:8000
+      - INTERNAL_API_TOKEN=${INTERNAL_API_TOKEN}
+      - KEY_ENCRYPTION_KEY=${KEY_ENCRYPTION_KEY}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
+      - GOOGLE_REDIRECT_URI=${GOOGLE_REDIRECT_URI}
+      - FRONTEND_URL=${FRONTEND_URL}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS}
+      - EXTRA_CSP_CONNECT=${EXTRA_CSP_CONNECT}
+      - TRUST_PROXY=${TRUST_PROXY:-1}
+    volumes:
+      - bff_data:/data
+    depends_on:
+      - backend
+
+  backend:
+    build:
+      context: ./backend
+    image: expense-tracker-backend
+    restart: unless-stopped
+    environment:
+      - INTERNAL_API_TOKEN=${INTERNAL_API_TOKEN}
+      - BFF_ORIGINS=http://bff:3001
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-qwen3:14b}
+    expose:
+      - "8000"
+
+volumes:
+  bff_data:

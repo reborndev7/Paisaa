@@ -1,0 +1,145 @@
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS expenses (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  date          TEXT    NOT NULL,
+  amount        REAL    NOT NULL CHECK(amount > 0),
+  description   TEXT    NOT NULL,
+  category      TEXT    NOT NULL,
+  payment_mode  TEXT    NOT NULL,
+  is_credit     INTEGER NOT NULL DEFAULT 0 CHECK(is_credit IN (0,1)),
+  month_key     TEXT    NOT NULL,
+  source        TEXT    NOT NULL DEFAULT 'manual'
+                        CHECK(source IN ('import','manual','recurring')),
+  created_at    TEXT    NOT NULL DEFAULT (datetime('now')),
+  updated_at    TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS income (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  date          TEXT    NOT NULL,
+  amount        REAL    NOT NULL CHECK(amount > 0),
+  description   TEXT    NOT NULL,
+  category      TEXT    NOT NULL,
+  month_key     TEXT    NOT NULL,
+  source        TEXT    NOT NULL DEFAULT 'manual',
+  created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS monthly_balance (
+  month_key     TEXT PRIMARY KEY,
+  opening_bal   REAL NOT NULL,
+  closing_bal   REAL,
+  total_expense REAL,
+  total_income  REAL,
+  credit_dues   REAL
+);
+
+CREATE TABLE IF NOT EXISTS loans (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  person            TEXT    NOT NULL,
+  direction         TEXT    NOT NULL CHECK(direction IN ('lent','borrowed')),
+  amount            REAL    NOT NULL CHECK(amount > 0),
+  description       TEXT,
+  date              TEXT    NOT NULL,
+  settled           INTEGER NOT NULL DEFAULT 0 CHECK(settled IN (0,1)),
+  settled_date      TEXT,
+  linked_expense_id INTEGER REFERENCES expenses(id) ON DELETE SET NULL,
+  linked_income_id  INTEGER REFERENCES income(id)   ON DELETE SET NULL,
+  created_at        TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS recurring_templates (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  name          TEXT    NOT NULL,
+  amount        REAL    NOT NULL CHECK(amount > 0),
+  category      TEXT    NOT NULL,
+  payment_mode  TEXT    NOT NULL,
+  day_of_month  INTEGER CHECK(day_of_month BETWEEN 1 AND 31),
+  active        INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+  created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS budgets (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  category      TEXT    NOT NULL UNIQUE,
+  monthly_limit REAL    NOT NULL CHECK(monthly_limit > 0),
+  alert_pct     INTEGER NOT NULL DEFAULT 80 CHECK(alert_pct BETWEEN 1 AND 100)
+);
+
+CREATE TABLE IF NOT EXISTS mf_holdings (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  folio_no      TEXT,
+  fund_name     TEXT    NOT NULL,
+  amc           TEXT,
+  units         REAL    NOT NULL CHECK(units >= 0),
+  nav           REAL    CHECK(nav >= 0),
+  nav_date      TEXT,
+  invested_amt  REAL    CHECK(invested_amt >= 0),
+  current_value REAL    CHECK(current_value >= 0),
+  xirr          REAL,
+  last_synced   TEXT
+);
+
+CREATE TABLE IF NOT EXISTS mf_transactions (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  folio_no      TEXT,
+  fund_name     TEXT    NOT NULL,
+  txn_date      TEXT    NOT NULL,
+  txn_type      TEXT    CHECK(txn_type IN ('Purchase','Redemption','Dividend','SIP')),
+  units         REAL,
+  nav           REAL,
+  amount        REAL,
+  balance_units REAL
+);
+
+CREATE TABLE IF NOT EXISTS stock_holdings (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  symbol            TEXT    NOT NULL UNIQUE,
+  exchange          TEXT    NOT NULL DEFAULT 'NSE',
+  company_name      TEXT,
+  quantity          REAL    NOT NULL CHECK(quantity > 0),
+  avg_buy_price     REAL    NOT NULL CHECK(avg_buy_price > 0),
+  current_price     REAL    CHECK(current_price >= 0),
+  last_price_fetched TEXT,
+  invested_amt      REAL,
+  current_value     REAL,
+  pnl               REAL,
+  pnl_pct           REAL
+);
+
+CREATE TABLE IF NOT EXISTS stock_transactions (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  symbol        TEXT    NOT NULL,
+  txn_date      TEXT    NOT NULL,
+  txn_type      TEXT    NOT NULL CHECK(txn_type IN ('BUY','SELL')),
+  quantity      REAL    NOT NULL CHECK(quantity > 0),
+  price         REAL    NOT NULL CHECK(price > 0),
+  amount        REAL    NOT NULL,
+  notes         TEXT
+);
+
+CREATE TABLE IF NOT EXISTS ai_reports (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  month_key     TEXT    NOT NULL,
+  report_type   TEXT    NOT NULL,
+  content       TEXT    NOT NULL,
+  generated_at  TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS ai_chat_history (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id    TEXT    NOT NULL,
+  role          TEXT    NOT NULL CHECK(role IN ('user','assistant')),
+  content       TEXT    NOT NULL,
+  created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_exp_month     ON expenses(month_key);
+CREATE INDEX IF NOT EXISTS idx_exp_cat       ON expenses(category);
+CREATE INDEX IF NOT EXISTS idx_exp_date      ON expenses(date);
+CREATE INDEX IF NOT EXISTS idx_inc_month     ON income(month_key);
+CREATE INDEX IF NOT EXISTS idx_loans_person  ON loans(person);
+CREATE INDEX IF NOT EXISTS idx_loans_settled ON loans(settled);
+CREATE INDEX IF NOT EXISTS idx_chat_session  ON ai_chat_history(session_id);

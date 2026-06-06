@@ -1,0 +1,260 @@
+import { Router } from 'express'
+import { calcDynamicClosing } from '../services/runningBalance.js'
+
+const PY = () => process.env.PYTHON_BACKEND_URL ?? 'http://localhost:8000'
+
+export function analyticsRouter() {
+  const r = Router()
+
+  // Summary for a given month
+  r.get('/summary/:month', (req, res) => {
+    const db = req.db
+    const mk = req.params.month
+    const bal = db.prepare('SELECT * FROM monthly_balance WHERE month_key = ?').get(mk)
+    const catBreakdown = db.prepare(
+      `SELECT category, SUM(amount) as total FROM expenses WHERE month_key = ? GROUP BY category ORDER BY total DESC`,
+    ).all(mk)
+    const prevMk = getPrevMonth(mk)
+    const prevBal = db.prepare('SELECT * FROM monthly_balance WHERE month_key = ?').get(prevMk)
+
+    const totalExp = catBreakdown.reduce((s, c) => s + c.total, 0)
+    const totalInc = db.prepare('SELECT COALESCE(SUM(amount),0) as t FROM income WHERE month_key = ?').get(mk).t
+    const savings  = totalInc > 0 ? Math.round((1 - totalExp / totalInc) * 1000) / 10 : 0
+
+    // Compute closing_bal dynamically so it stays correct even when
+    // monthly_balance.closing_bal is stale or missing (e.g. current month).
+    // Credit-mode expenses are excluded — they don't leave the bank account.
+    let openingBal = bal?.opening_bal
+    if (openingBal == null) {
+      openingBal = prevBal ? calcDynamicClosing(db, prevMk, prevBal.opening_bal) : 0
+    }
+    const dynamicClosing = calcDynamicClosing(db, mk, openingBal)
+    const liveBal = bal
+      ? { ...bal, closing_bal: dynamicClosing, total_income: totalInc, total_expense: totalExp }
+      : { month_key: mk, opening_bal: openingBal, closing_bal: dynamicClosing, total_income: totalInc, total_expense: totalExp, credit_dues: 0 }
+
+    res.json({
+      month_key: mk, balance: liveBal, prev_balance: prevBal,
+      category_breakdown: catBreakdown, total_income: totalInc,
+      total_expense: totalExp, savings_rate: savings,
+    })
+  })
+
+  r.get('/monthly-trend', (req, res) => {
+    const n = parseInt(req.query.months ?? 6)
+    const rows = req.db.prepare(`
+      SELECT month_key,
+        (SELECT COALESCE(SUM(amount),0) FROM income   WHERE month_key = m.month_key) as income,
+        (SELECT COALESCE(SUM(amount),0) FROM expenses WHERE month_key = m.month_key) as expenses
+      FROM (
+        SELECT month_key FROM monthly_balance
+        UNION
+        SELECT DISTINCT month_key FROM expenses
+        UNION
+        SELECT DISTINCT month_key FROM income
+      ) m
+      ORDER BY month_key DESC
+      LIMIT ?
+    `).all(n).reverse()
+    res.json(rows)
+  })
+
+  r.get('/category-trend', (req, res) => {
+    const db = req.db
+    const n = parseInt(req.query.months ?? 12)
+    const granularity = ['day', 'week', 'month'].includes(req.query.granularity)
+      ? req.query.granularity
+      : 'month'
+    const months = db.prepare(`
+      SELECT DISTINCT month_key FROM expenses ORDER BY month_key DESC LIMIT ?
+    `).all(n).map(r => r.month_key).reverse()
+    if (!months.length) return res.json({ months: [], series: [] })
+
+    const rows = db.prepare(`
+      SELECT month_key, date, category, amount
+      FROM expenses
+      WHERE month_key IN (${months.map(() => '?').join(',')})
+    `).all(...months)
+
+    const startOfWeek = (dateStr) => {
+      const d = new Date(`${dateStr}T00:00:00`)
+      const dow = (d.getDay() + 6) % 7
+      d.setDate(d.getDate() - dow)
+      return d.toISOString().slice(0, 10)
+    }
+
+    const labelSet = new Set()
+    const catMap = {}
+    for (const r of rows) {
+      const key = granularity === 'day'
+        ? r.date
+        : granularity === 'week'
+          ? startOfWeek(r.date)
+          : r.month_key
+      if (!key) continue
+      labelSet.add(key)
+      catMap[r.category] ??= {}
+      catMap[r.category][key] = (catMap[r.category][key] ?? 0) + Number(r.amount ?? 0)
+    }
+
+    let labels = [...labelSet].sort()
+    if (granularity === 'month') labels = months
+
+    if (!labels.length) {
+      return res.json({ months: [], labels: [], granularity, series: [] })
+    }
+
+    for (const category of Object.keys(catMap)) {
+      for (const k of labels) {
+        if (catMap[category][k] == null) catMap[category][k] = 0
+      }
+    }
+
+    const series = Object.entries(catMap)
+      .map(([category, byMonth]) => ({
+        category,
+        values: labels.map(m => byMonth[m] ?? 0),
+        total: labels.reduce((s, m) => s + (byMonth[m] ?? 0), 0),
+      }))
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 8)
+      .map(({ category, values }) => ({ category, values }))
+    res.json({ months: labels, labels, granularity, series })
+  })
+
+  r.get('/savings-rate', (req, res) => {
+    const n = parseInt(req.query.months ?? 12)
+    const rows = req.db.prepare(`
+      SELECT mb.month_key,
+        COALESCE(mb.total_income,  (SELECT SUM(amount) FROM income   WHERE month_key = mb.month_key)) as income,
+        COALESCE(mb.total_expense, (SELECT SUM(amount) FROM expenses WHERE month_key = mb.month_key)) as expenses
+      FROM monthly_balance mb
+      ORDER BY mb.month_key DESC
+      LIMIT ?
+    `).all(n).reverse()
+    const result = rows.map(r => ({
+      month_key: r.month_key,
+      savings_rate: r.income > 0 ? Math.round((1 - r.expenses / r.income) * 1000) / 10 : 0,
+      income: r.income,
+      expenses: r.expenses,
+    }))
+    res.json(result)
+  })
+
+  r.get('/heatmap/:month', (req, res) => {
+    const rows = req.db.prepare(
+      `SELECT date, SUM(amount) as total FROM expenses WHERE month_key = ? GROUP BY date ORDER BY date`,
+    ).all(req.params.month)
+    res.json(rows)
+  })
+
+  r.get('/mom', (req, res) => {
+    const n = parseInt(req.query.months ?? 12)
+    const rows = req.db.prepare(`
+      SELECT month_key, category, SUM(amount) as total
+      FROM expenses
+      GROUP BY month_key, category
+      ORDER BY month_key DESC
+    `).all()
+    const months = [...new Set(rows.map(r => r.month_key))].sort().slice(-n)
+    const cats   = [...new Set(rows.map(r => r.category))]
+    const matrix = {}
+    for (const cat of cats) {
+      matrix[cat] = {}
+      for (const m of months) matrix[cat][m] = 0
+    }
+    for (const row of rows) {
+      if (matrix[row.category] && months.includes(row.month_key)) {
+        matrix[row.category][row.month_key] = row.total
+      }
+    }
+    res.json({ months, categories: cats, matrix })
+  })
+
+  // Budget status for a month. The frontend owns category→color mapping now;
+  // the BFF just returns spent + pct so it's category-agnostic.
+  r.get('/budgets/:month', (req, res) => {
+    const db = req.db
+    const mk = req.params.month
+    const budgets = db.prepare('SELECT * FROM budgets').all()
+    const spent   = db.prepare(
+      `SELECT category, SUM(amount) as total FROM expenses WHERE month_key = ? GROUP BY category`,
+    ).all(mk)
+    const spentMap = Object.fromEntries(spent.map(s => [s.category, s.total]))
+    const result = budgets.map(b => ({
+      ...b,
+      spent: spentMap[b.category] ?? 0,
+      pct:   Math.round((spentMap[b.category] ?? 0) / b.monthly_limit * 100),
+    }))
+    res.json(result)
+  })
+
+  r.post('/anomalies', async (req, res) => {
+    try {
+      const resp = await fetch(`${PY()}/analytics/anomalies`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(process.env.INTERNAL_API_TOKEN ? { 'X-Internal-Token': process.env.INTERNAL_API_TOKEN } : {}),
+        },
+        body: JSON.stringify(req.body),
+        signal: AbortSignal.timeout(60_000),
+      })
+      res.json(await resp.json())
+    } catch (e) { res.status(502).json({ error: e.message }) }
+  })
+
+  r.get('/monthly-balance', (req, res) => {
+    const rows = req.db.prepare('SELECT * FROM monthly_balance ORDER BY month_key DESC').all()
+    res.json(rows)
+  })
+
+  r.put('/monthly-balance/:month', (req, res) => {
+    const { opening_bal } = req.body
+    if (opening_bal == null || isNaN(parseFloat(opening_bal))) {
+      return res.status(400).json({ error: 'opening_bal required' })
+    }
+    req.db.prepare(`
+      INSERT INTO monthly_balance (month_key, opening_bal, closing_bal, total_expense, total_income, credit_dues)
+      VALUES (@month_key, @opening_bal, 0, 0, 0, 0)
+      ON CONFLICT(month_key) DO UPDATE SET opening_bal = excluded.opening_bal
+    `).run({ month_key: req.params.month, opening_bal: parseFloat(opening_bal) })
+    res.json({ ok: true })
+  })
+
+  r.get('/available-months', (req, res) => {
+    const rows = req.db.prepare('SELECT DISTINCT month_key FROM expenses ORDER BY month_key DESC').all()
+    res.json(rows.map(r => r.month_key))
+  })
+
+  // Distinct categories + payment-modes actually in use by this user. Returned
+  // sorted by frequency so the most-used values surface first in dropdowns.
+  // Useful for filter UIs and add-expense forms.
+  r.get('/vocabulary', (req, res) => {
+    const db = req.db
+    const expenseCategories = db.prepare(`
+      SELECT category, COUNT(*) AS n FROM expenses
+      WHERE category IS NOT NULL AND category != ''
+      GROUP BY category ORDER BY n DESC, category ASC
+    `).all().map(r => r.category)
+    const incomeCategories = db.prepare(`
+      SELECT category, COUNT(*) AS n FROM income
+      WHERE category IS NOT NULL AND category != ''
+      GROUP BY category ORDER BY n DESC, category ASC
+    `).all().map(r => r.category)
+    const paymentModes = db.prepare(`
+      SELECT payment_mode, COUNT(*) AS n FROM expenses
+      WHERE payment_mode IS NOT NULL AND payment_mode != ''
+      GROUP BY payment_mode ORDER BY n DESC, payment_mode ASC
+    `).all().map(r => r.payment_mode)
+    res.json({ expenseCategories, incomeCategories, paymentModes })
+  })
+
+  return r
+}
+
+function getPrevMonth(mk) {
+  const [y, m] = mk.split('-').map(Number)
+  if (m === 1) return `${y - 1}-12`
+  return `${y}-${String(m - 1).padStart(2, '0')}`
+}

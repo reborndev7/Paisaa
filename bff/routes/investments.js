@@ -1,0 +1,645 @@
+import { Router } from 'express'
+import { validate, stockSchema } from '../middleware/validate.js'
+import { sanitizeBody } from '../middleware/security.js'
+
+export function investmentsRouter() {
+  const r = Router()
+
+  const PY = () => process.env.PYTHON_BACKEND_URL ?? 'http://localhost:8000'
+  const internalHeaders = () => (
+    process.env.INTERNAL_API_TOKEN ? { 'X-Internal-Token': process.env.INTERNAL_API_TOKEN } : {}
+  )
+
+  // MFCentral scraper was removed (mfcentral.com captcha + Angular DOM made
+  // it unreliable). MF data lifecycle is now: Groww xlsx bulk import for
+  // initial seed + buy/sell forms for ongoing trades + nightly NAV refresh
+  // via mfapi.in (see /mf/refresh-nav below).
+
+  // MF holdings
+  r.get('/mf', (req, res) => {
+    const rows = req.db.prepare('SELECT * FROM mf_holdings ORDER BY fund_name').all()
+    if (req.crypto) req.crypto.decryptRows(rows, ['fund_name', 'amc'])
+    res.json(rows)
+  })
+
+  // Add a single MF holding manually
+  r.post('/mf', sanitizeBody, (req, res) => {
+    const db = req.db
+    const b = req.body || {}
+    const units = parseFloat(b.units)
+    if (!b.fund_name || !(units > 0)) {
+      return res.status(400).json({ error: 'fund_name and units required' })
+    }
+    const inv = parseFloat(b.invested_amt)
+    const nav = parseFloat(b.nav)
+    const cur = parseFloat(b.current_value)
+    const info = db.prepare(`
+      INSERT INTO mf_holdings (folio_no, fund_name, amc, units, nav, invested_amt, current_value, xirr, last_synced, source)
+      VALUES (@folio_no, @fund_name, @amc, @units, @nav, @invested_amt, @current_value, @xirr, datetime('now'), 'manual')
+    `).run({
+      folio_no:      b.folio_no?.toString().trim() || null,
+      fund_name:     req.crypto.encrypt(b.fund_name.toString().trim()),
+      amc:           req.crypto.encrypt(b.amc?.toString().trim() || null),
+      units,
+      nav:           isNaN(nav) ? null : nav,
+      invested_amt:  isNaN(inv) ? null : inv,
+      current_value: isNaN(cur) ? null : cur,
+      xirr:          null,
+    })
+    res.status(201).json({ id: info.lastInsertRowid })
+  })
+
+  // Edit an existing MF holding (any subset of fields)
+  r.put('/mf/:id', sanitizeBody, (req, res) => {
+    const db = req.db
+    const row = db.prepare('SELECT * FROM mf_holdings WHERE id = ?').get(req.params.id)
+    if (!row) return res.status(404).json({ error: 'fund not found' })
+    const p = req.body || {}
+    // Existing row's fund_name/amc are stored encrypted; if the caller didn't
+    // send a replacement, reuse the ciphertext as-is rather than re-encrypting.
+    const u = {
+      folio_no:      (p.folio_no ?? row.folio_no)?.toString().trim() || null,
+      fund_name:     p.fund_name != null ? req.crypto.encrypt(p.fund_name.toString().trim()) : row.fund_name,
+      amc:           p.amc       != null ? req.crypto.encrypt(p.amc) : row.amc,
+      units:         p.units != null         ? parseFloat(p.units)         : row.units,
+      nav:           p.nav != null           ? parseFloat(p.nav)           : row.nav,
+      invested_amt:  p.invested_amt != null  ? parseFloat(p.invested_amt)  : row.invested_amt,
+      current_value: p.current_value != null ? parseFloat(p.current_value) : row.current_value,
+    }
+    if (!(u.units > 0)) return res.status(400).json({ error: 'units must be positive' })
+    db.prepare(`
+      UPDATE mf_holdings SET folio_no=@folio_no, fund_name=@fund_name, amc=@amc,
+        units=@units, nav=@nav, invested_amt=@invested_amt, current_value=@current_value,
+        last_synced=datetime('now')
+      WHERE id=@id
+    `).run({ id: row.id, ...u })
+    res.json({ ok: true })
+  })
+
+  r.delete('/mf/:id', (req, res) => {
+    const db = req.db
+    db.prepare('DELETE FROM mf_holdings WHERE id = ?').run(req.params.id)
+    res.json({ ok: true })
+  })
+
+  /**
+   * Record a buy or sell on an existing MF holding.
+   * Buy:  new_units += delta;  invested += delta * nav;  nav unchanged
+   * Sell: new_units -= delta;  invested reduced proportionally;  current_value reduced proportionally
+   *       if new_units <= 0 → row deleted.
+   */
+  r.post('/mf/:id/trade', sanitizeBody, (req, res) => {
+    const db = req.db
+    const row = db.prepare('SELECT * FROM mf_holdings WHERE id = ?').get(req.params.id)
+    if (!row) return res.status(404).json({ error: 'fund not found' })
+    const type  = (req.body?.type || '').toUpperCase()
+    const dU    = parseFloat(req.body?.units)
+    const px    = parseFloat(req.body?.nav)
+    if (!['BUY','SELL'].includes(type)) return res.status(400).json({ error: 'type must be BUY or SELL' })
+    if (!(dU > 0) || !(px > 0))         return res.status(400).json({ error: 'units and nav must be positive' })
+
+    let newUnits, newInvested, newCurrent
+    if (type === 'BUY') {
+      newUnits    = row.units + dU
+      newInvested = (row.invested_amt ?? 0) + dU * px
+      newCurrent  = (row.nav ?? px) * newUnits
+    } else {
+      newUnits    = row.units - dU
+      if (newUnits < 0) return res.status(400).json({ error: 'cannot redeem more units than you hold' })
+      const ratio = row.units > 0 ? newUnits / row.units : 0
+      newInvested = (row.invested_amt ?? 0) * ratio
+      newCurrent  = (row.current_value ?? row.units * (row.nav ?? 0)) * ratio
+    }
+
+    const date  = req.body?.date || new Date().toISOString().slice(0, 10)
+    const notes = req.body?.notes ?? null
+
+    const mfTxnType = type === 'BUY' ? 'Purchase' : 'Redemption'
+    db.transaction(() => {
+      // mf_transactions stores fund_name encrypted too, so the row's already-
+      // encrypted ciphertext is what we want here (no re-encryption needed).
+      db.prepare(`INSERT INTO mf_transactions (folio_no, fund_name, txn_date, txn_type, units, nav, amount)
+                  VALUES (?, ?, ?, ?, ?, ?, ?)`)
+        .run(row.folio_no, row.fund_name, date, mfTxnType, dU, px, dU * px)
+
+      if (newUnits <= 0) {
+        db.prepare('DELETE FROM mf_holdings WHERE id = ?').run(row.id)
+      } else {
+        db.prepare(`
+          UPDATE mf_holdings
+          SET units = @units, invested_amt = @inv, current_value = @cur,
+              last_synced = datetime('now')
+          WHERE id = @id
+        `).run({ id: row.id, units: newUnits, inv: newInvested, cur: newCurrent })
+      }
+    })()
+    res.json({ ok: true, new_units: Math.max(newUnits, 0) })
+  })
+
+
+  // Stocks
+  r.get('/stocks', (req, res) => {
+    const rows = req.db.prepare('SELECT * FROM stock_holdings ORDER BY symbol').all()
+    if (req.crypto) req.crypto.decryptRows(rows, ['company_name'])
+    res.json(rows)
+  })
+
+  r.post('/stocks', sanitizeBody, validate(stockSchema), (req, res) => {
+    const db = req.db
+    const { symbol, quantity, avg_buy_price, buy_date, notes } = req.body
+    const invested_amt = quantity * avg_buy_price
+    const info = db.prepare(`
+      INSERT INTO stock_holdings (symbol, quantity, avg_buy_price, invested_amt)
+      VALUES (?, ?, ?, ?)
+      ON CONFLICT(symbol) DO UPDATE SET
+        quantity = excluded.quantity, avg_buy_price = excluded.avg_buy_price,
+        invested_amt = excluded.invested_amt
+    `).run(symbol, quantity, avg_buy_price, invested_amt)
+
+    if (buy_date) {
+      db.prepare(`INSERT INTO stock_transactions (symbol, txn_date, txn_type, quantity, price, amount, notes)
+                  VALUES (?, ?, 'BUY', ?, ?, ?, ?)`)
+        .run(symbol, buy_date, quantity, avg_buy_price, invested_amt, notes ?? null)
+    }
+    res.status(201).json({ id: info.lastInsertRowid })
+  })
+
+  r.delete('/stocks/:id', (req, res) => {
+    const db = req.db
+    db.prepare('DELETE FROM stock_holdings WHERE id = ?').run(req.params.id)
+    res.json({ ok: true })
+  })
+
+  // Edit an existing stock holding (any subset of fields)
+  r.put('/stocks/:id', sanitizeBody, (req, res) => {
+    const db = req.db
+    const row = db.prepare('SELECT * FROM stock_holdings WHERE id = ?').get(req.params.id)
+    if (!row) return res.status(404).json({ error: 'stock not found' })
+    const patch = req.body || {}
+    const updated = {
+      symbol:        (patch.symbol ?? row.symbol).toString().toUpperCase().trim(),
+      // company_name is encrypted at rest. Re-encrypt only when caller supplies a new value.
+      company_name:  patch.company_name != null ? req.crypto.encrypt(patch.company_name) : row.company_name,
+      isin:          (patch.isin ?? row.isin)?.toString().toUpperCase().trim() || null,
+      quantity:      patch.quantity != null      ? parseFloat(patch.quantity)      : row.quantity,
+      avg_buy_price: patch.avg_buy_price != null ? parseFloat(patch.avg_buy_price) : row.avg_buy_price,
+    }
+    if (!(updated.quantity > 0) || !(updated.avg_buy_price > 0)) {
+      return res.status(400).json({ error: 'quantity and avg_buy_price must be positive' })
+    }
+    updated.invested_amt = updated.quantity * updated.avg_buy_price
+    db.prepare(`
+      UPDATE stock_holdings
+      SET symbol = @symbol, company_name = @company_name, isin = @isin,
+          quantity = @quantity, avg_buy_price = @avg_buy_price, invested_amt = @invested_amt,
+          current_value = CASE WHEN current_price IS NOT NULL THEN @quantity * current_price ELSE current_value END,
+          pnl           = CASE WHEN current_price IS NOT NULL THEN @quantity * current_price - @invested_amt ELSE pnl END,
+          pnl_pct       = CASE WHEN current_price IS NOT NULL AND @invested_amt > 0
+                               THEN ROUND((@quantity * current_price - @invested_amt) / @invested_amt * 100, 2)
+                               ELSE pnl_pct END
+      WHERE id = @id
+    `).run({ id: row.id, ...updated })
+    res.json({ ok: true })
+  })
+
+  /**
+   * Record a buy or sell on an existing holding.
+   *   Buy:  new_qty = old + delta_qty;  new_avg = (old_qty*old_avg + delta_qty*price) / new_qty
+   *   Sell: new_qty = old - delta_qty;  avg unchanged; if new_qty <= 0 → row deleted.
+   * Body: { type: 'BUY' | 'SELL', quantity, price, date?, notes? }
+   */
+  r.post('/stocks/:id/trade', sanitizeBody, (req, res) => {
+    const db = req.db
+    const row = db.prepare('SELECT * FROM stock_holdings WHERE id = ?').get(req.params.id)
+    if (!row) return res.status(404).json({ error: 'stock not found' })
+    const type = (req.body?.type || '').toUpperCase()
+    const dq   = parseFloat(req.body?.quantity)
+    const px   = parseFloat(req.body?.price)
+    if (!['BUY','SELL'].includes(type)) return res.status(400).json({ error: 'type must be BUY or SELL' })
+    if (!(dq > 0) || !(px > 0))         return res.status(400).json({ error: 'quantity and price must be positive' })
+
+    let newQty, newAvg
+    if (type === 'BUY') {
+      newQty = row.quantity + dq
+      newAvg = ((row.quantity * row.avg_buy_price) + (dq * px)) / newQty
+    } else {
+      newQty = row.quantity - dq
+      newAvg = row.avg_buy_price
+      if (newQty < 0) return res.status(400).json({ error: 'cannot sell more than you hold' })
+    }
+    const date = req.body?.date || new Date().toISOString().slice(0, 10)
+    const notes = req.body?.notes ?? null
+
+    db.transaction(() => {
+      db.prepare(`INSERT INTO stock_transactions (symbol, txn_date, txn_type, quantity, price, amount, notes)
+                  VALUES (?, ?, ?, ?, ?, ?, ?)`)
+        .run(row.symbol, date, type, dq, px, dq * px, notes)
+
+      if (newQty <= 0) {
+        db.prepare('DELETE FROM stock_holdings WHERE id = ?').run(row.id)
+      } else {
+        const invested = newQty * newAvg
+        db.prepare(`
+          UPDATE stock_holdings
+          SET quantity = @qty, avg_buy_price = @avg, invested_amt = @inv,
+              current_value = CASE WHEN current_price IS NOT NULL THEN @qty * current_price ELSE current_value END,
+              pnl           = CASE WHEN current_price IS NOT NULL THEN @qty * current_price - @inv ELSE pnl END,
+              pnl_pct       = CASE WHEN current_price IS NOT NULL AND @inv > 0
+                                   THEN ROUND((@qty * current_price - @inv) / @inv * 100, 2)
+                                   ELSE pnl_pct END
+          WHERE id = @id
+        `).run({ id: row.id, qty: newQty, avg: newAvg, inv: invested })
+      }
+    })()
+    res.json({ ok: true, new_quantity: Math.max(newQty, 0), new_avg_price: newAvg })
+  })
+
+  r.post('/stocks/prices', (req, res) => {
+    const db = req.db
+    // Receives price updates from Python backend cron
+    const { prices } = req.body
+    const update = db.prepare(`
+      UPDATE stock_holdings SET current_price = @price, last_price_fetched = datetime('now'),
+        current_value = quantity * @price, pnl = quantity * @price - invested_amt,
+        pnl_pct = ROUND((quantity * @price - invested_amt) / invested_amt * 100, 2)
+      WHERE symbol = @symbol
+    `)
+    for (const [symbol, price] of Object.entries(prices ?? {})) {
+      if (price !== null) update.run({ symbol, price })
+    }
+    res.json({ ok: true })
+  })
+
+  // Bulk upsert stocks imported from Groww CSV
+  /**
+   * Bulk import stock holdings. Accepts EITHER:
+   *   - { symbol, quantity, avg_buy_price }   (legacy / manual entries)
+   *   - { name, isin, quantity, avg_buy_price, current_price?, current_value? }
+   *     (Groww holdings statement format: "ASIAN PAINTS LIMITED" + ISIN)
+   *
+   * When symbol isn't supplied we derive one from the name (first word, capped
+   * at 16 chars). The (truly-unique) ISIN is stored separately so the price-
+   * refresh job can later look up an NSE ticker via ISIN.
+   */
+  r.post('/stocks/bulk', sanitizeBody, (req, res) => {
+    const db = req.db
+    const { stocks } = req.body
+    if (!Array.isArray(stocks) || !stocks.length)
+      return res.status(400).json({ error: 'stocks array required' })
+
+    const upsert = db.prepare(`
+      INSERT INTO stock_holdings (symbol, company_name, isin, quantity, avg_buy_price, invested_amt, current_price, current_value, pnl, pnl_pct, last_price_fetched)
+      VALUES (@symbol, @company_name, @isin, @quantity, @avg_buy_price, @invested_amt, @current_price, @current_value, @pnl, @pnl_pct, @last_price_fetched)
+      ON CONFLICT(symbol) DO UPDATE SET
+        company_name      = COALESCE(excluded.company_name, stock_holdings.company_name),
+        isin              = COALESCE(excluded.isin, stock_holdings.isin),
+        quantity          = excluded.quantity,
+        avg_buy_price     = excluded.avg_buy_price,
+        invested_amt      = excluded.invested_amt,
+        current_price     = COALESCE(excluded.current_price, stock_holdings.current_price),
+        current_value     = COALESCE(excluded.current_value, stock_holdings.current_value),
+        pnl               = COALESCE(excluded.pnl, stock_holdings.pnl),
+        pnl_pct           = COALESCE(excluded.pnl_pct, stock_holdings.pnl_pct),
+        last_price_fetched = COALESCE(excluded.last_price_fetched, stock_holdings.last_price_fetched)
+    `)
+
+    // Build a guaranteed-unique display symbol. The DB has UNIQUE(symbol) so
+    // first-word collisions (e.g. "TATA MOTORS" + "TATA STEEL" both → "TATA")
+    // would silently overwrite each other via ON CONFLICT. We progressively try
+    // first word → first two words → ... → first word + last 4 of ISIN → counter.
+    const GENERIC_TOKENS = new Set([
+      'LIMITED','LIMITED.','LTD','LTD.','LIMITED/','PVT','PRIVATE',
+      'INC','CORP','CORPORATION','COMPANY','CO','CO.','LLC',
+      'INDIA','INDIAN','OF','THE','AND','&',
+    ])
+    function deriveUniqueSymbol(name, isin, taken) {
+      const cleaned = String(name || '').toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
+      const allWords = cleaned.split(/\s+/).filter(Boolean)
+      const words    = allWords.filter(w => !GENERIC_TOKENS.has(w))
+      const w        = words.length ? words : allWords
+
+      const candidates = []
+      for (let i = 1; i <= Math.min(w.length, 4); i++) {
+        candidates.push(w.slice(0, i).join('').slice(0, 18))
+      }
+      if (isin) {
+        const tail = String(isin).toUpperCase().slice(-6)
+        candidates.push(((w[0] || 'STK').slice(0, 10) + tail).slice(0, 18))
+        candidates.push(String(isin).toUpperCase().slice(0, 18))
+      }
+      for (const c of candidates) if (c && !taken.has(c)) return c
+
+      const base = candidates[0] || (isin ? String(isin).toUpperCase().slice(-8) : 'STK')
+      for (let n = 2; n < 10000; n++) {
+        const sym = `${base}${n}`.slice(0, 22)
+        if (!taken.has(sym)) return sym
+      }
+      return null
+    }
+
+    // Pre-load: ISIN → existing symbol (so re-imports update the SAME row)
+    // and the universe of symbols already taken (to avoid collisions on derive).
+    const existingByIsin = new Map(
+      db.prepare(`SELECT symbol, isin FROM stock_holdings WHERE isin IS NOT NULL AND isin != ''`).all()
+        .map(r => [r.isin.toUpperCase(), r.symbol])
+    )
+    const taken = new Set(db.prepare('SELECT symbol FROM stock_holdings').all().map(r => r.symbol))
+
+    let count = 0
+    let skipped = 0
+    db.transaction(() => {
+      for (const s of stocks) {
+        const q     = parseFloat(s.quantity)
+        const p     = parseFloat(s.avg_buy_price)
+        if (isNaN(q) || isNaN(p) || q <= 0 || p <= 0) { skipped++; continue }
+
+        const isin     = (s.isin || '').toString().toUpperCase().trim() || null
+        const explicit = String(s.symbol ?? '').toUpperCase().trim()
+
+        let symbol
+        if (explicit && (!isin || (existingByIsin.get(isin) ?? explicit) === explicit)) {
+          // User-supplied symbol wins outright when there's no ISIN conflict.
+          symbol = explicit
+        } else if (isin && existingByIsin.has(isin)) {
+          // We've seen this ISIN before — keep its existing symbol (preserves
+          // user customisations and price-refresh continuity).
+          symbol = existingByIsin.get(isin)
+        } else {
+          // Brand new row — derive a guaranteed-unique symbol.
+          symbol = deriveUniqueSymbol(s.name || s.company_name, isin, taken)
+        }
+        if (!symbol) { skipped++; continue }
+
+        // Reserve this symbol for the rest of the batch + record the ISIN mapping.
+        taken.add(symbol)
+        if (isin) existingByIsin.set(isin, symbol)
+
+        const company   = (s.name || s.company_name || '').trim() || null
+        const invested  = !isNaN(parseFloat(s.invested_amt)) ? parseFloat(s.invested_amt) : q * p
+        const curPrice  = !isNaN(parseFloat(s.current_price)) ? parseFloat(s.current_price) : null
+        let curValue    = !isNaN(parseFloat(s.current_value)) ? parseFloat(s.current_value) : (curPrice != null ? q * curPrice : null)
+        const pnl       = curValue != null ? Math.round((curValue - invested) * 100) / 100 : null
+        const pnlPct    = (pnl != null && invested > 0) ? Math.round((pnl / invested) * 10000) / 100 : null
+
+        upsert.run({
+          symbol,
+          company_name: company ? req.crypto.encrypt(company) : null,
+          isin,
+          quantity: q,
+          avg_buy_price: p,
+          invested_amt: invested,
+          current_price: curPrice,
+          current_value: curValue,
+          pnl,
+          pnl_pct: pnlPct,
+          last_price_fetched: curPrice != null ? new Date().toISOString() : null,
+        })
+        count++
+      }
+    })()
+    res.json({ ok: true, count, skipped })
+  })
+
+  // Refresh live prices for all stock holdings via Python yfinance
+  r.post('/stocks/refresh', async (req, res) => {
+    const db = req.db
+    const rows    = db.prepare('SELECT DISTINCT symbol FROM stock_holdings').all()
+    const symbols = rows.map(r => r.symbol)
+    if (!symbols.length) return res.json({ ok: true, updated: 0, market_open: null })
+    try {
+      const resp = await fetch(`${PY()}/investments/prices`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...internalHeaders() },
+        body: JSON.stringify({ symbols }),
+        signal: AbortSignal.timeout(45_000),
+      })
+      const data = await resp.json()
+      if (data.market_open === false)
+        return res.json({ ok: true, updated: 0, market_open: false })
+      const prices = data.prices ?? {}
+      const update = db.prepare(`
+        UPDATE stock_holdings
+        SET current_price       = @price,
+            prev_close          = COALESCE(@prev_close, prev_close),
+            last_price_fetched  = datetime('now'),
+            current_value       = quantity * @price,
+            pnl                 = quantity * @price - invested_amt,
+            pnl_pct             = ROUND((quantity * @price - invested_amt) / invested_amt * 100, 2),
+            day_change          = CASE WHEN @prev_close IS NOT NULL
+                                       THEN ROUND(quantity * (@price - @prev_close), 2) END,
+            day_change_pct      = CASE WHEN @prev_close IS NOT NULL AND @prev_close > 0
+                                       THEN ROUND((@price - @prev_close) / @prev_close * 100, 2) END
+        WHERE symbol = @symbol
+      `)
+      db.transaction(() => {
+        for (const [symbol, info] of Object.entries(prices)) {
+          // Tolerate both shapes: {price, prev_close} or legacy bare number.
+          if (info == null) continue
+          const price      = typeof info === 'number' ? info : info.price
+          const prev_close = typeof info === 'object' ? (info.prev_close ?? null) : null
+          if (price == null) continue
+          update.run({ symbol, price, prev_close })
+        }
+      })()
+      const updated = Object.values(prices).filter(Boolean).length
+      res.json({ ok: true, updated, market_open: true, prices })
+    } catch (e) { res.status(502).json({ error: e.message }) }
+  })
+
+  /**
+   * Bulk import MF holdings. Source-aware:
+   *   - source: 'groww' (default for imports without folio) replaces prior groww rows
+   *   - source: 'groww-statement' (with folio_no) upserts by folio_no
+   *   - source: 'mfcentral' upserts by folio_no
+   * The Groww XLSX export ("Mutual_Funds_...") DOES include folio numbers; use
+   * those as the dedup key so multi-folio holdings of the same fund are kept.
+   */
+  r.post('/mf/bulk', (req, res) => {
+    const db = req.db
+    const { holdings, source = 'groww' } = req.body
+    if (!Array.isArray(holdings) || !holdings.length)
+      return res.status(400).json({ error: 'holdings array required' })
+
+    const hasFolio = holdings.some(h => h.folio_no)
+    const upsertByFolio = db.prepare(`
+      INSERT INTO mf_holdings (folio_no, fund_name, amc, units, nav, invested_amt, current_value, xirr, last_synced, source)
+      VALUES (@folio_no, @fund_name, @amc, @units, @nav, @invested_amt, @current_value, @xirr, datetime('now'), @source)
+      ON CONFLICT(folio_no) DO UPDATE SET
+        fund_name     = excluded.fund_name,
+        amc           = COALESCE(excluded.amc,           mf_holdings.amc),
+        units         = excluded.units,
+        nav           = COALESCE(excluded.nav,           mf_holdings.nav),
+        invested_amt  = COALESCE(excluded.invested_amt,  mf_holdings.invested_amt),
+        current_value = COALESCE(excluded.current_value, mf_holdings.current_value),
+        xirr          = COALESCE(excluded.xirr,          mf_holdings.xirr),
+        last_synced   = datetime('now'),
+        source        = excluded.source
+    `)
+    const insertPlain = db.prepare(`
+      INSERT INTO mf_holdings (folio_no, fund_name, amc, units, nav, invested_amt, current_value, xirr, last_synced, source)
+      VALUES (@folio_no, @fund_name, @amc, @units, @nav, @invested_amt, @current_value, @xirr, datetime('now'), @source)
+    `)
+
+    let count = 0
+    db.transaction(() => {
+      // When uploading a statement with folios, wipe prior groww-statement rows
+      // (the file is the snapshot of truth). MFCentral rows are preserved.
+      if (hasFolio && source !== 'mfcentral') {
+        db.prepare(`DELETE FROM mf_holdings WHERE source IN ('groww','groww-statement') OR source IS NULL`).run()
+      } else if (!hasFolio) {
+        db.prepare(`DELETE FROM mf_holdings WHERE folio_no IS NULL`).run()
+      }
+
+      for (const h of holdings) {
+        const units = parseFloat(h.units)
+        const inv   = parseFloat(h.invested_amt)
+        if (!h.fund_name || isNaN(units) || units < 0) continue
+        const row = {
+          folio_no:      h.folio_no ? String(h.folio_no).trim() : null,
+          fund_name:     req.crypto.encrypt(h.fund_name.trim()),
+          amc:           h.amc != null ? req.crypto.encrypt(h.amc) : null,
+          units,
+          nav:           parseFloat(h.nav) || null,
+          invested_amt:  isNaN(inv) ? null : inv,
+          current_value: parseFloat(h.current_value) || null,
+          xirr:          parseFloat(h.xirr) || null,
+          source:        h.folio_no ? (source === 'groww' ? 'groww-statement' : source) : source,
+        }
+        if (row.folio_no) {
+          try { upsertByFolio.run(row) }
+          catch { insertPlain.run(row) }   // folio_no not yet UNIQUE — graceful fallback
+        } else {
+          insertPlain.run(row)
+        }
+        count++
+      }
+    })()
+    res.json({ ok: true, count })
+  })
+
+  /**
+   * Refresh MF NAVs from mfapi.in — a free, public NAV API maintained by
+   * AMFI mirror. Matches our stored holdings by fund_name (fuzzy) and pulls
+   * the latest NAV. Independent of MFCentral; works for manually-added funds.
+   */
+  r.post('/mf/refresh-nav', async (req, res) => {
+    const db = req.db
+    const holdings = db.prepare('SELECT id, fund_name FROM mf_holdings').all()
+    if (req.crypto) req.crypto.decryptRows(holdings, ['fund_name'])
+    if (!holdings.length) return res.json({ ok: true, updated: 0 })
+
+    let schemeIndex
+    try {
+      const resp = await fetch('https://api.mfapi.in/mf', { signal: AbortSignal.timeout(15_000) })
+      if (!resp.ok) throw new Error('mfapi.in unreachable')
+      schemeIndex = await resp.json()
+    } catch (e) {
+      return res.status(502).json({ error: `mfapi.in fetch failed: ${e.message}` })
+    }
+
+    // Build a normalised lookup
+    const norm = s => (s || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
+    const byName = new Map()
+    for (const s of schemeIndex) byName.set(norm(s.schemeName), s.schemeCode)
+
+    const update = db.prepare(`
+      UPDATE mf_holdings
+      SET nav = @nav,
+          current_value = units * @nav,
+          last_synced = datetime('now')
+      WHERE id = @id
+    `)
+
+    let updated = 0
+    for (const h of holdings) {
+      const needle = norm(h.fund_name)
+      // Exact match first, then fuzzy starts-with / contains
+      let code = byName.get(needle)
+      if (!code) {
+        for (const [name, c] of byName) {
+          if (name.startsWith(needle) || needle.startsWith(name) || name.includes(needle)) {
+            code = c; break
+          }
+        }
+      }
+      if (!code) continue
+      try {
+        const r2 = await fetch(`https://api.mfapi.in/mf/${code}/latest`, { signal: AbortSignal.timeout(8_000) })
+        if (!r2.ok) continue
+        const j = await r2.json()
+        const nav = parseFloat(j?.data?.[0]?.nav)
+        if (!isNaN(nav) && nav > 0) {
+          update.run({ id: h.id, nav })
+          updated++
+        }
+      } catch { /* skip this fund */ }
+    }
+    res.json({ ok: true, updated, total: holdings.length })
+  })
+
+  // ─── Sparklines ──────────────────────────────────────────────────────────────
+
+  // In-memory cache: fund_name (normalised) → mfapi schemeCode
+  const _mfCodeCache = new Map()
+  const _norm = s => (s || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
+
+  async function resolveMfCode(fundName) {
+    const key = _norm(fundName)
+    if (_mfCodeCache.has(key)) return _mfCodeCache.get(key)
+    const resp = await fetch('https://api.mfapi.in/mf', { signal: AbortSignal.timeout(15_000) })
+    if (!resp.ok) return null
+    const list = await resp.json()
+    for (const s of list) _mfCodeCache.set(_norm(s.schemeName), s.schemeCode)
+    if (_mfCodeCache.has(key)) return _mfCodeCache.get(key)
+    // fuzzy fallback
+    for (const [name, code] of _mfCodeCache) {
+      if (name.startsWith(key) || key.startsWith(name) || name.includes(key)) {
+        _mfCodeCache.set(key, code)
+        return code
+      }
+    }
+    return null
+  }
+
+  // Stock sparkline — proxied through Python/yfinance
+  r.get('/sparkline/stock/:symbol', async (req, res) => {
+    const db = req.db
+    const { symbol } = req.params
+    const days = Math.min(Math.max(parseInt(req.query.days) || 3, 1), 14)
+    try {
+      const row = db.prepare('SELECT company_name FROM stock_holdings WHERE symbol = ?').get(symbol)
+      const companyName = row?.company_name ? (req.crypto.decrypt(row.company_name) ?? '') : ''
+      const url = `${PY()}/investments/sparkline/stock/${encodeURIComponent(symbol)}?days=${days}&company=${encodeURIComponent(companyName)}`
+      const resp = await fetch(url, { signal: AbortSignal.timeout(20_000), headers: { ...internalHeaders() } })
+      if (!resp.ok) return res.status(resp.status).json({ error: 'price history unavailable' })
+      res.json(await resp.json())
+    } catch (e) {
+      res.status(502).json({ error: e.message })
+    }
+  })
+
+  // MF sparkline — fetched directly from mfapi.in (public, no auth)
+  r.get('/sparkline/mf/:id', async (req, res) => {
+    const db = req.db
+    const row = db.prepare('SELECT fund_name FROM mf_holdings WHERE id = ?').get(req.params.id)
+    if (!row) return res.status(404).json({ error: 'fund not found' })
+    const fundName = req.crypto.decrypt(row.fund_name) ?? ''
+    const days = Math.min(Math.max(parseInt(req.query.days) || 7, 1), 30)
+    try {
+      const code = await resolveMfCode(fundName)
+      if (!code) return res.status(404).json({ error: 'scheme not found in mfapi.in' })
+      const resp = await fetch(`https://api.mfapi.in/mf/${code}`, { signal: AbortSignal.timeout(10_000) })
+      if (!resp.ok) return res.status(502).json({ error: 'mfapi.in unavailable' })
+      const j = await resp.json()
+      // mfapi returns [{date, nav}] newest-first; take last `days` points and reverse to chronological
+      const navPoints = (j.data || []).slice(0, days).reverse()
+      const prices = navPoints.map(p => parseFloat(p.nav)).filter(n => !isNaN(n))
+      const detailUrl = `https://groww.in/mutual-funds/search?q=${encodeURIComponent(fundName)}`
+      res.json({ fund_name: fundName, prices, detail_url: detailUrl })
+    } catch (e) {
+      res.status(502).json({ error: e.message })
+    }
+  })
+
+  return r
+}

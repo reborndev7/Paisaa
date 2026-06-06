@@ -1,0 +1,119 @@
+/**
+ * Per-user SQLite factory.
+ *
+ * Each authenticated user gets an isolated SQLite database file at
+ *   <DATA_DIR>/users/<userId>.db
+ *
+ * Open handles are cached in-process; an LRU cap keeps memory bounded under
+ * high concurrent user counts. Closing is best-effort during eviction —
+ * better-sqlite3 has no async close, so we just call .close() on the evicted db.
+ */
+import Database from 'better-sqlite3'
+import { readFileSync, existsSync, mkdirSync } from 'fs'
+import { fileURLToPath } from 'url'
+import { dirname, join } from 'path'
+import { userDbPath } from './master.js'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const schemaSql = readFileSync(join(here, 'schema.sql'), 'utf8')
+
+const MAX_OPEN = parseInt(process.env.MAX_OPEN_USER_DBS ?? '128', 10)
+const _cache = new Map() // userId → { db, lastUsed }
+
+// Category-alias map (env-driven). Applied as a one-shot UPDATE the first time
+// each user DB is opened in this process so existing rows pick up the rename
+// without forcing a full re-import.
+let CATEGORY_ALIASES = {}
+try {
+  if (process.env.CATEGORY_ALIASES) {
+    const parsed = JSON.parse(process.env.CATEGORY_ALIASES)
+    if (parsed && typeof parsed === 'object') CATEGORY_ALIASES = parsed
+  }
+} catch { /* malformed env — skip aliasing */ }
+const _aliasMigrated = new Set() // userIds we've already applied aliases to in this process
+
+function evictIfNeeded() {
+  if (_cache.size <= MAX_OPEN) return
+  let oldestKey = null, oldestTs = Infinity
+  for (const [k, v] of _cache) {
+    if (v.lastUsed < oldestTs) { oldestTs = v.lastUsed; oldestKey = k }
+  }
+  if (oldestKey) {
+    try { _cache.get(oldestKey).db.close() } catch {}
+    _cache.delete(oldestKey)
+  }
+}
+
+function initUserSchema(db) {
+  db.pragma('journal_mode = WAL')
+  db.pragma('foreign_keys = ON')
+  db.exec(schemaSql)
+  // Column-level migrations.
+  const ensure = (table, column, def) => {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all()
+    if (!cols.some(c => c.name === column)) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${def}`)
+    }
+  }
+  ensure('stock_holdings', 'isin',           'TEXT')
+  ensure('stock_holdings', 'prev_close',     'REAL')
+  ensure('stock_holdings', 'day_change',     'REAL')
+  ensure('stock_holdings', 'day_change_pct', 'REAL')
+  ensure('mf_holdings',    'source',         "TEXT DEFAULT 'manual'")
+  db.exec(`DROP INDEX IF EXISTS uq_mf_folio`)
+  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS uq_mf_folio ON mf_holdings(folio_no)`)
+}
+
+function applyCategoryAliases(db, userId) {
+  if (_aliasMigrated.has(userId)) return
+  _aliasMigrated.add(userId)
+  const entries = Object.entries(CATEGORY_ALIASES)
+  if (!entries.length) return
+  const tx = db.transaction(() => {
+    const expU = db.prepare('UPDATE expenses SET category = ? WHERE category = ?')
+    const incU = db.prepare('UPDATE income   SET category = ? WHERE category = ?')
+    for (const [from, to] of entries) {
+      const target = String(to ?? '').trim()
+      if (!from || !target || from === target) continue
+      expU.run(target, from)
+      incU.run(target, from)
+    }
+  })
+  try { tx() } catch (e) { console.error('[userDb] alias migration failed:', e.message) }
+}
+
+export function getUserDb(userId) {
+  if (!userId || typeof userId !== 'string' || !/^[A-Za-z0-9_-]{6,64}$/.test(userId)) {
+    throw new Error('Invalid userId')
+  }
+  const cached = _cache.get(userId)
+  if (cached) {
+    cached.lastUsed = Date.now()
+    return cached.db
+  }
+  const path = userDbPath(userId)
+  // Defensive: ensure parent directory exists even when callers skip
+  // getMasterDb() bootstrapping (e.g. a unit test that only wants a user db).
+  mkdirSync(dirname(path), { recursive: true })
+  const isNew = !existsSync(path)
+  const db = new Database(path)
+  initUserSchema(db)
+  applyCategoryAliases(db, userId)
+  _cache.set(userId, { db, lastUsed: Date.now() })
+  evictIfNeeded()
+  return db
+}
+
+export function closeUserDb(userId) {
+  const entry = _cache.get(userId)
+  if (!entry) return
+  try { entry.db.close() } catch {}
+  _cache.delete(userId)
+}
+
+export function closeAllUserDbs() {
+  for (const { db } of _cache.values()) {
+    try { db.close() } catch {}
+  }
+  _cache.clear()
+}

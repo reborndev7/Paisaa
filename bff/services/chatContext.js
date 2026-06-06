@@ -1,0 +1,440 @@
+/**
+ * chatContext.js
+ * Enriches a chat message with real DB data before forwarding to the LLM.
+ * Parses the user's query for: date range, category intent, and query type.
+ * Returns a structured context string the LLM can reason over directly.
+ */
+
+// ---------------------------------------------------------------------------
+// Category synonym map — maps natural-language keywords to the substrings the
+// user's actual category names probably contain. The matcher uses case-
+// insensitive substring matching against the user's own categories, so the
+// list works for any category vocabulary without needing to know them up
+// front. Add or override via env (CATEGORY_SYNONYMS as JSON) if needed.
+// ---------------------------------------------------------------------------
+const DEFAULT_SYNONYMS = {
+  food:       ['food', 'meal', 'lunch', 'dinner', 'snack'],
+  grocery:    ['grocer', 'super', 'market'],
+  groceries:  ['grocer'],
+  rent:       ['rent'],
+  travel:     ['travel', 'trip', 'taxi', 'uber', 'ride'],
+  fuel:       ['fuel', 'petrol', 'gas'],
+  bills:      ['bill', 'utility', 'electric', 'internet', 'phone'],
+  utilities:  ['utility', 'electric', 'gas', 'water'],
+  family:     ['family', 'parent'],
+  shopping:   ['shopping', 'clothes', 'apparel'],
+  personal:   ['personal'],
+  investment: ['invest'],
+  investments:['invest'],
+  loan:       ['loan'],
+  loans:      ['loan'],
+  credit:     ['credit card'],
+  misc:       ['misc', 'other'],
+  entertainment: ['entertain', 'movie', 'subscription'],
+}
+let CATEGORY_GROUPS = DEFAULT_SYNONYMS
+try {
+  if (process.env.CATEGORY_SYNONYMS) {
+    const parsed = JSON.parse(process.env.CATEGORY_SYNONYMS)
+    if (parsed && typeof parsed === 'object') CATEGORY_GROUPS = parsed
+  }
+} catch { /* malformed env — fall back to defaults */ }
+
+// Keywords that suggest "all categories" / overview queries
+const OVERVIEW_WORDS = ['all', 'every', 'total', 'overall', 'overview', 'spending', 'spend', 'spent', 'expense', 'expenses', 'breakdown', 'summary']
+
+// ---------------------------------------------------------------------------
+// Date range parser — handles "after Aug 2025", "since Jan 2026", "in 2025",
+//   "last 3 months", "this year", "between X and Y", specific month like "March 2026"
+// ---------------------------------------------------------------------------
+const MONTH_NAMES = {
+  jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06',
+  jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12',
+  january: '01', february: '02', march: '03', april: '04',
+  june: '06', july: '07', august: '08', september: '09',
+  october: '10', november: '11', december: '12',
+}
+
+function parseMonthYear(word, yearHint) {
+  const lw = word.toLowerCase()
+  const mo = MONTH_NAMES[lw]
+  if (!mo) return null
+  const yr = yearHint || new Date().getFullYear()
+  return `${yr}-${mo}`
+}
+
+function extractDateRange(msg) {
+  const lower = msg.toLowerCase()
+  const today = new Date()
+  const todayKey = today.toISOString().slice(0, 7)
+
+  // "this month" — check FIRST to avoid greedy month+year match below
+  if (lower.includes('this month')) {
+    return { from: todayKey, to: todayKey, label: 'this month' }
+  }
+
+  // "last month" / "previous month"
+  if (/\b(last month|previous month|prev month)\b/.test(lower)) {
+    const d = new Date(today); d.setMonth(d.getMonth() - 1)
+    return { from: d.toISOString().slice(0, 7), to: d.toISOString().slice(0, 7), label: 'last month' }
+  }
+
+  // "this year" / "this financial year"
+  if (lower.includes('this year') || lower.includes('this fy') || lower.includes('financial year')) {
+    const fiscalStart = today.getMonth() >= 3 ? `${today.getFullYear()}-04` : `${today.getFullYear() - 1}-04`
+    return { from: fiscalStart, to: todayKey, label: 'this financial year' }
+  }
+
+  // "last N months"
+  const lastNMatch = lower.match(/last\s+(\d+)\s+months?/)
+  if (lastNMatch) {
+    const n = parseInt(lastNMatch[1])
+    const from = new Date(today)
+    from.setMonth(from.getMonth() - n + 1)
+    return { from: from.toISOString().slice(0, 7), to: todayKey, label: `last ${n} months` }
+  }
+
+  // "from/since/after MONTH YEAR [till date|till now|to date|to now]"
+  const sinceMatch = lower.match(/(?:after|since|from)\s+([a-z]+)\s+(\d{4})/)
+  if (sinceMatch) {
+    const mo = MONTH_NAMES[sinceMatch[1]]
+    const yr = sinceMatch[2]
+    if (mo) return { from: `${yr}-${mo}`, to: todayKey, label: `${sinceMatch[1]} ${yr} onwards` }
+  }
+
+  // "MONTH YEAR till date / till now / to date / to now / up to today"
+  const tillDateMatch = lower.match(/([a-z]+)\s+(\d{4})\s+(?:till|until|to|up\s+to)\s+(?:date|now|today)/)
+  if (tillDateMatch) {
+    const mo = MONTH_NAMES[tillDateMatch[1]]
+    const yr = tillDateMatch[2]
+    if (mo) return { from: `${yr}-${mo}`, to: todayKey, label: `${tillDateMatch[1]} ${yr} till date` }
+  }
+
+  // "in 2025" / "during 2025"
+  const yearMatch = lower.match(/\b(20\d{2})\b/)
+  if (yearMatch && !lower.match(/after|since|from|last|before/)) {
+    const yr = yearMatch[1]
+    return { from: `${yr}-01`, to: `${yr}-12`, label: `year ${yr}` }
+  }
+
+  // Specific "March 2026" / "in March 2026"
+  const specificMonth = lower.match(/(?:in\s+|for\s+)?([a-z]+)\s+(20\d{2})/)
+  if (specificMonth) {
+    const mo = MONTH_NAMES[specificMonth[1]]
+    if (mo) return { from: `${specificMonth[2]}-${mo}`, to: `${specificMonth[2]}-${mo}`, label: `${specificMonth[1]} ${specificMonth[2]}` }
+  }
+
+  return null // no date filter — all time
+}
+
+// ---------------------------------------------------------------------------
+// Category intent extractor
+// ---------------------------------------------------------------------------
+function extractCategories(msg, allCategories = []) {
+  const lower = msg.toLowerCase()
+  const matched = new Set()
+  const matchedKeys = []
+  const catLower = allCategories.map(c => c.toLowerCase())
+
+  for (const [key, patterns] of Object.entries(CATEGORY_GROUPS)) {
+    const re = new RegExp(`(?<![a-z])${key.replace(/_/g, '[\\s_]')}(?![a-z])`)
+    if (!re.test(lower)) continue
+    matchedKeys.push(key)
+    // Find the user's actual categories that match any of the synonym patterns.
+    const pats = Array.isArray(patterns) ? patterns : [patterns]
+    for (const p of pats) {
+      const needle = String(p).toLowerCase()
+      for (let i = 0; i < catLower.length; i++) {
+        if (catLower[i].includes(needle)) matched.add(allCategories[i])
+      }
+    }
+  }
+
+  if (matched.size > 0) {
+    return { categories: [...matched], label: matchedKeys.join(', ') }
+  }
+
+  for (const w of OVERVIEW_WORDS) {
+    if (lower.includes(w)) return { categories: null, label: 'all categories' }
+  }
+
+  return { categories: null, label: 'all categories' }
+}
+
+// ---------------------------------------------------------------------------
+// Main enrichment function
+// ---------------------------------------------------------------------------
+export function buildChatContext(db, message, { crypto } = {}) {
+  const dateRange  = extractDateRange(message)
+  // We need the user's actual category vocabulary up front so the keyword
+  // matcher can resolve synonyms like "food" → whatever categories the user
+  // actually has (e.g. "Restaurants", "Groceries", etc).
+  const allCategoriesEarly = db.prepare(
+    `SELECT DISTINCT category FROM expenses ORDER BY category`,
+  ).all().map(r => r.category)
+  const catIntent  = extractCategories(message, allCategoriesEarly)
+  const lower      = message.toLowerCase()
+
+  // --- 1. Category spend breakdown ---
+  let catRows
+  const dateFilter = dateRange ? `AND month_key >= ? AND month_key <= ?` : ''
+  const dateParams = dateRange ? [dateRange.from, dateRange.to] : []
+
+  if (catIntent.categories) {
+    const placeholders = catIntent.categories.map(() => '?').join(',')
+    catRows = db.prepare(`
+      SELECT category,
+             SUM(amount) as total,
+             COUNT(*) as txn_count,
+             ROUND(AVG(amount), 0) as avg_amount,
+             MAX(amount) as max_amount,
+             month_key
+      FROM expenses
+      WHERE category IN (${placeholders}) ${dateFilter}
+        AND is_credit = 0
+      GROUP BY category, month_key
+      ORDER BY month_key ASC, total DESC
+    `).all(...catIntent.categories, ...dateParams)
+  } else {
+    catRows = db.prepare(`
+      SELECT category,
+             SUM(amount) as total,
+             COUNT(*) as txn_count,
+             ROUND(AVG(amount), 0) as avg_amount,
+             MAX(amount) as max_amount,
+             month_key
+      FROM expenses
+      WHERE 1=1 ${dateFilter}
+        AND is_credit = 0
+      GROUP BY category, month_key
+      ORDER BY month_key ASC, total DESC
+    `).all(...dateParams)
+  }
+
+  // --- 2. Monthly totals for selected categories ---
+  let monthlyTotals
+  if (catIntent.categories) {
+    const placeholders = catIntent.categories.map(() => '?').join(',')
+    monthlyTotals = db.prepare(`
+      SELECT month_key,
+             SUM(amount) as total,
+             COUNT(*) as txn_count
+      FROM expenses
+      WHERE category IN (${placeholders}) ${dateFilter}
+        AND is_credit = 0
+      GROUP BY month_key
+      ORDER BY month_key ASC
+    `).all(...catIntent.categories, ...dateParams)
+  } else {
+    monthlyTotals = db.prepare(`
+      SELECT month_key,
+             SUM(amount) as total,
+             COUNT(*) as txn_count
+      FROM expenses
+      WHERE 1=1 ${dateFilter}
+        AND is_credit = 0
+      GROUP BY month_key
+      ORDER BY month_key ASC
+    `).all(...dateParams)
+  }
+
+  // --- 3. Overall grand total for context ---
+  const grandTotal = catRows.reduce((s, r) => s + r.total, 0)
+
+  // --- 4. Top transactions (largest in the period/categories) ---
+  let topTxns
+  if (catIntent.categories) {
+    const placeholders = catIntent.categories.map(() => '?').join(',')
+    topTxns = db.prepare(`
+      SELECT date, amount, description, category, month_key
+      FROM expenses
+      WHERE category IN (${placeholders}) ${dateFilter}
+        AND is_credit = 0
+      ORDER BY amount DESC
+      LIMIT 5
+    `).all(...catIntent.categories, ...dateParams)
+  } else {
+    topTxns = db.prepare(`
+      SELECT date, amount, description, category, month_key
+      FROM expenses
+      WHERE 1=1 ${dateFilter}
+        AND is_credit = 0
+      ORDER BY amount DESC
+      LIMIT 5
+    `).all(...dateParams)
+  }
+  // descriptions live encrypted at rest — decrypt before formatting context.
+  if (crypto) crypto.decryptRows(topTxns, ['description'])
+
+  // --- 5. Income in the same period (for savings context) ---
+  const incomeTotal = db.prepare(`
+    SELECT COALESCE(SUM(amount), 0) as total
+    FROM income
+    WHERE 1=1 ${dateFilter}
+  `).get(...dateParams).total
+
+  // --- 6. All distinct categories in DB (helps LLM know what exists) ---
+  const allCategories = allCategoriesEarly
+
+  // --- 6b. DAY-OF-WEEK + WEEKEND/WEEKDAY split ---
+  // Triggered when the user mentions weekend, weekday, day-of-week, or a
+  // specific day. SQLite's strftime('%w', date) returns 0=Sun…6=Sat. We
+  // always compute this when the message hints at it, so the LLM never has
+  // to say "no data" again.
+  const wantsDayPattern = /\b(weekend|weekday|saturday|sunday|monday|tuesday|wednesday|thursday|friday|day[- ]of[- ]week|which day|what day|days?\b)/i.test(message)
+  let dayBreakdown = null
+  if (wantsDayPattern) {
+    const dayRows = (catIntent.categories
+      ? db.prepare(`
+          SELECT strftime('%w', date) as dow,
+                 SUM(amount) as total,
+                 COUNT(*) as txn_count
+          FROM expenses
+          WHERE category IN (${catIntent.categories.map(() => '?').join(',')}) ${dateFilter}
+            AND is_credit = 0 AND date IS NOT NULL
+          GROUP BY dow ORDER BY dow
+        `).all(...catIntent.categories, ...dateParams)
+      : db.prepare(`
+          SELECT strftime('%w', date) as dow,
+                 SUM(amount) as total,
+                 COUNT(*) as txn_count
+          FROM expenses
+          WHERE 1=1 ${dateFilter} AND is_credit = 0 AND date IS NOT NULL
+          GROUP BY dow ORDER BY dow
+        `).all(...dateParams))
+
+    const DAY_NAMES = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
+    const byDay = DAY_NAMES.map((name, i) => {
+      const row = dayRows.find(r => parseInt(r.dow) === i)
+      return { day: name, dow: i, total: row?.total ?? 0, count: row?.txn_count ?? 0 }
+    })
+    const weekendTotal = byDay[0].total + byDay[6].total
+    const weekdayTotal = byDay[1].total + byDay[2].total + byDay[3].total + byDay[4].total + byDay[5].total
+    const weekendTxns  = byDay[0].count + byDay[6].count
+    const weekdayTxns  = byDay[1].count + byDay[2].count + byDay[3].count + byDay[4].count + byDay[5].count
+    const allTotal     = weekendTotal + weekdayTotal
+    const heaviest     = byDay.reduce((m, d) => d.total > (m?.total ?? 0) ? d : m, null)
+    dayBreakdown = {
+      byDay, weekendTotal, weekdayTotal, weekendTxns, weekdayTxns, heaviest,
+      weekendPct: allTotal > 0 ? (weekendTotal / allTotal) * 100 : 0,
+      weekdayPct: allTotal > 0 ? (weekdayTotal / allTotal) * 100 : 0,
+    }
+  }
+
+  // --- 7. TOP CATEGORIES (ranked, period-scoped) — pre-aggregated so the LLM
+  // never has to derive ranking from the per-month grid (where it hallucinates).
+  // Excludes credit-card-bill style categories from "heaviest" queries — those
+  // are bill payments, not actual spend categories. Detection is by name pattern
+  // so it works regardless of the exact category label the user used.
+  const billCategories = allCategoriesEarly.filter(c =>
+    /credit\s*card\s*bill|cc\s*bill|card\s*payment/i.test(c),
+  )
+  const wantsExclude = /\b(apart from|except|excluding|other than|without)\b.*\b(credit card bill|cc bill|credit card)\b/i.test(message)
+    || /\b(heaviest|biggest|top)\b/i.test(message)
+  const ccBillFilter = (wantsExclude && billCategories.length)
+    ? `AND category NOT IN (${billCategories.map(() => '?').join(',')})`
+    : ''
+  const ccBillParams = (wantsExclude && billCategories.length) ? billCategories : []
+  // wantsExclude is referenced in the JSON-template below as excludeCCBill, keep that name.
+  const excludeCCBill = wantsExclude && billCategories.length > 0
+  const topCategories = catIntent.categories
+    ? null   // user already picked specific categories; the per-cat breakdown above suffices
+    : db.prepare(`
+        SELECT category,
+               SUM(amount) as total,
+               COUNT(*) as txn_count
+        FROM expenses
+        WHERE 1=1 ${dateFilter} ${ccBillFilter}
+          AND is_credit = 0
+        GROUP BY category
+        ORDER BY total DESC
+        LIMIT 12
+      `).all(...dateParams, ...ccBillParams)
+
+  // ---------------------------------------------------------------------------
+  // Format context into a structured text block for the LLM
+  // ---------------------------------------------------------------------------
+
+  // Pivot catRows into: { category -> { month -> total, txn_count, avg, max } }
+  const catPivot = {}
+  for (const row of catRows) {
+    catPivot[row.category] ??= {}
+    catPivot[row.category][row.month_key] = { total: row.total, txn_count: row.txn_count, avg: row.avg_amount, max: row.max_amount }
+  }
+
+  const catSummaryLines = []
+  for (const [cat, months] of Object.entries(catPivot)) {
+    const catTotal    = Object.values(months).reduce((s, v) => s + v.total, 0)
+    const catTxnCount = Object.values(months).reduce((s, v) => s + v.txn_count, 0)
+    const catAvg      = catTxnCount > 0 ? Math.round(catTotal / catTxnCount) : 0
+    // Cap to 6 most-recent months per category to keep context compact
+    const monthEntries = Object.entries(months).sort(([a], [b]) => a.localeCompare(b)).slice(-6)
+    const monthLines  = monthEntries
+      .map(([m, v]) => `    ${m}: ₹${Math.round(v.total).toLocaleString('en-IN')} (${v.txn_count} txns)`)
+      .join('\n')
+    catSummaryLines.push(
+      `  ${cat}: ₹${Math.round(catTotal).toLocaleString('en-IN')} total, ${catTxnCount} txns\n${monthLines}`
+    )
+  }
+
+  const monthlyLines = monthlyTotals
+    .map(r => `  ${r.month_key}: ₹${Math.round(r.total).toLocaleString('en-IN')} (${r.txn_count} txns)`)
+    .join('\n')
+
+  const topTxnLines = topTxns
+    .map(t => `  ${t.date} | ₹${Math.round(t.amount).toLocaleString('en-IN')} | ${t.category} | ${t.description}`)
+    .join('\n')
+
+  const periodLabel = dateRange
+    ? `${dateRange.label} (${dateRange.from} to ${dateRange.to})`
+    : 'all time'
+
+  const savingsNote = incomeTotal > 0
+    ? `Total income in period: ₹${Math.round(incomeTotal).toLocaleString('en-IN')} | Net savings: ₹${Math.round(incomeTotal - grandTotal).toLocaleString('en-IN')}`
+    : ''
+
+  // Pre-formatted top-categories block — the LLM should copy these verbatim for
+  // "heaviest / top / biggest spend" queries.
+  const topCatLines = topCategories
+    ? topCategories
+        .map((r, i) => `  ${i + 1}. ${r.category}: ₹${Math.round(r.total).toLocaleString('en-IN')} (${r.txn_count} txns)`)
+        .join('\n')
+    : ''
+
+  const contextBlock = `
+=== LIVE TRANSACTION DATA FROM DATABASE ===
+Query period  : ${periodLabel}
+Category scope: ${catIntent.label} → ${catIntent.categories ? catIntent.categories.join(', ') : 'all'}
+Grand total   : ₹${Math.round(grandTotal).toLocaleString('en-IN')}
+${savingsNote}
+
+VALID DB CATEGORIES (use ONLY these exact names — never invent others):
+${allCategories.map(c => '  - ' + c).join('\n')}
+
+${topCategories ? `--- TOP CATEGORIES (ranked, ${excludeCCBill ? 'excluding Credit Card Bill' : 'all included'}) ---
+${topCatLines}
+
+` : ''}${dayBreakdown ? `--- DAY-OF-WEEK PATTERN (computed from per-transaction dates) ---
+  Weekend (Sat+Sun): ₹${Math.round(dayBreakdown.weekendTotal).toLocaleString('en-IN')} (${dayBreakdown.weekendTxns} txns, ${dayBreakdown.weekendPct.toFixed(1)}% of spend)
+  Weekday (Mon-Fri): ₹${Math.round(dayBreakdown.weekdayTotal).toLocaleString('en-IN')} (${dayBreakdown.weekdayTxns} txns, ${dayBreakdown.weekdayPct.toFixed(1)}% of spend)
+  Heaviest day: ${dayBreakdown.heaviest?.day ?? '—'} at ₹${Math.round(dayBreakdown.heaviest?.total ?? 0).toLocaleString('en-IN')}
+  Per-day totals:
+${dayBreakdown.byDay.map(d => `    ${d.day}: ₹${Math.round(d.total).toLocaleString('en-IN')} (${d.count} txns)`).join('\n')}
+
+` : ''}--- PER-CATEGORY BREAKDOWN (by month) ---
+${catSummaryLines.length ? catSummaryLines.join('\n\n') : '  (no matching transactions found)'}
+
+--- MONTHLY TOTALS (selected categories combined) ---
+${monthlyLines || '  (no data)'}
+
+--- TOP 5 INDIVIDUAL TRANSACTIONS ---
+${topTxnLines || '  (no data)'}
+===========================================`
+
+  return {
+    contextBlock,
+    dateRange,
+    catIntent,
+    hasData: catRows.length > 0,
+  }
+}
