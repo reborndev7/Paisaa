@@ -150,15 +150,25 @@ function extractCategories(msg, allCategories = []) {
     }
   }
 
+  // Detect exclusion phrasing — "what else apart from X", "other than Y",
+  // "except Z". In that case the matched categories must be EXCLUDED from the
+  // results, not used as the scope. (Previously these were treated as the scope,
+  // so "apart from Bills" wrongly returned ONLY Bills.)
+  const isExclusion = /\b(apart from|other than|aside from|besides|except(?:ing)?|excluding|not including|without)\b/i.test(lower)
+
   if (matched.size > 0) {
-    return { categories: [...matched], label: matchedKeys.join(', ') }
+    if (isExclusion) {
+      const ex = [...matched]
+      return { categories: null, excludeCategories: ex, label: `all except ${ex.join(', ')}` }
+    }
+    return { categories: [...matched], excludeCategories: [], label: matchedKeys.join(', ') }
   }
 
   for (const w of OVERVIEW_WORDS) {
-    if (lower.includes(w)) return { categories: null, label: 'all categories' }
+    if (lower.includes(w)) return { categories: null, excludeCategories: [], label: 'all categories' }
   }
 
-  return { categories: null, label: 'all categories' }
+  return { categories: null, excludeCategories: [], label: 'all categories' }
 }
 
 // ---------------------------------------------------------------------------
@@ -174,6 +184,26 @@ export function buildChatContext(db, message, { crypto } = {}) {
   ).all().map(r => r.category)
   const catIntent  = extractCategories(message, allCategoriesEarly)
   const lower      = message.toLowerCase()
+
+  // --- Exclusion handling -------------------------------------------------
+  // Categories to omit from overview/top results. Two sources:
+  //  (a) explicit user intent ("apart from Bills") resolved by extractCategories
+  //  (b) auto-exclude of credit-card-bill / card-payment categories for
+  //      "top / heaviest / most" style queries — those are pass-through bill
+  //      payments, not real spend categories.
+  const billCategories = allCategoriesEarly.filter(c =>
+    /credit\s*card\s*bill|cc\s*bill|card\s*payment/i.test(c),
+  )
+  const wantsTop = /\b(heaviest|biggest|top|most|highest|largest|main)\b/i.test(lower)
+  const explicitExclude = (!catIntent.categories && catIntent.excludeCategories)
+    ? catIntent.excludeCategories : []
+  const autoExclude = (!catIntent.categories && wantsTop && !explicitExclude.length)
+    ? billCategories : []
+  const excludeList   = [...new Set([...explicitExclude, ...autoExclude])]
+  const excludeFilter = excludeList.length
+    ? `AND category NOT IN (${excludeList.map(() => '?').join(',')})`
+    : ''
+  const excludeParams = excludeList
 
   // --- 1. Category spend breakdown ---
   let catRows
@@ -204,11 +234,11 @@ export function buildChatContext(db, message, { crypto } = {}) {
              MAX(amount) as max_amount,
              month_key
       FROM expenses
-      WHERE 1=1 ${dateFilter}
+      WHERE 1=1 ${dateFilter} ${excludeFilter}
         AND is_credit = 0
       GROUP BY category, month_key
       ORDER BY month_key ASC, total DESC
-    `).all(...dateParams)
+    `).all(...dateParams, ...excludeParams)
   }
 
   // --- 2. Monthly totals for selected categories ---
@@ -231,11 +261,11 @@ export function buildChatContext(db, message, { crypto } = {}) {
              SUM(amount) as total,
              COUNT(*) as txn_count
       FROM expenses
-      WHERE 1=1 ${dateFilter}
+      WHERE 1=1 ${dateFilter} ${excludeFilter}
         AND is_credit = 0
       GROUP BY month_key
       ORDER BY month_key ASC
-    `).all(...dateParams)
+    `).all(...dateParams, ...excludeParams)
   }
 
   // --- 3. Overall grand total for context ---
@@ -257,11 +287,11 @@ export function buildChatContext(db, message, { crypto } = {}) {
     topTxns = db.prepare(`
       SELECT date, amount, description, category, month_key
       FROM expenses
-      WHERE 1=1 ${dateFilter}
+      WHERE 1=1 ${dateFilter} ${excludeFilter}
         AND is_credit = 0
       ORDER BY amount DESC
       LIMIT 5
-    `).all(...dateParams)
+    `).all(...dateParams, ...excludeParams)
   }
   // descriptions live encrypted at rest — decrypt before formatting context.
   if (crypto) crypto.decryptRows(topTxns, ['description'])
@@ -299,9 +329,9 @@ export function buildChatContext(db, message, { crypto } = {}) {
                  SUM(amount) as total,
                  COUNT(*) as txn_count
           FROM expenses
-          WHERE 1=1 ${dateFilter} AND is_credit = 0 AND date IS NOT NULL
+          WHERE 1=1 ${dateFilter} ${excludeFilter} AND is_credit = 0 AND date IS NOT NULL
           GROUP BY dow ORDER BY dow
-        `).all(...dateParams))
+        `).all(...dateParams, ...excludeParams))
 
     const DAY_NAMES = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
     const byDay = DAY_NAMES.map((name, i) => {
@@ -323,20 +353,8 @@ export function buildChatContext(db, message, { crypto } = {}) {
 
   // --- 7. TOP CATEGORIES (ranked, period-scoped) — pre-aggregated so the LLM
   // never has to derive ranking from the per-month grid (where it hallucinates).
-  // Excludes credit-card-bill style categories from "heaviest" queries — those
-  // are bill payments, not actual spend categories. Detection is by name pattern
-  // so it works regardless of the exact category label the user used.
-  const billCategories = allCategoriesEarly.filter(c =>
-    /credit\s*card\s*bill|cc\s*bill|card\s*payment/i.test(c),
-  )
-  const wantsExclude = /\b(apart from|except|excluding|other than|without)\b.*\b(credit card bill|cc bill|credit card)\b/i.test(message)
-    || /\b(heaviest|biggest|top)\b/i.test(message)
-  const ccBillFilter = (wantsExclude && billCategories.length)
-    ? `AND category NOT IN (${billCategories.map(() => '?').join(',')})`
-    : ''
-  const ccBillParams = (wantsExclude && billCategories.length) ? billCategories : []
-  // wantsExclude is referenced in the JSON-template below as excludeCCBill, keep that name.
-  const excludeCCBill = wantsExclude && billCategories.length > 0
+  // Honours the unified excludeList (explicit "apart from X" + auto CC-bill
+  // exclusion for top/heaviest queries) computed near the top of this function.
   const topCategories = catIntent.categories
     ? null   // user already picked specific categories; the per-cat breakdown above suffices
     : db.prepare(`
@@ -344,12 +362,12 @@ export function buildChatContext(db, message, { crypto } = {}) {
                SUM(amount) as total,
                COUNT(*) as txn_count
         FROM expenses
-        WHERE 1=1 ${dateFilter} ${ccBillFilter}
+        WHERE 1=1 ${dateFilter} ${excludeFilter}
           AND is_credit = 0
         GROUP BY category
         ORDER BY total DESC
         LIMIT 12
-      `).all(...dateParams, ...ccBillParams)
+      `).all(...dateParams, ...excludeParams)
 
   // ---------------------------------------------------------------------------
   // Format context into a structured text block for the LLM
@@ -404,14 +422,14 @@ export function buildChatContext(db, message, { crypto } = {}) {
   const contextBlock = `
 === LIVE TRANSACTION DATA FROM DATABASE ===
 Query period  : ${periodLabel}
-Category scope: ${catIntent.label} → ${catIntent.categories ? catIntent.categories.join(', ') : 'all'}
+Category scope: ${catIntent.label} → ${catIntent.categories ? catIntent.categories.join(', ') : 'all'}${excludeList.length ? ` (EXCLUDED: ${excludeList.join(', ')})` : ''}
 Grand total   : ₹${Math.round(grandTotal).toLocaleString('en-IN')}
 ${savingsNote}
 
 VALID DB CATEGORIES (use ONLY these exact names — never invent others):
 ${allCategories.map(c => '  - ' + c).join('\n')}
 
-${topCategories ? `--- TOP CATEGORIES (ranked, ${excludeCCBill ? 'excluding Credit Card Bill' : 'all included'}) ---
+${topCategories ? `--- TOP CATEGORIES (ranked${excludeList.length ? `, excluding ${excludeList.join(', ')}` : ', all included'}) ---
 ${topCatLines}
 
 ` : ''}${dayBreakdown ? `--- DAY-OF-WEEK PATTERN (computed from per-transaction dates) ---
