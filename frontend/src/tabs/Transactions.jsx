@@ -205,7 +205,7 @@ function CategoryAccordion({ breakdown, total, activeCat, onSelect }) {
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span style={{ width: 9, height: 9, borderRadius: 3, background: color, flexShrink: 0 }} />
                 <span className="font-display" style={{ flex: 1, minWidth: 0, fontSize: 14.5, fontWeight: 700, color: 'var(--text)', letterSpacing: '-0.02em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.category}</span>
-                <span className="mono" style={{ fontSize: 14, fontWeight: 800, color: 'var(--text)', flexShrink: 0 }}>{fmtINRCompact(amt)}</span>
+                <span className="mono" style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--text)', flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>{fmtINR(amt)}</span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <div style={{ flex: 1, height: 5, borderRadius: 999, background: 'var(--surface-3)', overflow: 'hidden' }}>

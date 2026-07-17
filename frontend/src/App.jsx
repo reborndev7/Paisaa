@@ -106,25 +106,30 @@ export default function App() {
                   {fmtINRCompact(headerStats.balance)}
                 </div>
               )}
-              {user?.picture_url ? (
+              {user?.picture_url && (
                 <img
                   src={user.picture_url}
                   alt={user.name ?? 'User'}
-                  onClick={logout}
-                  title="Sign out"
-                  style={{ width: 28, height: 28, borderRadius: 999, cursor: 'pointer', objectFit: 'cover' }}
+                  style={{ width: 30, height: 30, borderRadius: 999, objectFit: 'cover', border: '1.5px solid var(--border)' }}
                 />
-              ) : (
-                <button
-                  onClick={logout}
-                  title="Sign out"
-                  style={{
-                    fontSize: 11, padding: '5px 10px', borderRadius: 999,
-                    border: '1px solid var(--border)', background: 'transparent',
-                    color: 'var(--text)', cursor: 'pointer',
-                  }}
-                >Sign out</button>
               )}
+              <button
+                onClick={logout}
+                aria-label="Sign out"
+                title="Sign out"
+                style={{
+                  width: 34, height: 34, borderRadius: 11, flexShrink: 0,
+                  border: '1px solid var(--border)', background: 'var(--surface-2)',
+                  color: 'var(--text-2)', cursor: 'pointer',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                }}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                  <polyline points="16 17 21 12 16 7" />
+                  <line x1="21" y1="12" x2="9" y2="12" />
+                </svg>
+              </button>
             </div>
           )}
 
@@ -132,7 +137,6 @@ export default function App() {
             flex: 1,
             padding: bp.isMobile ? '18px 14px calc(104px + var(--safe-bottom))' : bp.isTablet ? '28px 22px 48px' : '36px 36px 56px',
             overflowY: 'auto',
-            overscrollBehavior: 'contain',
             WebkitOverflowScrolling: 'touch',
           }}>
             <div key={page} style={{ animation: bp.isMobile ? 'paisaaPageIn 0.30s var(--ease-liquid)' : 'paisaaFadeIn 0.34s var(--ease-liquid)' }}>
