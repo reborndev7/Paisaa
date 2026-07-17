@@ -94,7 +94,10 @@ export function CardTitle({ children, action }) {
 }
 
 // ── Modal ─────────────────────────────────────────────────────────────────────
+// Centered dialog on desktop; a native-feeling bottom sheet on mobile (slides
+// up from the bottom edge, rounded top, drag-handle affordance, thumb-reachable).
 export function Modal({ open, onClose, title, children, width }) {
+  const { isMobile } = useBreakpoint()
   if (!open) return null
   return (
     <div style={{
@@ -102,30 +105,48 @@ export function Modal({ open, onClose, title, children, width }) {
       background: 'rgba(20,16,42,0.50)',
       backdropFilter: 'blur(10px) saturate(150%)',
       WebkitBackdropFilter: 'blur(10px) saturate(150%)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      padding: 16,
+      display: 'flex',
+      alignItems: isMobile ? 'flex-end' : 'center',
+      justifyContent: 'center',
+      padding: isMobile ? 0 : 16,
       animation: 'paisaaFadeIn 0.2s var(--ease-out)',
     }} onClick={onClose}>
       <div style={{
-        background: '#fff', borderRadius: 24,
-        width: width ?? 520, maxWidth: '100%', maxHeight: '90vh', overflow: 'auto',
+        background: '#fff',
+        borderRadius: isMobile ? '26px 26px 0 0' : 24,
+        width: isMobile ? '100%' : (width ?? 520),
+        maxWidth: '100%',
+        maxHeight: isMobile ? '92vh' : '90vh',
+        overflow: 'auto',
         boxShadow: 'var(--shadow-lg)',
-        animation: 'paisaaSlideUp 0.32s var(--ease-spring)',
+        animation: isMobile ? 'paisaaSheetUp 0.34s var(--ease-out)' : 'paisaaSlideUp 0.32s var(--ease-spring)',
         border: '1px solid var(--border)',
+        paddingBottom: isMobile ? 'var(--safe-bottom)' : 0,
       }} onClick={e => e.stopPropagation()} className="modal-scroll">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '20px 26px', borderBottom: '1px solid var(--border)' }}>
+        {isMobile && (
+          <div aria-hidden style={{ display: 'flex', justifyContent: 'center', paddingTop: 10 }}>
+            <span style={{ width: 38, height: 4, borderRadius: 999, background: 'var(--border)' }} />
+          </div>
+        )}
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          padding: isMobile ? '14px 20px 16px' : '20px 26px',
+          borderBottom: '1px solid var(--border)',
+          position: isMobile ? 'sticky' : 'static', top: 0, background: '#fff', zIndex: 1,
+        }}>
           <span className="font-display" style={{ fontWeight: 800, fontSize: 19, color: 'var(--text)', letterSpacing: '-0.025em' }}>{title}</span>
           <button onClick={onClose} aria-label="Close" style={{
             background: 'var(--surface-2)', border: 'none', cursor: 'pointer',
-            color: 'var(--text-2)', width: 34, height: 34, borderRadius: 10,
+            color: 'var(--text-2)', width: isMobile ? 40 : 34, height: isMobile ? 40 : 34, borderRadius: isMobile ? 12 : 10,
+            flexShrink: 0,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             transition: 'background 0.2s, color 0.2s',
           }} onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--surface-3)'; e.currentTarget.style.color = 'var(--text)' }}
              onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--surface-2)'; e.currentTarget.style.color = 'var(--text-2)' }}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
           </button>
         </div>
-        <div style={{ padding: '24px 26px' }}>{children}</div>
+        <div style={{ padding: isMobile ? '20px 20px 24px' : '24px 26px' }}>{children}</div>
       </div>
     </div>
   )
@@ -355,15 +376,18 @@ export function StatNum({ val, color, size }) {
 }
 
 // ── Table row with hover actions ──────────────────────────────────────────────
+// Actions reveal on hover on desktop, but touch has no hover — so on mobile they
+// stay visible, otherwise Edit/Delete would be unreachable.
 export function TableRow({ children, onEdit, onDelete }) {
   const [hov, setHov] = useState(false)
+  const { isMobile } = useBreakpoint()
   return (
     <tr onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
       style={{ borderBottom: '1px solid #F3F1FA', background: hov ? '#FDFCFF' : '#fff', transition: 'background 0.12s' }}>
       {children}
       {(onEdit || onDelete) && (
         <td style={{ padding: '10px 14px', textAlign: 'right' }}>
-          <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', opacity: hov ? 1 : 0, transition: 'opacity 0.15s' }}>
+          <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', opacity: isMobile || hov ? 1 : 0, transition: 'opacity 0.15s' }}>
             {onEdit && <Btn size="sm" variant="ghost" onClick={onEdit}>Edit</Btn>}
             {onDelete && <Btn size="sm" variant="danger" onClick={onDelete}>Del</Btn>}
           </div>
@@ -374,10 +398,11 @@ export function TableRow({ children, onEdit, onDelete }) {
 }
 
 // ── Table wrapper ─────────────────────────────────────────────────────────────
-export function DataTable({ columns, children, emptyMsg, isEmpty }) {
+export function DataTable({ columns, children, emptyMsg, isEmpty, minWidth = 520 }) {
   return (
     <div style={{ borderRadius: 16, border: '1px solid #e2dce6', overflow: 'hidden', background: '#fff' }}>
-      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+      <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
+      <table style={{ width: '100%', borderCollapse: 'collapse', minWidth }}>
         <thead>
           <tr style={{ background: '#faf8f5', borderBottom: '1px solid #e2dce6' }}>
             {columns.map(col => (
@@ -391,6 +416,7 @@ export function DataTable({ columns, children, emptyMsg, isEmpty }) {
             : children}
         </tbody>
       </table>
+      </div>
     </div>
   )
 }

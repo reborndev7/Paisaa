@@ -249,6 +249,34 @@ function IncomeRow({ row, onEdit, onDelete }) {
   )
 }
 
+// Mobile card equivalent of an income row (touch-friendly, actions always shown).
+function IncomeCard({ row, onEdit, onDelete }) {
+  return (
+    <div style={{
+      background: '#fff', border: '1px solid var(--border)', borderRadius: 16,
+      boxShadow: 'var(--shadow-xs)', padding: '13px 15px',
+      display: 'flex', flexDirection: 'column', gap: 9,
+    }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+        <span style={{
+          fontSize: 15, fontWeight: 600, color: 'var(--text)', lineHeight: 1.32, letterSpacing: '-0.005em',
+          overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical',
+        }}>{row.description}</span>
+        <span className="mono" style={{ fontSize: 16, fontWeight: 700, color: 'var(--success)', whiteSpace: 'nowrap', flexShrink: 0, fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.01em' }}>+{fmtINR(row.amount)}</span>
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-2)', whiteSpace: 'nowrap', letterSpacing: '0.02em' }}>{fmtDate(row.date)}</span>
+        <Badge category={row.category} />
+        <span style={{ padding: '2px 9px', borderRadius: 999, fontSize: 11, fontWeight: 600, background: 'var(--accent-light)', color: 'var(--accent)', whiteSpace: 'nowrap' }}>{row.account ?? 'HDFC'}</span>
+      </div>
+      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+        <Btn size="sm" variant="ghost" onClick={onEdit}>Edit</Btn>
+        <Btn size="sm" variant="danger" onClick={onDelete}>Del</Btn>
+      </div>
+    </div>
+  )
+}
+
 // ─── Main ──────────────────────────────────────────────────────────────────
 export default function Transactions() {
   const [tab, setTab] = useState('Expenses')
@@ -461,8 +489,20 @@ export default function Transactions() {
                 </div>
                 {incLoading ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    {[1, 2, 3].map(i => <div key={i} className="skeleton" style={{ height: 56, borderRadius: 14 }} />)}
+                    {[1, 2, 3].map(i => <div key={i} className="skeleton" style={{ height: bp.isMobile ? 92 : 56, borderRadius: 14 }} />)}
                   </div>
+                ) : bp.isMobile ? (
+                  filteredIncome.length === 0 ? (
+                    <div style={{ borderRadius: 18, border: '1px solid var(--border)', background: '#fff', padding: '48px 20px', textAlign: 'center', color: 'var(--text-3)', fontSize: 14 }}>No income entries match these filters</div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      {filteredIncome.map(row => (
+                        <IncomeCard key={row.id} row={row}
+                          onEdit={() => { setIncEditing(row); setIncModal(true) }}
+                          onDelete={() => deleteIncome(row.id)} />
+                      ))}
+                    </div>
+                  )
                 ) : (
                   <DataTable isEmpty={filteredIncome.length === 0} emptyMsg="No income entries match these filters"
                     columns={[

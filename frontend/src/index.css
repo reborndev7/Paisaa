@@ -57,7 +57,10 @@
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-html { color-scheme: light; scroll-behavior: smooth; }
+html { color-scheme: light; scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+
+/* Safe-area inset (iPhone home indicator / notch) for fixed bottom UI. */
+:root { --safe-bottom: env(safe-area-inset-bottom, 0px); }
 
 body {
   background:
@@ -221,6 +224,11 @@ button { -webkit-tap-highlight-color: transparent; }
   from { opacity: 0; transform: translateY(18px) scale(0.97); }
   to   { opacity: 1; transform: translateY(0) scale(1); }
 }
+/* Mobile bottom-sheet entrance — rises from the bottom edge. */
+@keyframes paisaaSheetUp {
+  from { transform: translateY(100%); }
+  to   { transform: translateY(0); }
+}
 @keyframes paisaaSlideDown {
   from { opacity: 0; transform: translateY(-12px); }
   to   { opacity: 1; transform: translateY(0); }
@@ -299,9 +307,19 @@ button { -webkit-tap-highlight-color: transparent; }
    ───────────────────────────────────────────────────────────── */
 @media (max-width: 640px) {
   .hide-mobile { display: none !important; }
+
+  /* iOS zooms the page when focusing a control smaller than 16px. Force the
+     minimum on real form fields so tapping an input never yanks the viewport. */
+  input, textarea, select { font-size: 16px !important; }
 }
 @media (min-width: 641px) {
   .only-mobile { display: none !important; }
+}
+
+/* Touch devices have no hover, and the global transparent tap-highlight
+   removes native press feedback — restore a subtle one so taps feel alive. */
+@media (hover: none) {
+  button:active, [role="button"]:active, a:active { opacity: 0.86; }
 }
 
 /* Smooth focus rings */

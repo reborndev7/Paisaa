@@ -130,7 +130,7 @@ export default function App() {
 
           <main style={{
             flex: 1,
-            padding: bp.isMobile ? '20px 14px 96px' : bp.isTablet ? '28px 22px 48px' : '36px 36px 56px',
+            padding: bp.isMobile ? '18px 14px calc(104px + var(--safe-bottom))' : bp.isTablet ? '28px 22px 48px' : '36px 36px 56px',
             overflowY: 'auto',
           }}>
             <div key={page} style={{ animation: 'paisaaFadeIn 0.34s var(--ease-liquid)' }}>

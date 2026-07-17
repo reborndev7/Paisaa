@@ -263,7 +263,7 @@ function NavItem({ item, index, narrow, isActive, isHovered, onClick, onHover, r
 export function BottomNav({ page, setPage }) {
   return (
     <div className="glass" style={{
-      position: 'fixed', bottom: 12, left: 12, right: 12, zIndex: 200,
+      position: 'fixed', bottom: 'calc(12px + var(--safe-bottom))', left: 12, right: 12, zIndex: 200,
       borderRadius: 22,
       borderColor: 'var(--border)',
       display: 'flex', height: 64,
