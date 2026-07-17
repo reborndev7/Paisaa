@@ -34,9 +34,10 @@ const CREDIT_MODE_PATTERN = process.env.CREDIT_MODE_PATTERN
 
 const DEFAULT_GROUPS = {
   // Mode-name regexes. First match wins; anything that's a credit mode but
-  // matches no group falls back to 'default'.
-  scapia: /scapia/i,
-  hdfc:   /credit|rupay\s*credit/i,
+  // matches no group falls back to the last group declared here.
+  scapia:  /scapia/i,
+  jupiter: /jupiter/i,
+  hdfc:    /credit|rupay\s*credit/i,
 }
 
 function parseGroups(raw, fallback) {
@@ -61,6 +62,8 @@ const CREDIT_BILL_TARGET_RE = process.env.CREDIT_BILL_TARGET_RE
   : /scapia/i  // matches description; "scapia" → scapia group, else default
 
 const isCreditMode = (m) => typeof m === 'string' && CREDIT_MODE_PATTERN.test(m)
+const isSbiMode    = (m) => typeof m === 'string' && /^sbi\b/i.test(m)
+const isCashMode   = (m) => typeof m === 'string' && /^cash$/i.test(m)
 
 function classifyMode(mode) {
   if (!isCreditMode(mode)) return null
@@ -68,6 +71,12 @@ function classifyMode(mode) {
     if (CREDIT_MODE_GROUPS[key].test(mode)) return key
   }
   return GROUP_KEYS[GROUP_KEYS.length - 1] ?? 'default'
+}
+
+/** Credit-destination income (e.g. a refund) pays down that card's dues instead of the bank balance. */
+function applyCreditIncome(dues, account, amount) {
+  const group = classifyMode(account)
+  dues[group] = Math.max(0, r2((dues[group] ?? 0) - amount))
 }
 
 function inferBillTarget(description) {
@@ -95,12 +104,100 @@ const r2 = n => Math.round((n + Number.EPSILON) * 100) / 100
  * only the eventual "Credit Card Bill" repayment payment does.
  */
 export function calcDynamicClosing(db, monthKey, openingBal) {
-  const inc = db.prepare('SELECT COALESCE(SUM(amount),0) as t FROM income WHERE month_key = ?').get(monthKey).t
+  // Only HDFC-destination income counts toward HDFC closing balance; SBI/cash/
+  // credit-card destinations flow into their own balance instead (see below).
+  const incRows = db.prepare(`SELECT amount, account FROM income WHERE month_key = ?`).all(monthKey)
+  const inc = incRows
+    .filter(r => !isSbiMode(r.account) && !isCashMode(r.account) && !isCreditMode(r.account))
+    .reduce((s, r) => s + r.amount, 0)
   const allExp = db.prepare('SELECT amount, payment_mode, category FROM expenses WHERE month_key = ?').all(monthKey)
   const bankOnly = allExp
-    .filter(r => !isCreditMode(r.payment_mode))
+    .filter(r => !isCreditMode(r.payment_mode) && !isSbiMode(r.payment_mode) && !isCashMode(r.payment_mode))
     .reduce((s, r) => s + r.amount, 0)
-  return Math.round((openingBal + inc - bankOnly) * 100) / 100
+  // Self-transfers (from self_transfers table) also deduct from HDFC.
+  const selfTransfersTable = db.prepare(`SELECT COALESCE(SUM(amount),0) as t FROM self_transfers WHERE month_key = ?`).get(monthKey).t
+  return Math.round((openingBal + inc - bankOnly - selfTransfersTable) * 100) / 100
+}
+
+/**
+ * Walk a single month with the full balance logic (mirrors fetchAllWithBalance)
+ * and return the final HDFC bankBal. Used for carry-forward into the next month.
+ */
+export function calcMonthClosingFull(db, monthKey, openingBal) {
+  let bankBal = openingBal
+  const expRows = db.prepare(`SELECT id, date, amount, payment_mode, category, 'expense' AS row_type FROM expenses WHERE month_key = ? ORDER BY date ASC, id ASC`).all(monthKey)
+  const incRows = db.prepare(`SELECT id, date, amount, account, description, 'income' AS row_type FROM income WHERE month_key = ? ORDER BY date ASC, id ASC`).all(monthKey)
+  const stRows  = db.prepare(`SELECT id, date, amount, 'self_transfer' AS row_type FROM self_transfers WHERE month_key = ? ORDER BY date ASC, id ASC`).all(monthKey)
+
+  const merged = [...expRows, ...incRows, ...stRows].sort((a, b) => {
+    if (a.date !== b.date) return a.date.localeCompare(b.date)
+    if (a.row_type !== b.row_type) {
+      if (a.row_type === 'income') return -1
+      if (b.row_type === 'income') return 1
+    }
+    return (a.id ?? 0) - (b.id ?? 0)
+  })
+
+  const dues = Object.fromEntries(GROUP_KEYS.map(k => [k, 0]))
+  dues.default = 0
+
+  for (const row of merged) {
+    if (row.row_type === 'income') {
+      // This walker only tracks HDFC bankBal; SBI/cash destinations don't add
+      // here, and credit destinations pay down dues instead (tracked below,
+      // though this function only returns bankBal so it's informational).
+      if (isCreditMode(row.account)) {
+        applyCreditIncome(dues, row.account, row.amount)
+      } else if (!isSbiMode(row.account) && !isCashMode(row.account)) {
+        bankBal = r2(bankBal + row.amount)
+      }
+      continue
+    }
+    if (row.row_type === 'self_transfer') {
+      bankBal = r2(bankBal - row.amount)
+      continue
+    }
+    if (row.category === 'Self Transfer') {
+      bankBal = r2(bankBal - row.amount)
+      continue
+    }
+    if (isSbiMode(row.payment_mode)) continue
+    if (isCashMode(row.payment_mode)) continue
+    if (isCreditMode(row.payment_mode)) {
+      dues[classifyMode(row.payment_mode) ?? 'default'] = r2((dues[classifyMode(row.payment_mode) ?? 'default'] ?? 0) + row.amount)
+      continue
+    }
+    if (row.category === 'Credit Card Bill') {
+      bankBal = r2(bankBal - row.amount)
+      continue
+    }
+    bankBal = r2(bankBal - row.amount)
+  }
+  return bankBal
+}
+
+/**
+ * Compute the correct opening HDFC balance for `monthKey` by walking back
+ * to the nearest anchor in monthly_balance, then projecting forward through
+ * every gap month using the full walker logic.
+ */
+export function getCarriedOpeningBal(db, monthKey) {
+  const mb = db.prepare('SELECT opening_bal FROM monthly_balance WHERE month_key = ?').get(monthKey)
+  if (mb?.opening_bal != null) return mb.opening_bal
+
+  const gapMonths = []
+  let scanMk = getPrevMonthKey(monthKey)
+  let anchorBal = null
+  for (let i = 0; i < 24; i++) {
+    const prevMb = db.prepare('SELECT opening_bal FROM monthly_balance WHERE month_key = ?').get(scanMk)
+    if (prevMb?.opening_bal != null) { anchorBal = prevMb.opening_bal; break }
+    gapMonths.unshift(scanMk)
+    scanMk = getPrevMonthKey(scanMk)
+  }
+  let carried = anchorBal ?? 0
+  if (anchorBal != null) carried = calcMonthClosingFull(db, scanMk, anchorBal)
+  for (const gm of gapMonths) carried = calcMonthClosingFull(db, gm, carried)
+  return carried
 }
 
 export function fetchExpensesWithBalance(db, { monthKey, category, mode, q, page = 1, limit = 50, crypto }) {
@@ -111,14 +208,50 @@ export function fetchExpensesWithBalance(db, { monthKey, category, mode, q, page
   if (mb?.opening_bal != null) {
     bankBal = mb.opening_bal
   } else {
-    const prevMk = getPrevMonthKey(monthKey)
-    const prevMb = db.prepare('SELECT opening_bal FROM monthly_balance WHERE month_key = ?').get(prevMk)
-    bankBal = prevMb ? calcDynamicClosing(db, prevMk, prevMb.opening_bal) : 0
+    // Auto-carry-forward: walk back to find the nearest anchor month, collect
+    // all intermediate months, then project forward through each one in order
+    // so the per-month view always matches the All months view exactly.
+    const gapMonths = []
+    let scanMk = getPrevMonthKey(monthKey)
+    let anchorBal = null
+    for (let i = 0; i < 24; i++) {
+      const prevMb = db.prepare('SELECT opening_bal FROM monthly_balance WHERE month_key = ?').get(scanMk)
+      if (prevMb?.opening_bal != null) {
+        anchorBal = prevMb.opening_bal
+        break
+      }
+      gapMonths.unshift(scanMk) // prepend so oldest is first
+      scanMk = getPrevMonthKey(scanMk)
+    }
+    let carried = anchorBal ?? 0
+    // Walk the anchor month itself first, then each gap month in chronological order.
+    if (anchorBal != null) carried = calcMonthClosingFull(db, scanMk, anchorBal)
+    for (const gm of gapMonths) {
+      carried = calcMonthClosingFull(db, gm, carried)
+    }
+    bankBal = carried
   }
   // Per-group dues, plus a synthetic 'default' for credit modes that don't
   // match any configured group (so they never silently fall off).
   const dues = Object.fromEntries(GROUP_KEYS.map(k => [k, 0]))
   dues.default = 0
+
+  // SBI running balance: initial_bal + all inflows/outflows before this month.
+  const sbiRow = db.prepare(`SELECT initial_bal FROM account_balances WHERE account = 'SBI'`).get()
+  const sbiInitial = sbiRow?.initial_bal ?? 5065
+  const { t: sbiTransfersPrior } = db.prepare(`
+    SELECT COALESCE(SUM(amount),0) as t FROM self_transfers WHERE month_key < ?
+  `).get(monthKey)
+  const { t: sbiIncomePrior } = db.prepare(`
+    SELECT COALESCE(SUM(amount),0) as t FROM income WHERE account = 'SBI' AND month_key < ?
+  `).get(monthKey)
+  const { t: sbiExpensesPrior } = db.prepare(`
+    SELECT COALESCE(SUM(amount),0) as t FROM expenses WHERE payment_mode LIKE 'SBI%' AND month_key < ?
+  `).get(monthKey)
+  const { t: sbiExpenseTransfersPrior } = db.prepare(`
+    SELECT COALESCE(SUM(amount),0) as t FROM expenses WHERE category = 'Self Transfer' AND month_key < ?
+  `).get(monthKey)
+  let sbiBal = r2(sbiInitial + sbiTransfersPrior + sbiIncomePrior + sbiExpenseTransfersPrior - sbiExpensesPrior)
 
   const expenseRows = db.prepare(`
     SELECT *, 'expense' AS row_type FROM expenses
@@ -132,6 +265,12 @@ export function fetchExpensesWithBalance(db, { monthKey, category, mode, q, page
     ORDER BY date ASC, id ASC
   `).all(monthKey)
 
+  const selfTransferRows = db.prepare(`
+    SELECT id, date, amount, description, month_key, 'self_transfer' AS row_type FROM self_transfers
+    WHERE month_key = ?
+    ORDER BY date ASC, id ASC
+  `).all(monthKey)
+
   if (crypto) {
     crypto.decryptRows(expenseRows, ['description'])
     crypto.decryptRows(incomeRows,  ['description'])
@@ -139,9 +278,12 @@ export function fetchExpensesWithBalance(db, { monthKey, category, mode, q, page
 
   const filteredIncome = incomeRows.filter(r => r.description !== 'Last Month Rollover')
 
-  const merged = [...expenseRows, ...filteredIncome].sort((a, b) => {
+  const merged = [...expenseRows, ...filteredIncome, ...selfTransferRows].sort((a, b) => {
     if (a.date !== b.date) return a.date.localeCompare(b.date)
-    if (a.row_type !== b.row_type) return a.row_type === 'income' ? -1 : 1
+    if (a.row_type !== b.row_type) {
+      if (a.row_type === 'income') return -1
+      if (b.row_type === 'income') return 1
+    }
     return a.id - b.id
   })
 
@@ -150,11 +292,42 @@ export function fetchExpensesWithBalance(db, { monthKey, category, mode, q, page
   const stamped = []
   for (const row of merged) {
     if (row.row_type === 'income') {
-      bankBal = r2(bankBal + row.amount)
+      if (isSbiMode(row.account)) {
+        sbiBal = r2(sbiBal + row.amount)
+      } else if (isCreditMode(row.account)) {
+        applyCreditIncome(dues, row.account, row.amount)
+      } else if (isCashMode(row.account)) {
+        // Cash destination: no effect on any tracked balance.
+      } else {
+        bankBal = r2(bankBal + row.amount)
+      }
       continue
     }
 
-    if (row.category === 'Credit Card Bill') {
+    if (row.row_type === 'self_transfer') {
+      bankBal = r2(bankBal - row.amount)
+      sbiBal  = r2(sbiBal  + row.amount)
+      const st = {
+        ...row,
+        category:          'Self Transfer',
+        payment_mode:      'HDFC → SBI',
+        account_bal:       bankBal,
+        sbi_bal:           sbiBal,
+        credit_dues_total: r2(totalDues()),
+      }
+      for (const g of GROUP_KEYS) st[`credit_dues_${g}`] = r2(dues[g] ?? 0)
+      stamped.push(st)
+      continue
+    }
+
+    if (row.category === 'Self Transfer') {
+      bankBal = r2(bankBal - row.amount)
+      sbiBal  = r2(sbiBal  + row.amount)
+    } else if (isSbiMode(row.payment_mode)) {
+      sbiBal = r2(sbiBal - row.amount)
+    } else if (isCashMode(row.payment_mode)) {
+      // Cash expenses don't touch the bank account balance
+    } else if (row.category === 'Credit Card Bill') {
       bankBal = r2(bankBal - row.amount)
       // Bill payment: drain the targeted group first, then overflow to other
       // groups in declaration order — matches how a real CC bill payment
@@ -181,6 +354,7 @@ export function fetchExpensesWithBalance(db, { monthKey, category, mode, q, page
     const stampedRow = {
       ...row,
       account_bal:       bankBal,
+      sbi_bal:           sbiBal,
       credit_dues_total: r2(totalDues()),
     }
     // Expose per-group dues as credit_dues_<group> for the UI tooltip.
@@ -226,12 +400,16 @@ export function fetchAllWithBalance(db, { category, mode, q, page = 1, limit = 5
     SELECT DISTINCT month_key FROM (
       SELECT month_key FROM expenses
       UNION SELECT month_key FROM monthly_balance
+      UNION SELECT month_key FROM income
+      UNION SELECT month_key FROM self_transfers
     ) ORDER BY month_key ASC
   `).all().map(r => r.month_key)
 
   const allStamped = []
 
   let bankBal = 0
+  const sbiRow = db.prepare(`SELECT initial_bal FROM account_balances WHERE account = 'SBI'`).get()
+  let sbiBal = sbiRow?.initial_bal ?? 5065
 
   for (const monthKey of months) {
     const mb = db.prepare('SELECT opening_bal FROM monthly_balance WHERE month_key = ?').get(monthKey)
@@ -246,7 +424,13 @@ export function fetchAllWithBalance(db, { category, mode, q, page = 1, limit = 5
     `).all(monthKey)
 
     const incomeRows = db.prepare(`
-      SELECT id, date, amount, description, category, month_key, 'income' AS row_type FROM income
+      SELECT id, date, amount, description, category, account, month_key, 'income' AS row_type FROM income
+      WHERE month_key = ?
+      ORDER BY date ASC, id ASC
+    `).all(monthKey)
+
+    const selfTransferRows = db.prepare(`
+      SELECT id, date, amount, description, month_key, 'self_transfer' AS row_type FROM self_transfers
       WHERE month_key = ?
       ORDER BY date ASC, id ASC
     `).all(monthKey)
@@ -258,9 +442,12 @@ export function fetchAllWithBalance(db, { category, mode, q, page = 1, limit = 5
 
     const filteredIncome = incomeRows.filter(r => r.description !== 'Last Month Rollover')
 
-    const merged = [...expenseRows, ...filteredIncome].sort((a, b) => {
+    const merged = [...expenseRows, ...filteredIncome, ...selfTransferRows].sort((a, b) => {
       if (a.date !== b.date) return a.date.localeCompare(b.date)
-      if (a.row_type !== b.row_type) return a.row_type === 'income' ? -1 : 1
+      if (a.row_type !== b.row_type) {
+        if (a.row_type === 'income') return -1
+        if (b.row_type === 'income') return 1
+      }
       return a.id - b.id
     })
 
@@ -270,11 +457,40 @@ export function fetchAllWithBalance(db, { category, mode, q, page = 1, limit = 5
 
     for (const row of merged) {
       if (row.row_type === 'income') {
-        bankBal = r2(bankBal + row.amount)
+        if (isSbiMode(row.account)) {
+          sbiBal = r2(sbiBal + row.amount)
+        } else if (isCashMode(row.account) || isCreditMode(row.account)) {
+          // Cash/credit-card destinations don't touch either bank balance.
+        } else {
+          bankBal = r2(bankBal + row.amount)
+        }
         continue
       }
 
-      if (row.category === 'Credit Card Bill') {
+      if (row.row_type === 'self_transfer') {
+        bankBal = r2(bankBal - row.amount)
+        sbiBal  = r2(sbiBal  + row.amount)
+        const st = {
+          ...row,
+          category:          'Self Transfer',
+          payment_mode:      'HDFC → SBI',
+          account_bal:       bankBal,
+          sbi_bal:           sbiBal,
+          credit_dues_total: r2(totalDues()),
+        }
+        for (const g of GROUP_KEYS) st[`credit_dues_${g}`] = r2(dues[g] ?? 0)
+        allStamped.push(st)
+        continue
+      }
+
+      if (row.category === 'Self Transfer') {
+        bankBal = r2(bankBal - row.amount)
+        sbiBal  = r2(sbiBal  + row.amount)
+      } else if (isSbiMode(row.payment_mode)) {
+        sbiBal = r2(sbiBal - row.amount)
+      } else if (isCashMode(row.payment_mode)) {
+        // Cash expenses don't touch the bank account balance
+      } else if (row.category === 'Credit Card Bill') {
         bankBal = r2(bankBal - row.amount)
         let remaining = row.amount
         const target = inferBillTarget(row.description)
@@ -295,7 +511,7 @@ export function fetchAllWithBalance(db, { category, mode, q, page = 1, limit = 5
         }
       }
 
-      const stampedRow = { ...row, account_bal: bankBal, credit_dues_total: r2(totalDues()) }
+      const stampedRow = { ...row, account_bal: bankBal, sbi_bal: sbiBal, credit_dues_total: r2(totalDues()) }
       for (const g of GROUP_KEYS) stampedRow[`credit_dues_${g}`] = r2(dues[g] ?? 0)
       allStamped.push(stampedRow)
     }

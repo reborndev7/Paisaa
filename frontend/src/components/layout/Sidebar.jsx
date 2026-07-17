@@ -6,6 +6,7 @@ const NAV = [
   { id: 'transactions', label: 'Transactions', icon: 'transactions' },
   { id: 'investments',  label: 'Investments',  icon: 'investments'  },
   { id: 'trends',       label: 'Trends',       icon: 'trends'       },
+  { id: 'people',       label: 'People',       icon: 'people'       },
   { id: 'settings',     label: 'Settings',     icon: 'settings'     },
 ]
 

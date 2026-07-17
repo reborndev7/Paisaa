@@ -62,6 +62,26 @@ function initUserSchema(db) {
   ensure('mf_holdings',    'source',         "TEXT DEFAULT 'manual'")
   db.exec(`DROP INDEX IF EXISTS uq_mf_folio`)
   db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS uq_mf_folio ON mf_holdings(folio_no)`)
+  // Seed SBI initial balance if not already present.
+  db.prepare(`
+    INSERT OR IGNORE INTO account_balances (account, initial_bal) VALUES ('SBI', 5065)
+  `).run()
+  ensure('income', 'account', "TEXT NOT NULL DEFAULT 'HDFC'")
+  ensure('split_participants', 'amount_paid', 'REAL NOT NULL DEFAULT 0')
+  ensure('loans', 'amount_paid', 'REAL NOT NULL DEFAULT 0')
+
+  // One-time cleanup (v2 migration flag): delete the current month's
+  // monthly_balance row if it was auto-written before self-transfers were
+  // included in the carry-forward logic. We detect this by checking for a
+  // 'migrated_carryforward_v2' row in a simple kv table.
+  // After first run the flag is set and this block is skipped forever.
+  db.exec(`CREATE TABLE IF NOT EXISTS _migrations (key TEXT PRIMARY KEY)`)
+  const alreadyRan = db.prepare(`SELECT 1 FROM _migrations WHERE key = 'carryforward_v3'`).get()
+  if (!alreadyRan) {
+    const currentMonth = new Date().toISOString().slice(0, 7)
+    db.prepare(`DELETE FROM monthly_balance WHERE month_key = ?`).run(currentMonth)
+    db.prepare(`INSERT OR IGNORE INTO _migrations (key) VALUES ('carryforward_v3')`).run()
+  }
 }
 
 function applyCategoryAliases(db, userId) {

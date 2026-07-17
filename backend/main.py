@@ -7,8 +7,9 @@ load_dotenv(dotenv_path=Path(__file__).parent.parent / '.env')
 
 logging.getLogger('yfinance').setLevel(logging.CRITICAL)
 
-from fastapi import FastAPI, Request, HTTPException
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
@@ -40,7 +41,13 @@ class InternalTokenMiddleware(BaseHTTPMiddleware):
         if INTERNAL_TOKEN:
             provided = request.headers.get('x-internal-token', '')
             if provided != INTERNAL_TOKEN:
-                raise HTTPException(status_code=401, detail='Invalid internal token')
+                # NOTE: must return a Response here, not raise HTTPException.
+                # Exceptions raised inside BaseHTTPMiddleware are not caught by
+                # FastAPI's exception handlers and crash the ASGI app instead.
+                return JSONResponse(
+                    status_code=401,
+                    content={'detail': 'Invalid internal token'},
+                )
         return await call_next(request)
 
 

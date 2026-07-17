@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { motion } from 'motion/react'
 import { get, post, del } from '../api/client.js'
 import { fmtINR, fmtINRCompact, fmtDate, fmtMonthKey, monthKeyNow } from '../utils/formatters.js'
+import { ACCOUNTS } from '../utils/constants.js'
 import {
   Card, CardTitle, Modal, Badge,
   FormField, PInput, PSelect, Btn, DataTable, SubTabs,
@@ -29,11 +30,13 @@ function fyMonths(fy) {
 
 // ─── Modal ────────────────────────────────────────────────────────────────
 function IncomeModal({ open, onClose, onSave, initial }) {
-  const empty = { date: new Date().toISOString().slice(0, 10), description: '', category: 'Paycheck', amount: '' }
+  const empty = { date: new Date().toISOString().slice(0, 10), description: '', category: 'Paycheck', amount: '', account: 'HDFC' }
   const [form, setForm] = useState(empty)
+  const [accSearch, setAccSearch] = useState('')
 
   useEffect(() => {
-    setForm(initial ? { ...initial, amount: String(initial.amount) } : empty)
+    setForm(initial ? { ...initial, amount: String(initial.amount), account: initial.account ?? 'HDFC' } : empty)
+    setAccSearch('')
   }, [open, initial])
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
@@ -44,6 +47,9 @@ function IncomeModal({ open, onClose, onSave, initial }) {
     onSave({ ...form, amount: +form.amount })
     onClose()
   }
+  const filteredAccounts = accSearch.trim()
+    ? ACCOUNTS.filter(a => a.toLowerCase().includes(accSearch.toLowerCase()))
+    : ACCOUNTS
 
   return (
     <Modal open={open} onClose={onClose} title={initial ? 'Edit income' : 'Add income'}>
@@ -61,6 +67,40 @@ function IncomeModal({ open, onClose, onSave, initial }) {
           <PInput type="number" value={form.amount} onChange={e => set('amount', e.target.value)} placeholder="0" />
         </FormField>
       </div>
+      <FormField label="Income Destination">
+        <PInput
+          value={accSearch || (!ACCOUNTS.includes(form.account) ? form.account : '')}
+          onChange={e => { setAccSearch(e.target.value); set('account', e.target.value || 'HDFC') }}
+          placeholder={`Selected: ${form.account} — type to filter or enter custom`}
+        />
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+          {filteredAccounts.map(acc => {
+            const selected = form.account === acc
+            return (
+              <button key={acc} type="button"
+                onClick={() => { set('account', acc); setAccSearch('') }}
+                style={{
+                  padding: '5px 12px', borderRadius: 20, border: '1.5px solid',
+                  borderColor: selected ? 'var(--accent)' : 'var(--border)',
+                  background: selected ? 'var(--accent)' : 'transparent',
+                  color: selected ? '#fff' : 'var(--text-2)',
+                  fontWeight: 600, fontSize: 12, cursor: 'pointer', transition: 'all 0.13s',
+                }}
+              >{acc}</button>
+            )
+          })}
+          {accSearch.trim() && !ACCOUNTS.some(a => a.toLowerCase() === accSearch.toLowerCase()) && (
+            <button type="button"
+              onClick={() => { set('account', accSearch.trim()); setAccSearch('') }}
+              style={{
+                padding: '5px 12px', borderRadius: 20, border: '1.5px dashed var(--accent)',
+                background: 'rgba(75,106,224,0.07)', color: 'var(--accent)',
+                fontWeight: 600, fontSize: 12, cursor: 'pointer',
+              }}
+            >+ Use "{accSearch.trim()}"</button>
+          )}
+        </div>
+      </FormField>
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 6 }}>
         <Btn variant="ghost2" onClick={onClose}>Cancel</Btn>
         <Btn onClick={handleSave} disabled={!valid}>{initial ? 'Update' : 'Add income'}</Btn>
@@ -330,7 +370,7 @@ export default function Income() {
           <DataTable isEmpty={filtered.length === 0} emptyMsg="No income entries match these filters"
             columns={[
               { label: 'Date' }, { label: 'Description' }, { label: 'Category' },
-              { label: 'Amount', align: 'right' }, { label: '' },
+              { label: 'Account' }, { label: 'Amount', align: 'right' }, { label: '' },
             ]}>
             {filtered.map(row => (
               <IncomeRow key={row.id} row={row}
@@ -350,12 +390,25 @@ export default function Income() {
 
 function IncomeRow({ row, onEdit, onDelete }) {
   const [hov, setHov] = useState(false)
+  const acc = row.account ?? 'HDFC'
+  const accLower = acc.toLowerCase()
+  const accStyle = accLower.includes('sbi')
+    ? { background: '#e8f4fd', color: '#1a5c8a' }
+    : accLower.includes('cc') || accLower.includes('card') || accLower.includes('amex') || accLower.includes('scapia')
+      ? { background: '#fff4e6', color: '#b45309' }
+      : { background: '#eef1ff', color: '#3349b3' }
   return (
     <tr onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
       style={{ borderBottom: '1px solid var(--border-soft)', background: hov ? 'var(--surface-2)' : '#fff', transition: 'background 0.18s var(--ease-liquid)' }}>
       <td className="mono" style={{ padding: '12px 18px', fontSize: 12, color: 'var(--text-2)', whiteSpace: 'nowrap', letterSpacing: '0.02em' }}>{fmtDate(row.date)}</td>
       <td style={{ padding: '12px 18px', fontSize: 14, color: 'var(--text)', fontWeight: 500, letterSpacing: '-0.005em' }}>{row.description}</td>
       <td style={{ padding: '12px 18px' }}><Badge category={row.category} /></td>
+      <td style={{ padding: '12px 18px' }}>
+        <span style={{
+          padding: '3px 10px', borderRadius: 8, fontSize: 12, fontWeight: 700,
+          ...accStyle,
+        }}>{acc}</span>
+      </td>
       <td className="mono" style={{ padding: '12px 18px', textAlign: 'right', fontSize: 15, fontWeight: 700, color: 'var(--success)', whiteSpace: 'nowrap', letterSpacing: '-0.005em' }}>+{fmtINR(row.amount)}</td>
       <td style={{ padding: '11px 14px', minWidth: 120 }}>
         <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', opacity: hov ? 1 : 0, transition: 'opacity 0.18s' }}>

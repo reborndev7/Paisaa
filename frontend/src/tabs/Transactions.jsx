@@ -4,7 +4,7 @@ import { useExpenses } from '../hooks/useExpenses.js'
 import { FilterBar } from '../components/expenses/FilterBar.jsx'
 import { ExpenseTable } from '../components/expenses/ExpenseTable.jsx'
 import { AddExpenseModal } from '../components/expenses/AddExpenseModal.jsx'
-import { get, post, del } from '../api/client.js'
+import { get, post, put, del } from '../api/client.js'
 import { fmtINR, fmtINRCompact, fmtDate, fmtMonthKey, monthKeyNow } from '../utils/formatters.js'
 import {
   Card, CardTitle, Modal, Badge, DataTable,
@@ -15,6 +15,7 @@ import { PageHero, HeroStatStrip, SectionHeader } from '../components/PageHero.j
 import { getCategoryColor } from '../utils/categoryColors.js'
 import { BarChart } from '../components/charts.jsx'
 import { useVocabulary } from '../hooks/useVocabulary.js'
+import { ACCOUNTS } from '../utils/constants.js'
 
 // Fallback seeds used only when the user has no income rows yet (so the form
 // has *something* in its dropdown for the very first add).
@@ -40,9 +41,9 @@ function fyMonths(fy) {
 function IncomeModal({ open, onClose, onSave, initial }) {
   const { incomeCategories } = useVocabulary()
   const sourceList = incomeCategories.length ? incomeCategories : INCOME_CATEGORY_FALLBACK
-  const empty = { date: new Date().toISOString().slice(0, 10), description: '', category: sourceList[0] ?? '', amount: '' }
+  const empty = { date: new Date().toISOString().slice(0, 10), description: '', category: sourceList[0] ?? '', amount: '', account: 'HDFC' }
   const [form, setForm] = useState(empty)
-  useEffect(() => { setForm(initial ? { ...initial, amount: String(initial.amount) } : empty) }, [open, initial])
+  useEffect(() => { setForm(initial ? { ...initial, amount: String(initial.amount), account: initial.account ?? 'HDFC' } : empty) }, [open, initial])
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
   const valid = form.date && form.description.trim() && +form.amount > 0
   return (
@@ -53,6 +54,7 @@ function IncomeModal({ open, onClose, onSave, initial }) {
         <FormField label="Category"><PSelect value={form.category} onChange={e => set('category', e.target.value)} options={sourceList} /></FormField>
         <FormField label="Amount (₹)"><PInput type="number" value={form.amount} onChange={e => set('amount', e.target.value)} placeholder="0" /></FormField>
       </div>
+      <FormField label="Income Destination"><PSelect value={form.account} onChange={e => set('account', e.target.value)} options={ACCOUNTS} /></FormField>
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 6 }}>
         <Btn variant="ghost2" onClick={onClose}>Cancel</Btn>
         <Btn onClick={() => { if (valid) { onSave({ ...form, amount: +form.amount }); onClose() } }} disabled={!valid}>
@@ -235,6 +237,7 @@ function IncomeRow({ row, onEdit, onDelete }) {
       <td className="mono" style={{ padding: '12px 18px', fontSize: 12, color: 'var(--text-2)', whiteSpace: 'nowrap' }}>{fmtDate(row.date)}</td>
       <td style={{ padding: '12px 18px', fontSize: 14, color: 'var(--text)', fontWeight: 500 }}>{row.description}</td>
       <td style={{ padding: '12px 18px' }}><Badge category={row.category} /></td>
+      <td style={{ padding: '12px 18px', fontSize: 12.5, color: 'var(--text-2)', fontWeight: 600 }}>{row.account ?? 'HDFC'}</td>
       <td className="mono" style={{ padding: '12px 18px', textAlign: 'right', fontSize: 15, fontWeight: 700, color: 'var(--success)', whiteSpace: 'nowrap' }}>+{fmtINR(row.amount)}</td>
       <td style={{ padding: '11px 14px', minWidth: 120 }}>
         <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', opacity: hov ? 1 : 0, transition: 'opacity 0.18s' }}>
@@ -257,7 +260,7 @@ export default function Transactions() {
   const [months, setMonths]         = useState([])
   const [summary, setSummary]       = useState(null)
   const [page, setPage]             = useState(1)
-  const { rows, total: expTotal, loading: expLoading, addExpense, updateExpense, deleteExpense } =
+  const { rows, total: expTotal, loading: expLoading, addExpense, updateExpense, deleteExpense, reload: reloadExpenses } =
     useExpenses({ ...expFilters, page, limit: 50 })
 
   // ── Income state ──
@@ -282,10 +285,15 @@ export default function Transactions() {
     loadIncome()
   }, [])
 
-  useEffect(() => {
+  const loadSummary = () => {
     if (expFilters.month) get(`/analytics/summary/${expFilters.month}`).then(setSummary).catch(() => {})
     else setSummary(null)
-  }, [expFilters.month])
+  }
+  useEffect(loadSummary, [expFilters.month])
+
+  // Income changes shift the running bank/credit-dues balance shown on the
+  // Expenses tab, so any income mutation must also refresh expenses + summary.
+  const refreshAfterIncomeChange = () => { loadIncome(); reloadExpenses(); loadSummary() }
 
   // ── Expenses derived ──
   const totalPages = Math.ceil(expTotal / 50)
@@ -314,8 +322,8 @@ export default function Transactions() {
   ).map(([cat, total]) => ({ cat, total }))
     .filter(c => c.total > 0).sort((a, b) => b.total - a.total)
 
-  const addIncome    = async (form) => { await post('/income', form); loadIncome() }
-  const deleteIncome = async (id)   => { await del(`/income/${id}`); loadIncome() }
+  const addIncome    = async (form) => { await post('/income', form); refreshAfterIncomeChange() }
+  const deleteIncome = async (id)   => { await del(`/income/${id}`); refreshAfterIncomeChange() }
 
   const openExpAdd  = () => { setEditing(null); setExpModal(true) }
   const openExpEdit = (row) => { setEditing(row); setExpModal(true) }
@@ -459,7 +467,7 @@ export default function Transactions() {
                   <DataTable isEmpty={filteredIncome.length === 0} emptyMsg="No income entries match these filters"
                     columns={[
                       { label: 'Date' }, { label: 'Description' }, { label: 'Category' },
-                      { label: 'Amount', align: 'right' }, { label: '' },
+                      { label: 'Account' }, { label: 'Amount', align: 'right' }, { label: '' },
                     ]}>
                     {filteredIncome.map(row => (
                       <IncomeRow key={row.id} row={row}
@@ -478,7 +486,7 @@ export default function Transactions() {
       <AddExpenseModal open={expModalOpen} onClose={() => setExpModal(false)} onSave={handleExpSave} initial={editing} />
       <IncomeModal open={incModal} onClose={() => setIncModal(false)}
         onSave={incEditing
-          ? async (form) => { await post(`/income/${incEditing.id}`, form); loadIncome() }
+          ? async (form) => { await put(`/income/${incEditing.id}`, form); refreshAfterIncomeChange() }
           : addIncome}
         initial={incEditing} />
     </div>

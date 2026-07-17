@@ -23,6 +23,8 @@ import { analyticsRouter }                          from './routes/analytics.js'
 import { aiRouter }                                 from './routes/ai.js'
 import { exportRouter }                             from './routes/export.js'
 import { importRouter }                             from './routes/import.js'
+import { selfTransfersRouter }                      from './routes/selfTransfers.js'
+import { splitsRouter }                             from './routes/splits.js'
 
 const logger = pino({ transport: { target: 'pino-pretty' } })
 
@@ -76,8 +78,10 @@ userArea.use('/recurring',   recurringRouter())
 userArea.use('/investments', investmentsRouter())
 userArea.use('/analytics',   analyticsRouter())
 userArea.use('/ai',          aiRouter())
-userArea.use('/export',      exportRouter())
-userArea.use('/import',      importRouter())
+userArea.use('/export',         exportRouter())
+userArea.use('/import',         importRouter())
+userArea.use('/self-transfers', selfTransfersRouter())
+userArea.use('/splits',        splitsRouter())
 
 userArea.get('/budgets', (req, res) => {
   res.json(req.db.prepare('SELECT * FROM budgets ORDER BY category').all())

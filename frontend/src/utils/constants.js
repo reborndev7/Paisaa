@@ -1,15 +1,24 @@
 // Generic starter categories. Users add/remove their own via the Settings tab.
-// Anything containing "credit" in PAYMENT_MODES is treated as a credit-card
-// charge by the running-balance walker (see bff/services/runningBalance.js).
+// A payment mode is treated as a credit-card charge by the running-balance
+// walker when it matches CREDIT_MODE_PATTERN (credit / cc / scapia / amex / …);
+// "Jupiter CC" qualifies via the "cc" token. See bff/services/runningBalance.js.
 export const CATEGORIES_LIST = [
   'Groceries', 'Food', 'Rent', 'Bills', 'Transport', 'Travel',
   'Shopping', 'Entertainment', 'Health', 'Investments',
-  'Credit Card Bill', 'Loan', 'Misc',
+  'Credit Card Bill', 'Loan', 'Self Transfer', 'Misc',
 ]
 
 export const PAYMENT_MODES = [
-  'UPI', 'Credit Card', 'Debit Card', 'Net Banking', 'Cash', 'Wallet', 'Other',
+  'UPI', 'Credit Card', 'Jupiter CC', 'Debit Card', 'Cash', 'SBI',
 ]
+
+export const SBI_PAYMENT_MODES = ['SBI']
+
+// Income destination options — its own list (not tied to PAYMENT_MODES, which
+// expenses still need UPI/Debit Card for). Credit-mode entries (Credit Card,
+// Jupiter CC, Scapia, Rupay Credit) reduce that card's dues instead of the
+// bank balance — see isCreditMode/classifyMode in bff/services/runningBalance.js.
+export const ACCOUNTS = ['HDFC', 'SBI', 'Cash', 'Credit Card', 'Jupiter CC', 'Scapia', 'Rupay Credit']
 
 export const TABS = [
   { id: 'dashboard',   label: 'Dashboard',   icon: '📊' },

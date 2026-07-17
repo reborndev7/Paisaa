@@ -21,6 +21,7 @@ export const incomeSchema = z.object({
   amount:      z.number().positive().max(10_000_000),
   description: z.string().min(1).max(200).trim(),
   category:    z.string().min(1).max(50).trim(),
+  account:     z.string().min(1).max(60).trim().default('HDFC'),
 })
 
 export const stockSchema = z.object({

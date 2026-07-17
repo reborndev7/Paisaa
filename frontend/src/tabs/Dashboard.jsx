@@ -163,7 +163,7 @@ export default function Dashboard() {
 
   const catData = (summary?.category_breakdown ?? []).map(c => ({ category: c.category, amount: c.total ?? c.amount ?? 0 }))
   const closing = summary?.balance?.closing_bal ?? 0
-  const income  = summary?.balance?.income ?? 0
+  const income  = summary?.total_income ?? 0
   const expense = summary?.total_expense ?? 0
   const savingsRate = summary?.savings_rate ?? 0
   const creditDues  = summary?.balance?.credit_dues ?? 0
