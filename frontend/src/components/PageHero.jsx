@@ -185,15 +185,15 @@ export function HeroStatStrip({ items = [] }) {
           </div>
           <div className="font-display" style={{
             marginTop: 4,
-            fontSize: isMobile ? 'clamp(15px, 4.6vw, 20px)' : 22, fontWeight: 800, letterSpacing: '-0.025em',
+            fontSize: isMobile ? 'clamp(13px, 3.8vw, 18px)' : 22, fontWeight: 800, letterSpacing: '-0.025em',
             color: it.accent || 'var(--text)',
-            lineHeight: 1.05,
-            whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+            lineHeight: 1.1,
+            wordBreak: 'break-all',
           }}>
             {it.value}
           </div>
           {it.sub && (
-            <div style={{ marginTop: 2, fontSize: 11, color: 'var(--text-2)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            <div style={{ marginTop: 2, fontSize: 11, color: 'var(--text-2)', whiteSpace: 'nowrap' }}>
               {it.sub}
             </div>
           )}

@@ -240,6 +240,25 @@ button { -webkit-tap-highlight-color: transparent; }
   from { opacity: 0; transform: translateY(8px); }
   to   { opacity: 1; transform: translateY(0); }
 }
+@keyframes paisaaPageIn {
+  from { opacity: 0; transform: translateX(18px) scale(0.985); }
+  to   { opacity: 1; transform: translateX(0) scale(1); }
+}
+@keyframes paisaaCardIn {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+/* Apply to direct children of a list container for staggered entrance */
+.stagger-list > * {
+  animation: paisaaCardIn 0.35s var(--ease-liquid) both;
+}
+.stagger-list > *:nth-child(1)  { animation-delay: 0.00s; }
+.stagger-list > *:nth-child(2)  { animation-delay: 0.04s; }
+.stagger-list > *:nth-child(3)  { animation-delay: 0.08s; }
+.stagger-list > *:nth-child(4)  { animation-delay: 0.12s; }
+.stagger-list > *:nth-child(5)  { animation-delay: 0.16s; }
+.stagger-list > *:nth-child(6)  { animation-delay: 0.20s; }
+.stagger-list > *:nth-child(n+7){ animation-delay: 0.24s; }
 @keyframes paisaaBounce {
   0%, 100% { transform: translateY(0); opacity: 0.4; }
   50%      { transform: translateY(-4px); opacity: 1; }
@@ -323,6 +342,8 @@ button { -webkit-tap-highlight-color: transparent; }
    removes native press feedback — restore a subtle one so taps feel alive. */
 @media (hover: none) {
   button:active, [role="button"]:active, a:active { opacity: 0.86; }
+  /* Momentum scrolling on all scrollable containers on iOS */
+  * { -webkit-overflow-scrolling: touch; }
 }
 
 /* Smooth focus rings */
