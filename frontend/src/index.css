@@ -57,8 +57,9 @@
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-/* Nothing should ever push the page wider than the viewport. */
-html, body, #root { max-width: 100%; overflow-x: hidden; }
+/* Clip horizontal overflow without creating a scroll container (which
+   `overflow-x: hidden` would, breaking vertical scroll on iOS). */
+html, body, #root { max-width: 100%; overflow-x: clip; }
 
 html { color-scheme: light; scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 
