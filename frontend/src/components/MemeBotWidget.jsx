@@ -270,7 +270,7 @@ export function MemeBotWidget() {
         style={{
           position: 'fixed',
           right: bp.isMobile ? 16 : 28,
-          bottom: bp.isMobile ? 86 : 28,
+          bottom: bp.isMobile ? 'calc(86px + var(--safe-bottom))' : 28,
           zIndex: 9998,
           width: 62, height: 62,
           borderRadius: '50%',

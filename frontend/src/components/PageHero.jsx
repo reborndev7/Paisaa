@@ -154,41 +154,46 @@ export function PageHero({
  * Big mono numerals on a glass surface — no gradients, no tiles.
  */
 export function HeroStatStrip({ items = [] }) {
+  const { isMobile } = useBreakpoint()
   return (
     <div style={{
-      display: 'flex',
-      gap: 0,
+      // Grid with minmax(0,1fr) columns so cells always share the width and
+      // never push the strip past the viewport (the flexbox min-width:auto trap).
+      display: 'grid',
+      gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))`,
+      gap: isMobile ? 10 : 0,
       background: 'rgba(255,255,255,0.7)',
       backdropFilter: 'saturate(180%) blur(14px)',
       WebkitBackdropFilter: 'saturate(180%) blur(14px)',
       borderRadius: 18,
       border: '1px solid var(--border)',
-      padding: '14px 18px',
+      padding: isMobile ? '12px 14px' : '14px 18px',
       boxShadow: 'var(--shadow-sm)',
     }}>
       {items.map((it, i) => (
         <div key={i} style={{
-          paddingLeft: i === 0 ? 0 : 18,
-          paddingRight: i === items.length - 1 ? 0 : 18,
-          borderLeft: i === 0 ? 'none' : '1px solid var(--border)',
-          minWidth: 110,
+          minWidth: 0,
+          paddingLeft: (isMobile || i === 0) ? 0 : 18,
+          paddingRight: (isMobile || i === items.length - 1) ? 0 : 18,
+          borderLeft: (!isMobile && i !== 0) ? '1px solid var(--border)' : 'none',
         }}>
           <div className="mono" style={{
-            fontSize: 9.5, fontWeight: 600, letterSpacing: '0.22em',
-            color: 'var(--text-2)', textTransform: 'uppercase',
+            fontSize: 9.5, fontWeight: 600, letterSpacing: isMobile ? '0.12em' : '0.22em',
+            color: 'var(--text-2)', textTransform: 'uppercase', lineHeight: 1.25,
           }}>
             {it.label}
           </div>
           <div className="font-display" style={{
             marginTop: 4,
-            fontSize: 22, fontWeight: 800, letterSpacing: '-0.025em',
+            fontSize: isMobile ? 'clamp(15px, 4.6vw, 20px)' : 22, fontWeight: 800, letterSpacing: '-0.025em',
             color: it.accent || 'var(--text)',
             lineHeight: 1.05,
+            whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
           }}>
             {it.value}
           </div>
           {it.sub && (
-            <div style={{ marginTop: 2, fontSize: 11, color: 'var(--text-2)' }}>
+            <div style={{ marginTop: 2, fontSize: 11, color: 'var(--text-2)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {it.sub}
             </div>
           )}

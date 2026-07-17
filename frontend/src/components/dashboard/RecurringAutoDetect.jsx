@@ -166,29 +166,29 @@ export function RecurringAutoDetect() {
 
       {/* Summary strip */}
       <div style={{
-        display: 'flex', alignItems: 'center', gap: 18,
+        display: 'flex', alignItems: 'center', gap: 14,
         padding: '14px 16px', marginBottom: 14,
         borderRadius: 14,
         background: 'linear-gradient(135deg, rgba(75,106,224,0.08) 0%, rgba(126,99,232,0.06) 100%)',
         border: '1px solid var(--border)',
       }}>
-        <div style={{ flex: 1 }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
           <div className="eyebrow" style={{ fontSize: 10, color: 'var(--text-2)' }}>Monthly load</div>
-          <div className="font-display" style={{ fontWeight: 800, fontSize: 22, color: 'var(--accent)', letterSpacing: '-0.025em', lineHeight: 1.1, marginTop: 3 }}>
+          <div className="font-display" style={{ fontWeight: 800, fontSize: 'clamp(15px, 4.6vw, 22px)', color: 'var(--accent)', letterSpacing: '-0.025em', lineHeight: 1.1, marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {fmtINR(monthlyTotal)}
           </div>
         </div>
-        <div style={{ width: 1, height: 36, background: 'var(--border)' }} />
-        <div style={{ flex: 1 }}>
+        <div style={{ width: 1, height: 36, background: 'var(--border)', flexShrink: 0 }} />
+        <div style={{ flex: 1, minWidth: 0 }}>
           <div className="eyebrow" style={{ fontSize: 10, color: 'var(--text-2)' }}>Patterns</div>
-          <div className="font-display" style={{ fontWeight: 800, fontSize: 22, color: 'var(--text)', letterSpacing: '-0.025em', lineHeight: 1.1, marginTop: 3 }}>
+          <div className="font-display" style={{ fontWeight: 800, fontSize: 'clamp(15px, 4.6vw, 22px)', color: 'var(--text)', letterSpacing: '-0.025em', lineHeight: 1.1, marginTop: 3 }}>
             {detected.length}
           </div>
         </div>
-        <div style={{ width: 1, height: 36, background: 'var(--border)' }} />
-        <div style={{ flex: 1 }}>
+        <div style={{ width: 1, height: 36, background: 'var(--border)', flexShrink: 0 }} />
+        <div style={{ flex: 1, minWidth: 0 }}>
           <div className="eyebrow" style={{ fontSize: 10, color: 'var(--text-2)' }}>Annual</div>
-          <div className="font-display" style={{ fontWeight: 800, fontSize: 22, color: 'var(--text)', letterSpacing: '-0.025em', lineHeight: 1.1, marginTop: 3 }}>
+          <div className="font-display" style={{ fontWeight: 800, fontSize: 'clamp(15px, 4.6vw, 22px)', color: 'var(--text)', letterSpacing: '-0.025em', lineHeight: 1.1, marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {fmtINR(monthlyTotal * 12)}
           </div>
         </div>

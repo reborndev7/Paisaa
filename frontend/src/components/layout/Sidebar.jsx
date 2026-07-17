@@ -263,12 +263,15 @@ function NavItem({ item, index, narrow, isActive, isHovered, onClick, onHover, r
 export function BottomNav({ page, setPage }) {
   return (
     <div className="glass" style={{
-      position: 'fixed', bottom: 'calc(12px + var(--safe-bottom))', left: 12, right: 12, zIndex: 200,
+      position: 'fixed', bottom: 'calc(12px + var(--safe-bottom))', left: 10, right: 10, zIndex: 200,
       borderRadius: 22,
       borderColor: 'var(--border)',
-      display: 'flex', height: 64,
+      // More opaque than the default glass so scrolling content behind it
+      // doesn't muddy the labels.
+      background: 'rgba(250,248,245,0.94)',
+      display: 'flex', height: 62,
       boxShadow: '0 12px 32px -8px rgba(20,16,42,0.18), 0 4px 10px rgba(20,16,42,0.08)',
-      padding: '0 6px',
+      padding: '0 2px',
     }}>
       {NAV.map(item => {
         const isA = page === item.id
@@ -279,15 +282,15 @@ export function BottomNav({ page, setPage }) {
             onClick={() => setPage(item.id)}
             className="liquid"
             style={{
-              flex: 1, display: 'flex', flexDirection: 'column',
+              flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column',
               alignItems: 'center', justifyContent: 'center',
               border: 'none', background: 'none', cursor: 'pointer',
               color: isA ? '#4B6AE0' : '#8B82A8',
-              gap: 4, padding: '6px 2px', borderRadius: 16,
+              gap: 3, padding: '6px 1px', borderRadius: 16,
             }}
           >
             <IconCmp size={20} strokeWidth={isA ? 2.1 : 1.7} />
-            <span style={{ fontSize: 9.5, fontWeight: isA ? 700 : 500, letterSpacing: '0.02em' }}>
+            <span style={{ fontSize: 9, fontWeight: isA ? 700 : 500, letterSpacing: '-0.01em', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {item.label}
             </span>
           </button>
