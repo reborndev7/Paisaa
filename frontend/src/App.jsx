@@ -132,8 +132,10 @@ export default function App() {
             flex: 1,
             padding: bp.isMobile ? '18px 14px calc(104px + var(--safe-bottom))' : bp.isTablet ? '28px 22px 48px' : '36px 36px 56px',
             overflowY: 'auto',
+            overscrollBehavior: 'contain',
+            WebkitOverflowScrolling: 'touch',
           }}>
-            <div key={page} style={{ animation: 'paisaaFadeIn 0.34s var(--ease-liquid)' }}>
+            <div key={page} style={{ animation: bp.isMobile ? 'paisaaPageIn 0.30s var(--ease-liquid)' : 'paisaaFadeIn 0.34s var(--ease-liquid)' }}>
               <ErrorBoundary resetKey={page}>
                 <Suspense fallback={<PageFallback />}>
                   <ActivePage />

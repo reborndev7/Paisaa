@@ -101,7 +101,7 @@ export function Modal({ open, onClose, title, children, width }) {
   if (!open) return null
   return (
     <div style={{
-      position: 'fixed', inset: 0, zIndex: 1000,
+      position: 'fixed', inset: 0, zIndex: 10000,
       background: 'rgba(20,16,42,0.50)',
       backdropFilter: 'blur(10px) saturate(150%)',
       WebkitBackdropFilter: 'blur(10px) saturate(150%)',

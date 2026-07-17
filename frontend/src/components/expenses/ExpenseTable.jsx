@@ -41,7 +41,7 @@ export function ExpenseTable({ rows = [], onEdit, onDelete, loading, hasSbi: has
       )
     }
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div className="stagger-list" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {rows.map(row => (
           <ExpCard key={row.id} row={row} showBalance={hasBalance}
             onEdit={() => onEdit(row)} onDelete={() => onDelete(row.id)} />
