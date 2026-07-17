@@ -179,7 +179,47 @@ function AnnualView({ income, fy, setFy }) {
 // ─── Category accordion for expenses ──────────────────────────────────────
 function CategoryAccordion({ breakdown, total, activeCat, onSelect }) {
   const [hov, setHov] = useState(null)
+  const { isMobile } = useBreakpoint()
   const top = breakdown.slice(0, 7)
+
+  // Mobile: the horizontal expand-on-hover accordion has no hover and scrolls
+  // sideways. Render a tappable vertical list with the same data instead.
+  if (isMobile) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {top.map((c, i) => {
+          const amt = c.total ?? c.amount ?? 0
+          const pct = total > 0 ? (amt / total) * 100 : 0
+          const color = getCategoryColor(c.category)
+          const isActive = activeCat === c.category
+          return (
+            <button key={c.category} type="button" onClick={() => onSelect(c.category)}
+              style={{
+                width: '100%', textAlign: 'left', border: 'none', cursor: 'pointer',
+                borderRadius: 14, padding: '12px 14px',
+                background: isActive ? `${color}1e` : 'var(--surface-2)',
+                outline: isActive ? `1.5px solid ${color}` : '1px solid var(--border-soft)',
+                outlineOffset: -1,
+                display: 'flex', flexDirection: 'column', gap: 8,
+              }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span style={{ width: 9, height: 9, borderRadius: 3, background: color, flexShrink: 0 }} />
+                <span className="font-display" style={{ flex: 1, minWidth: 0, fontSize: 14.5, fontWeight: 700, color: 'var(--text)', letterSpacing: '-0.02em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.category}</span>
+                <span className="mono" style={{ fontSize: 14, fontWeight: 800, color: 'var(--text)', flexShrink: 0 }}>{fmtINRCompact(amt)}</span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div style={{ flex: 1, height: 5, borderRadius: 999, background: 'var(--surface-3)', overflow: 'hidden' }}>
+                  <div style={{ width: `${Math.min(pct, 100)}%`, height: '100%', background: color, borderRadius: 999 }} />
+                </div>
+                <span className="mono" style={{ fontSize: 10.5, color: 'var(--text-2)', fontWeight: 700, flexShrink: 0 }}>{pct.toFixed(1)}%</span>
+              </div>
+            </button>
+          )
+        })}
+      </div>
+    )
+  }
+
   return (
     <div style={{ display: 'flex', gap: 6, minHeight: 180, width: '100%' }}>
       {top.map((c, i) => {
