@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
 import { useVocabulary, refreshVocabulary } from '../../hooks/useVocabulary.js'
-import { get } from '../../api/client.js'
+import { get, post } from '../../api/client.js'
 import { Modal, FormField, PInput, PSelect, Btn } from '../ui.jsx'
+import { AutocompleteInput } from '../AutocompleteInput.jsx'
 
 const ADD_NEW_SENTINEL = '__add_new__'
 
@@ -16,11 +17,14 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
     date: today, amount: '', description: '', category: defaultCategory, payment_mode: defaultMode,
     is_credit: false, is_loan: false, loan_person: '',
   })
-  const [suggestions, setSuggestions] = useState([])
   const [pending, setPending] = useState(false)
   const [extraCats, setExtraCats] = useState([])
   const [addingCat, setAddingCat] = useState(false)
   const [newCatInput, setNewCatInput] = useState('')
+  const [splitWith, setSplitWith] = useState(false)
+  const [participants, setParticipants] = useState([{ name: '', share: '' }])
+  const [peopleNames, setPeopleNames] = useState([])
+  const [descSuggestions, setDescSuggestions] = useState([])
 
   useEffect(() => {
     if (initial) {
@@ -28,15 +32,20 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
         ...initial,
         amount: String(initial.amount),
         is_credit: Boolean(initial.is_credit),
-        is_loan: false,
-        loan_person: '',
+        is_loan: Boolean(initial.is_loan),
+        loan_person: initial.loan_person ?? '',
       })
     }
     else setForm({ date: today, amount: '', description: '', category: defaultCategory, payment_mode: defaultMode, is_credit: false, is_loan: false, loan_person: '' })
-    setSuggestions([])
     setAddingCat(false)
     setNewCatInput('')
+    setSplitWith(false)
+    setParticipants([{ name: '', share: '' }])
   }, [initial, open])
+
+  useEffect(() => {
+    get('/loans/people-names').then(setPeopleNames).catch(() => {})
+  }, [open])
 
   const confirmNewCat = () => {
     const trimmed = newCatInput.trim()
@@ -55,10 +64,22 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
-  const fetchSuggestions = async (q) => {
-    if (!q || q.length < 2) { setSuggestions([]); return }
-    try { setSuggestions(await get('/expenses/autocomplete', { q })) } catch { /* ignore */ }
+  const fetchDescSuggestions = async (q) => {
+    if (!q || q.length < 2) { setDescSuggestions([]); return }
+    try { setDescSuggestions(await get('/expenses/autocomplete', { q })) } catch { /* ignore */ }
   }
+
+  const setP = (i, k, v) => setParticipants(ps => ps.map((p, idx) => idx === i ? { ...p, [k]: v } : p))
+  const addParticipant = () => setParticipants(ps => [...ps, { name: '', share: '' }])
+  const removeParticipant = i => setParticipants(ps => ps.filter((_, idx) => idx !== i))
+  const splitEvenly = () => {
+    const amt = parseFloat(form.amount)
+    const count = participants.length
+    if (!amt || count === 0) return
+    const share = Math.round((amt / (count + 1)) * 100) / 100
+    setParticipants(ps => ps.map(p => ({ ...p, share: String(share) })))
+  }
+  const totalShares = participants.reduce((s, p) => s + (parseFloat(p.share) || 0), 0)
 
   const valid = form.date && form.description.trim() && +form.amount > 0 && form.category
 
@@ -73,8 +94,22 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
         is_credit: form.is_credit === true || form.is_credit === 1 || form.is_credit === '1',
         is_loan: form.is_loan === true || form.is_loan === 1 || form.is_loan === '1',
       })
-      // Refresh the vocabulary AFTER the save so the BFF has had a chance to
-      // persist the new category — that way every other dropdown picks it up.
+      if (splitWith) {
+        const parts = participants.filter(p => p.name.trim() && parseFloat(p.share) > 0)
+        if (parts.length > 0) {
+          try {
+            await post('/splits', {
+              description: form.description.trim(),
+              total_amount: parseFloat(form.amount),
+              date: form.date,
+              paid_by: 'me',
+              participants: parts.map(p => ({ name: p.name.trim(), share: parseFloat(p.share) })),
+            })
+          } catch (err) {
+            console.error('[AddExpenseModal] Split creation failed:', err)
+          }
+        }
+      }
       if (savedCategory && !categories.includes(savedCategory)) {
         refreshVocabulary()
       }
@@ -93,21 +128,13 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
       </FormField>
 
       <FormField label="Description">
-        <div style={{ position: 'relative' }}>
-          <PInput value={form.description} onChange={e => { set('description', e.target.value); fetchSuggestions(e.target.value) }}
-            placeholder="e.g. Swiggy lunch order" />
-          {suggestions.length > 0 && (
-            <div style={{ position: 'absolute', background: '#fff', border: '1px solid #e2dce6', borderRadius: 10, zIndex: 10, width: '100%', top: '105%', boxShadow: '0 8px 24px rgba(0,0,0,0.10)' }}>
-              {suggestions.map(s => (
-                <div key={s} onClick={() => { set('description', s); setSuggestions([]) }}
-                  style={{ padding: '9px 14px', cursor: 'pointer', fontSize: 13, color: '#18142E' }}
-                  onMouseEnter={e => e.currentTarget.style.background = '#faf8f5'}
-                  onMouseLeave={e => e.currentTarget.style.background = '#fff'}
-                >{s}</div>
-              ))}
-            </div>
-          )}
-        </div>
+        <AutocompleteInput
+          value={form.description}
+          placeholder="e.g. Swiggy lunch order"
+          suggestions={descSuggestions}
+          onChange={e => { set('description', e.target.value); fetchDescSuggestions(e.target.value) }}
+          onSelect={s => { set('description', s); setDescSuggestions([]) }}
+        />
       </FormField>
 
       <div style={{ display: 'grid', gridTemplateColumns: addingCat ? '1fr' : '1fr 1fr', gap: 14 }}>
@@ -159,12 +186,74 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
           <input type="checkbox" checked={form.is_loan} onChange={e => set('is_loan', e.target.checked)} />
           Track as loan
         </label>
+        <label style={{ fontSize: 13, display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer', color: '#18142E', fontWeight: 500 }}>
+          <input type="checkbox" checked={splitWith} onChange={e => setSplitWith(e.target.checked)} />
+          Split with people
+        </label>
       </div>
 
       {form.is_loan && (
         <FormField label="Person">
-          <PInput value={form.loan_person} onChange={e => set('loan_person', e.target.value)} placeholder="Name" />
+          <AutocompleteInput
+            value={form.loan_person}
+            placeholder="Name"
+            suggestions={peopleNames}
+            onChange={e => set('loan_person', e.target.value)}
+            onSelect={s => set('loan_person', s)}
+          />
         </FormField>
+      )}
+
+      {splitWith && (
+        <div style={{
+          background: 'rgba(75,106,224,0.05)', border: '1px solid rgba(75,106,224,0.18)',
+          borderRadius: 12, padding: '14px 14px 10px', marginBottom: 14,
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+            <span style={{ fontSize: 12, fontWeight: 700, color: '#4B6AE0', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+              Split with
+            </span>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button type="button" onClick={splitEvenly} style={{
+                fontSize: 11, fontWeight: 600, padding: '3px 9px', borderRadius: 6,
+                border: '1px solid rgba(75,106,224,0.35)', background: 'transparent',
+                color: '#4B6AE0', cursor: 'pointer',
+              }}>Split evenly</button>
+              <button type="button" onClick={addParticipant} style={{
+                fontSize: 11, fontWeight: 600, padding: '3px 9px', borderRadius: 6,
+                border: 'none', background: '#4B6AE0', color: '#fff', cursor: 'pointer',
+              }}>+ Add</button>
+            </div>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+            {participants.map((p, i) => (
+              <div key={i} style={{ display: 'grid', gridTemplateColumns: '1fr 90px 28px', gap: 6, alignItems: 'center' }}>
+                <AutocompleteInput
+                  placeholder="Name"
+                  value={p.name}
+                  suggestions={peopleNames}
+                  onChange={e => setP(i, 'name', e.target.value)}
+                  onSelect={s => setP(i, 'name', s)}
+                />
+                <PInput type="number" placeholder="₹ share" value={p.share} onChange={e => setP(i, 'share', e.target.value)} />
+                <button type="button" onClick={() => removeParticipant(i)} style={{
+                  width: 28, height: 32, borderRadius: 7, border: '1px solid var(--border)',
+                  background: 'transparent', color: '#9ca3af', cursor: 'pointer', fontSize: 13, lineHeight: 1,
+                }}>✕</button>
+              </div>
+            ))}
+          </div>
+          {totalShares > 0 && (
+            <div style={{ marginTop: 8, fontSize: 11, color: '#5B5375' }}>
+              Shares total: <strong>₹{totalShares.toFixed(2)}</strong>
+              {form.amount && Math.abs(totalShares - parseFloat(form.amount)) > 0.5 && (
+                <span style={{ color: '#f59e0b', marginLeft: 8 }}>
+                  · differs from expense by ₹{Math.abs(totalShares - parseFloat(form.amount)).toFixed(2)}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
       )}
 
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 6 }}>

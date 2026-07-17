@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS loans (
   date              TEXT    NOT NULL,
   settled           INTEGER NOT NULL DEFAULT 0 CHECK(settled IN (0,1)),
   settled_date      TEXT,
+  amount_paid       REAL    NOT NULL DEFAULT 0,
   linked_expense_id INTEGER REFERENCES expenses(id) ON DELETE SET NULL,
   linked_income_id  INTEGER REFERENCES income(id)   ON DELETE SET NULL,
   created_at        TEXT    NOT NULL DEFAULT (datetime('now'))
@@ -136,6 +137,47 @@ CREATE TABLE IF NOT EXISTS ai_chat_history (
   created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS splits (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  description TEXT    NOT NULL,
+  total_amount REAL   NOT NULL CHECK(total_amount > 0),
+  date        TEXT    NOT NULL,
+  paid_by     TEXT    NOT NULL DEFAULT 'me',
+  settled     INTEGER NOT NULL DEFAULT 0 CHECK(settled IN (0,1)),
+  created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS split_participants (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  split_id     INTEGER NOT NULL REFERENCES splits(id) ON DELETE CASCADE,
+  name         TEXT    NOT NULL,
+  share        REAL    NOT NULL CHECK(share > 0),
+  amount_paid  REAL    NOT NULL DEFAULT 0,
+  settled      INTEGER NOT NULL DEFAULT 0 CHECK(settled IN (0,1)),
+  settled_date TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_splits_date     ON splits(date);
+CREATE INDEX IF NOT EXISTS idx_split_parts     ON split_participants(split_id);
+
+CREATE TABLE IF NOT EXISTS self_transfers (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  date          TEXT    NOT NULL,
+  amount        REAL    NOT NULL CHECK(amount > 0),
+  description   TEXT    NOT NULL DEFAULT 'HDFC to SBI Transfer',
+  month_key     TEXT    NOT NULL,
+  from_account  TEXT    NOT NULL DEFAULT 'HDFC',
+  to_account    TEXT    NOT NULL DEFAULT 'SBI',
+  created_at    TEXT    NOT NULL DEFAULT (datetime('now')),
+  updated_at    TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS account_balances (
+  account       TEXT    PRIMARY KEY,
+  initial_bal   REAL    NOT NULL DEFAULT 0,
+  updated_at    TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE INDEX IF NOT EXISTS idx_exp_month     ON expenses(month_key);
 CREATE INDEX IF NOT EXISTS idx_exp_cat       ON expenses(category);
 CREATE INDEX IF NOT EXISTS idx_exp_date      ON expenses(date);
@@ -143,3 +185,5 @@ CREATE INDEX IF NOT EXISTS idx_inc_month     ON income(month_key);
 CREATE INDEX IF NOT EXISTS idx_loans_person  ON loans(person);
 CREATE INDEX IF NOT EXISTS idx_loans_settled ON loans(settled);
 CREATE INDEX IF NOT EXISTS idx_chat_session  ON ai_chat_history(session_id);
+CREATE INDEX IF NOT EXISTS idx_st_month      ON self_transfers(month_key);
+CREATE INDEX IF NOT EXISTS idx_st_date       ON self_transfers(date);

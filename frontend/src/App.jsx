@@ -15,10 +15,12 @@ const Transactions = lazy(() => import('./tabs/Transactions.jsx'))
 const Investments = lazy(() => import('./tabs/Investments.jsx'))
 const Trends      = lazy(() => import('./tabs/Trends.jsx'))
 const Settings    = lazy(() => import('./tabs/Settings.jsx'))
+const People      = lazy(() => import('./tabs/People.jsx'))
 
 const PAGE_COMPONENTS = {
   dashboard: Dashboard, transactions: Transactions,
   investments: Investments, trends: Trends, settings: Settings,
+  people: People,
 }
 
 const PAGE_META = {
@@ -27,6 +29,7 @@ const PAGE_META = {
   investments:  { title: 'Investments',  sub: () => 'Portfolio overview' },
   trends:       { title: 'Trends',       sub: () => 'Spending analysis' },
   settings:     { title: 'Settings',     sub: () => 'Budgets, import & system' },
+  people:       { title: 'People',       sub: () => 'Loans, splits & balances' },
 }
 
 function PageFallback() {

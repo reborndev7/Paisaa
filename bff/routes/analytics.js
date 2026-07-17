@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { calcDynamicClosing } from '../services/runningBalance.js'
+import { calcMonthClosingFull, getCarriedOpeningBal } from '../services/runningBalance.js'
 
 const PY = () => process.env.PYTHON_BACKEND_URL ?? 'http://localhost:8000'
 
@@ -17,20 +17,16 @@ export function analyticsRouter() {
     const prevMk = getPrevMonth(mk)
     const prevBal = db.prepare('SELECT * FROM monthly_balance WHERE month_key = ?').get(prevMk)
 
-    const totalExp = catBreakdown.reduce((s, c) => s + c.total, 0)
+    // Exclude Self Transfer from displayed expense total (it's an inter-account move)
+    const totalExp = catBreakdown.filter(c => c.category !== 'Self Transfer').reduce((s, c) => s + c.total, 0)
     const totalInc = db.prepare('SELECT COALESCE(SUM(amount),0) as t FROM income WHERE month_key = ?').get(mk).t
     const savings  = totalInc > 0 ? Math.round((1 - totalExp / totalInc) * 1000) / 10 : 0
 
-    // Compute closing_bal dynamically so it stays correct even when
-    // monthly_balance.closing_bal is stale or missing (e.g. current month).
-    // Credit-mode expenses are excluded — they don't leave the bank account.
-    let openingBal = bal?.opening_bal
-    if (openingBal == null) {
-      openingBal = prevBal ? calcDynamicClosing(db, prevMk, prevBal.opening_bal) : 0
-    }
-    const dynamicClosing = calcDynamicClosing(db, mk, openingBal)
+    // Use full-walk carry-forward so closing balance matches the ledger exactly.
+    const openingBal = getCarriedOpeningBal(db, mk)
+    const dynamicClosing = calcMonthClosingFull(db, mk, openingBal)
     const liveBal = bal
-      ? { ...bal, closing_bal: dynamicClosing, total_income: totalInc, total_expense: totalExp }
+      ? { ...bal, opening_bal: openingBal, closing_bal: dynamicClosing, total_income: totalInc, total_expense: totalExp }
       : { month_key: mk, opening_bal: openingBal, closing_bal: dynamicClosing, total_income: totalInc, total_expense: totalExp, credit_dues: 0 }
 
     res.json({
@@ -223,7 +219,16 @@ export function analyticsRouter() {
   })
 
   r.get('/available-months', (req, res) => {
-    const rows = req.db.prepare('SELECT DISTINCT month_key FROM expenses ORDER BY month_key DESC').all()
+    const currentMonth = new Date().toISOString().slice(0, 7)
+    const rows = req.db.prepare(`
+      SELECT DISTINCT month_key FROM (
+        SELECT month_key FROM expenses
+        UNION SELECT month_key FROM income
+        UNION SELECT month_key FROM self_transfers
+        UNION SELECT month_key FROM monthly_balance
+        UNION SELECT ? AS month_key
+      ) ORDER BY month_key DESC
+    `).all(currentMonth)
     res.json(rows.map(r => r.month_key))
   })
 

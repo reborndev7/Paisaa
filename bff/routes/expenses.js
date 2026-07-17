@@ -41,18 +41,27 @@ export function expensesRouter() {
       }
     }
 
-    let sql = 'SELECT * FROM expenses WHERE 1=1'
+    let sql = `SELECT e.*,
+      CASE WHEN l.id IS NOT NULL AND l.settled = 0 THEN 1 ELSE 0 END AS is_loan,
+      l.person AS loan_person_enc
+      FROM expenses e
+      LEFT JOIN loans l ON l.linked_expense_id = e.id AND l.settled = 0
+      WHERE 1=1`
     const params = []
-    if (month)    { sql += ' AND month_key = ?';    params.push(month) }
-    if (category) { sql += ' AND category = ?';     params.push(category) }
-    if (mode)     { sql += ' AND payment_mode = ?'; params.push(mode) }
-    // NB: description is encrypted at rest, so server-side LIKE filtering must
-    // happen post-decrypt in JS (small datasets per user — acceptable).
-    sql += ' ORDER BY date DESC, id DESC LIMIT ? OFFSET ?'
+    if (month)    { sql += ' AND e.month_key = ?';    params.push(month) }
+    if (category) { sql += ' AND e.category = ?';     params.push(category) }
+    if (mode)     { sql += ' AND e.payment_mode = ?'; params.push(mode) }
+    sql += ' ORDER BY e.date DESC, e.id DESC LIMIT ? OFFSET ?'
     params.push(parseInt(limit), (parseInt(page) - 1) * parseInt(limit))
 
     let rows = db.prepare(sql).all(...params)
     req.crypto.decryptRows(rows, ENCRYPTED_FIELDS)
+    rows = rows.map(r => ({
+      ...r,
+      is_loan: !!r.is_loan,
+      loan_person: r.loan_person_enc ? (req.crypto.decrypt(r.loan_person_enc) ?? '') : '',
+      loan_person_enc: undefined,
+    }))
     if (q) {
       const needle = String(q).toLowerCase()
       rows = rows.filter(r => (r.description || '').toLowerCase().includes(needle))
@@ -91,18 +100,31 @@ export function expensesRouter() {
 
   r.put('/:id', sanitizeBody, validate(expenseSchema), (req, res) => {
     const db = req.db
-    const { date, amount, description, category, payment_mode, is_credit } = req.body
+    const { date, amount, description, category, payment_mode, is_credit, is_loan, loan_person } = req.body
     const month_key = date.slice(0, 7)
+    const encDesc = req.crypto.encrypt(description)
     db.prepare(`UPDATE expenses SET date=@date, amount=@amount, description=@description,
       category=@category, payment_mode=@payment_mode, is_credit=@is_credit,
       month_key=@month_key, updated_at=datetime('now') WHERE id=@id`)
       .run({
         date, amount,
-        description: req.crypto.encrypt(description),
+        description: encDesc,
         category, payment_mode,
         is_credit: is_credit ? 1 : 0,
         month_key, id: req.params.id,
       })
+    if (is_loan && loan_person) {
+      const existing = db.prepare(`SELECT id FROM loans WHERE linked_expense_id = ?`).get(req.params.id)
+      const encPerson = req.crypto.encrypt(loan_person)
+      if (existing) {
+        db.prepare(`UPDATE loans SET person=?, amount=?, description=?, date=? WHERE id=?`)
+          .run(encPerson, amount, encDesc, date, existing.id)
+      } else {
+        db.prepare(`INSERT INTO loans (person, direction, amount, description, date, linked_expense_id)
+                    VALUES (?, 'lent', ?, ?, ?, ?)`)
+          .run(encPerson, amount, encDesc, date, req.params.id)
+      }
+    }
     res.json({ ok: true })
   })
 
