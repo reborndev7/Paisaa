@@ -98,7 +98,7 @@ export function CardTitle({ children, action }) {
 // ── Modal ─────────────────────────────────────────────────────────────────────
 // Centered dialog on desktop; a native-feeling bottom sheet on mobile (slides
 // up from the bottom edge, rounded top, drag-handle affordance, thumb-reachable).
-export function Modal({ open, onClose, title, children, width }) {
+export function Modal({ open, onClose, title, children, width, maxHeight, bottomOffset = 0 }) {
   const { isMobile } = useBreakpoint()
   if (!open) return null
   return (
@@ -118,12 +118,14 @@ export function Modal({ open, onClose, title, children, width }) {
         borderRadius: isMobile ? '26px 26px 0 0' : 24,
         width: isMobile ? '100%' : (width ?? 520),
         maxWidth: '100%',
-        maxHeight: isMobile ? '92vh' : '90vh',
+        maxHeight: maxHeight ?? (isMobile ? '92vh' : '90vh'),
         overflow: 'auto',
         boxShadow: 'var(--shadow-lg)',
         animation: isMobile ? 'paisaaSheetUp 0.34s var(--ease-out)' : 'paisaaSlideUp 0.32s var(--ease-spring)',
         border: '1px solid var(--border)',
-        paddingBottom: isMobile ? 'var(--safe-bottom)' : 0,
+        marginBottom: isMobile && bottomOffset ? bottomOffset : 0,
+        paddingBottom: isMobile && !bottomOffset ? 'var(--safe-bottom)' : 0,
+        transition: 'max-height 0.28s cubic-bezier(0.22,1,0.36,1), margin-bottom 0.28s cubic-bezier(0.22,1,0.36,1)',
       }} onClick={e => e.stopPropagation()} className="modal-scroll">
         {isMobile && (
           <div aria-hidden style={{ display: 'flex', justifyContent: 'center', paddingTop: 10 }}>
