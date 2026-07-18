@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useAI } from '../../hooks/useAI.js'
 import { generateContextualMeme } from '../MemeBot.jsx'
-import { WalletLoader } from '../WalletLoader.jsx'
+import { AIInsightSkeleton } from '../Skeletons.jsx'
 
 const CHIPS = ['Analyse my spending', 'Best savings month?', 'Where can I cut costs?', 'Portfolio health?', 'Unusual expenses?']
 
@@ -65,11 +65,10 @@ export function AIInsightPanel({ monthKey }) {
 
       {/* Report summary */}
       <div style={{ padding: '12px 18px', fontSize: 13, color: '#6B6080', lineHeight: 1.65, minHeight: 48, borderBottom: expanded ? '1px solid #e2dce6' : 'none' }}>
-        {loading ? (
-          <div style={{ display: 'flex', justifyContent: 'center', padding: '12px 0' }}><WalletLoader /></div>
-        ) : (
-          <p style={{ color: 'var(--text)' }}>{report ?? 'No report yet — click Regenerate.'}</p>
-        )}
+        {loading
+          ? <AIInsightSkeleton />
+          : <p style={{ color: 'var(--text)' }}>{report ?? 'No report yet — click Regenerate.'}</p>
+        }
       </div>
 
       {/* Chat messages */}

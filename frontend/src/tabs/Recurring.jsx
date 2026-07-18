@@ -3,7 +3,7 @@ import { get, post, del } from '../api/client.js'
 import { fmtINR, fmtINRCompact } from '../utils/formatters.js'
 import { useVocabulary } from '../hooks/useVocabulary.js'
 import { TiltCard, Card, CardTitle, Badge, FormField, PInput, PSelect, Btn } from '../components/ui.jsx'
-import { PageLoader } from '../components/WalletLoader.jsx'
+import { RecurringSkeleton } from '../components/Skeletons.jsx'
 import { AmountInput } from '../components/AmountInput.jsx'
 
 function daysUntilNext(dayOfMonth) {
@@ -213,9 +213,7 @@ export default function Recurring() {
       )}
 
       {/* List */}
-      {loading ? (
-        <PageLoader minHeight={200} />
-      ) : items.length === 0 ? (
+      {loading ? <RecurringSkeleton rows={4} /> : (items.length === 0 ? (
         <Card>
           <div style={{ padding: '40px 16px', textAlign: 'center', color: '#AAA5BE', fontSize: 14 }}>
             <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" style={{ margin: '0 auto 12px', display: 'block', color: 'var(--text-3)' }}><path d="M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0z"/><path d="M12 7v5l3 2"/></svg>
@@ -228,7 +226,7 @@ export default function Recurring() {
             <RecurringCard key={item.id} item={item} onPost={postNow} onDelete={deleteItem} />
           ))}
         </div>
-      )}
+      ))}
 
       {/* Toast */}
       {toast && (

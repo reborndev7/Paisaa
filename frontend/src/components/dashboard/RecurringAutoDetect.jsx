@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import { get, post, put, del } from '../../api/client.js'
 import { Card, CardTitle, Btn, Modal, PInput, PSelect, useBreakpoint } from '../ui.jsx'
-import { PageLoader } from '../WalletLoader.jsx'
+import { RecurringSkeleton } from '../Skeletons.jsx'
 import { AmountInput } from '../../components/AmountInput.jsx'
 import { Icon } from '../icons.jsx'
 import { PAYMENT_MODES, CATEGORIES_LIST } from '../../utils/constants.js'
@@ -310,14 +310,7 @@ export function RecurringAutoDetect() {
   const visible = showAll ? rows : rows.slice(0, 5)
   const { isMobile } = useBreakpoint()
 
-  if (loading) {
-    return (
-      <Card>
-        <CardTitle>Recurring & Subscriptions</CardTitle>
-        <PageLoader minHeight={80} />
-      </Card>
-    )
-  }
+  if (loading) return <RecurringSkeleton rows={3} />
 
   if (!rows.length) {
     return (

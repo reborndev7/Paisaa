@@ -14,6 +14,7 @@
     "build:frontend": "cd frontend && npm run build",
     "start": "npm run build:frontend && cd bff && node server.js",
     "audit": "npm audit --workspaces && cd backend && .venv/bin/pip-audit",
+    "kill:bff": "lsof -ti:3001 | xargs kill -9 || true",
     "docker:build": "docker compose build",
     "docker:up":    "docker compose up -d",
     "docker:down":  "docker compose down"
