@@ -6,7 +6,7 @@ import { useBreakpoint } from '../ui.jsx'
 export function StocksTable({ stocks = [] }) {
   const { isMobile } = useBreakpoint()
   if (!stocks.length) return (
-    <div style={{ borderRadius: 20, border: '1px solid var(--border)', background: '#fff', padding: '56px 20px', textAlign: 'center', color: 'var(--text-3)', fontSize: 14 }}>
+    <div style={{ borderRadius: 20, border: '1px solid var(--border)', background: 'var(--surface)', padding: '56px 20px', textAlign: 'center', color: 'var(--text-3)', fontSize: 14 }}>
       No stocks yet — click + Add Stock or Import from Groww
     </div>
   )
@@ -20,7 +20,7 @@ export function StocksTable({ stocks = [] }) {
   }
 
   return (
-    <div style={{ borderRadius: 20, border: '1px solid var(--border)', background: '#fff', overflow: 'hidden', minWidth: 0 }}>
+    <div style={{ borderRadius: 20, border: '1px solid var(--border)', background: 'var(--surface)', overflow: 'hidden', minWidth: 0 }}>
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 880 }}>
           <thead>
@@ -55,7 +55,7 @@ function StockRow({ s }) {
     <tr onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
       style={{
         borderBottom: '1px solid var(--border-soft)',
-        background: hov ? 'var(--surface-2)' : '#fff',
+        background: hov ? 'var(--surface-2)' : 'transparent',
         transition: 'background 0.18s var(--ease-liquid)',
       }}>
       <td style={{ padding: '13px 16px', maxWidth: 280 }}>
@@ -107,7 +107,7 @@ function StockCard({ s }) {
   const displayName = s.company_name || s.symbol || s.isin || '—'
   return (
     <div style={{
-      background: '#fff', border: '1px solid var(--border)', borderRadius: 16,
+      background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 16,
       boxShadow: 'var(--shadow-xs)', padding: '14px 16px',
       display: 'flex', flexDirection: 'column', gap: 10,
     }}>

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Modal, FormField, PInput, Btn } from '../ui.jsx'
+import { AmountInput } from '../../components/AmountInput.jsx'
 import { post, put, del, get } from '../../api/client.js'
 import { fmtINR } from '../../utils/formatters.js'
 
@@ -77,7 +78,7 @@ export function SelfTransferModal({ open, onClose, onSaved, initial }) {
       </FormField>
 
       <FormField label="Amount (₹)">
-        <PInput type="number" value={form.amount} onChange={e => set('amount', e.target.value)} placeholder="0" />
+        <AmountInput value={form.amount} onChange={e => set('amount', e.target.value)} />
       </FormField>
 
       <FormField label="Description">

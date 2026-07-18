@@ -1,14 +1,14 @@
-import { useState, useEffect, lazy, Suspense } from 'react'
+import { useState, useRef, useEffect, lazy, Suspense } from 'react'
 import { Sidebar, BottomNav } from './components/layout/Sidebar.jsx'
 import { ToastProvider } from './components/layout/ToastProvider.jsx'
+import { ThemeToggle } from './components/ThemeToggle'
 import { ErrorBoundary } from './components/layout/ErrorBoundary.jsx'
 import { useBreakpoint } from './components/ui.jsx'
-import { monthKeyNow, fmtMonthKey, fmtINRCompact } from './utils/formatters.js'
-import { get } from './api/client.js'
 import { useAuth } from './hooks/useAuth.js'
+import { useTheme } from './hooks/useTheme.js'
 import { LoginScreen } from './components/auth/LoginScreen.jsx'
 import { MemeBotWidget } from './components/MemeBotWidget.jsx'
-import { BrandMark } from './components/icons.jsx'
+import { PageLoader, WalletLoader } from './components/WalletLoader.jsx'
 
 const Dashboard   = lazy(() => import('./tabs/Dashboard.jsx'))
 const Transactions = lazy(() => import('./tabs/Transactions.jsx'))
@@ -23,59 +23,36 @@ const PAGE_COMPONENTS = {
   people: People,
 }
 
-const PAGE_META = {
-  dashboard:    { title: 'Dashboard',    sub: () => `${fmtMonthKey(monthKeyNow())} · Personal Finance` },
-  transactions: { title: 'Transactions', sub: () => 'Expenses & Income' },
-  investments:  { title: 'Investments',  sub: () => 'Portfolio overview' },
-  trends:       { title: 'Trends',       sub: () => 'Spending analysis' },
-  settings:     { title: 'Settings',     sub: () => 'Budgets, import & system' },
-  people:       { title: 'People',       sub: () => 'Loans, splits & balances' },
-}
-
 function PageFallback() {
-  return (
-    <div style={{ padding: 32, display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {Array.from({ length: 4 }).map((_, i) => (
-        <div key={i} className="skeleton" style={{ height: 80, borderRadius: 16 }} />
-      ))}
-    </div>
-  )
+  return <PageLoader minHeight={320} />
 }
 
 function FullScreenLoader() {
   return (
-    <div style={{
-      minHeight: '100vh', display: 'flex',
-      alignItems: 'center', justifyContent: 'center',
-    }}>
-      <div className="skeleton" style={{ width: 220, height: 56, borderRadius: 16 }} />
+    <div style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <WalletLoader />
     </div>
   )
 }
 
 export default function App() {
   const [page, setPage] = useState('dashboard')
-  const [headerStats, setHeaderStats] = useState(null)
   const bp = useBreakpoint()
   const { user, status, logout } = useAuth()
-  const meta = PAGE_META[page] ?? PAGE_META.dashboard
+  useTheme()  // activate saved/OS theme app-wide (login + all screens)
   const ActivePage = PAGE_COMPONENTS[page] ?? Dashboard
+  const mainRef = useRef(null)
 
-  useEffect(() => {
-    if (status !== 'authenticated') return
-    get(`/analytics/summary/${monthKeyNow()}`).then(d => {
-      const bal = d.balance?.closing_bal ?? d.balance?.closing_balance ?? 0
-      const rate = d.savings_rate ?? 0
-      setHeaderStats({ balance: bal, savings: rate })
-    }).catch(() => {})
-  }, [status])
+  // The <main> scroll region persists across tab switches — reset it to the top
+  // whenever the page changes so each tab opens at its header.
+  useEffect(() => { mainRef.current?.scrollTo({ top: 0 }) }, [page])
 
   if (status === 'loading')   return <FullScreenLoader />
   if (status === 'anonymous') return <LoginScreen />
 
   return (
     <ToastProvider>
-      <div style={{ display: 'flex', minHeight: '100vh' }}>
+      <div style={{ display: 'flex', height: '100dvh', overflow: 'hidden' }}>
 
         {!bp.isMobile && (
           <Sidebar page={page} setPage={setPage} narrow={bp.isTablet} user={user} onLogout={logout} />
@@ -84,35 +61,18 @@ export default function App() {
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, overflow: 'hidden' }}>
 
           {bp.isMobile && (
-            <div className="glass" style={{
+            <div style={{
               padding: '12px 16px',
-              display: 'flex', alignItems: 'center', gap: 12,
+              display: 'flex', alignItems: 'center', gap: 10,
               position: 'sticky', top: 0, zIndex: 100,
-              borderTop: 'none', borderLeft: 'none', borderRight: 'none',
               borderBottom: '1px solid var(--border)',
-              background: 'rgba(244,242,238,0.78)',
+              background: 'var(--bg-blur)',
+              backdropFilter: 'saturate(180%) blur(14px)',
+              WebkitBackdropFilter: 'saturate(180%) blur(14px)',
             }}>
-              <BrandMark size={34} />
-              <div className="font-display" style={{ fontWeight: 800, fontSize: 18, color: 'var(--text)', letterSpacing: '-0.025em' }}>
-                {meta.title}
-              </div>
+              <span className="font-display" style={{ fontWeight: 700, fontSize: 20, color: 'var(--accent-deep)', letterSpacing: '-0.03em' }}>paisaa</span>
               <div style={{ flex: 1 }} />
-              {headerStats && (
-                <div className="mono" style={{
-                  fontSize: 11, fontWeight: 700,
-                  padding: '5px 10px', borderRadius: 999,
-                  background: 'var(--accent-light)', color: 'var(--accent)',
-                }}>
-                  {fmtINRCompact(headerStats.balance)}
-                </div>
-              )}
-              {user?.picture_url && (
-                <img
-                  src={user.picture_url}
-                  alt={user.name ?? 'User'}
-                  style={{ width: 30, height: 30, borderRadius: 999, objectFit: 'cover', border: '1.5px solid var(--border)' }}
-                />
-              )}
+              <ThemeToggle />
               <button
                 onClick={logout}
                 aria-label="Sign out"
@@ -133,16 +93,16 @@ export default function App() {
             </div>
           )}
 
-          <main style={{
+          <main ref={mainRef} style={{
             flex: 1,
             padding: bp.isMobile ? '18px 14px calc(104px + var(--safe-bottom))' : bp.isTablet ? '28px 22px 48px' : '36px 36px 56px',
             overflowY: 'auto',
             WebkitOverflowScrolling: 'touch',
           }}>
-            <div key={page} style={{ animation: bp.isMobile ? 'paisaaPageIn 0.30s var(--ease-liquid)' : 'paisaaFadeIn 0.34s var(--ease-liquid)' }}>
+            <div key={page} style={{ animation: bp.isMobile ? 'paisaaPageIn 0.30s var(--ease-liquid)' : 'none' }}>
               <ErrorBoundary resetKey={page}>
                 <Suspense fallback={<PageFallback />}>
-                  <ActivePage />
+                  <ActivePage user={user} setPage={setPage} />
                 </Suspense>
               </ErrorBoundary>
             </div>

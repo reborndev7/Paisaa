@@ -34,20 +34,9 @@ export function PageHero({
   return (
     <header style={{
       position: 'relative',
-      paddingBottom: 28,
-      borderBottom: '1px solid var(--border-soft)',
+      paddingBottom: 4,
       marginBottom: 8,
     }}>
-      {/* Ambient blur — adds depth without flat color */}
-      <div aria-hidden style={{
-        position: 'absolute', inset: '-40px -20px 0 -20px',
-        background:
-          'radial-gradient(800px 240px at 12% 20%, rgba(75,106,224,0.08) 0%, transparent 60%),' +
-          'radial-gradient(600px 200px at 95% 100%, rgba(216,120,64,0.06) 0%, transparent 60%)',
-        pointerEvents: 'none',
-        zIndex: 0,
-      }} />
-
       <motion.div
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
@@ -199,6 +188,78 @@ export function HeroStatStrip({ items = [] }) {
           )}
         </div>
       ))}
+    </div>
+  )
+}
+
+// Tint → { surface, border, dot } lookup for the signature stat cards.
+const TINTS = {
+  plain:    { bg: 'var(--surface)',      bd: 'var(--border)',     dot: 'var(--dot-sage)'     },
+  sage:     { bg: 'var(--tint-sage)',    bd: '#DAE4DD',           dot: 'var(--dot-sage)'     },
+  peach:    { bg: 'var(--tint-peach)',   bd: '#F1E3D4',           dot: 'var(--dot-peach)'    },
+  lavender: { bg: 'var(--tint-lavender)',bd: '#E4DCF0',           dot: 'var(--dot-lavender)' },
+  blue:     { bg: 'var(--tint-blue)',    bd: '#DCE8F3',           dot: 'var(--dot-blue)'     },
+}
+
+/**
+ * The signature paisaa stat-card row — soft tinted cards, each a small grey
+ * label above a big display value. Optional emoji chip on the left (used on
+ * the Transactions category cards). Renders as a responsive grid.
+ *
+ *   items: [{ label, value, tint?, accent?, icon?, sub? }]
+ */
+export function StatCards({ items = [], minCol = 200 }) {
+  const { isMobile } = useBreakpoint()
+  return (
+    <div style={{
+      display: 'grid',
+      gridTemplateColumns: isMobile
+        ? (items.length <= 2 ? `repeat(${items.length}, minmax(0,1fr))` : '1fr')
+        : `repeat(auto-fit, minmax(${minCol}px, 1fr))`,
+      gap: isMobile ? 12 : 16,
+      minWidth: 0,
+    }}>
+      {items.map((it, i) => {
+        const t = TINTS[it.tint || 'plain']
+        return (
+          <div key={i} style={{
+            background: t.bg,
+            border: `1px solid ${t.bd}`,
+            borderRadius: 18,
+            padding: it.icon ? '16px 18px' : '20px 22px',
+            minWidth: 0,
+            display: 'flex',
+            gap: 12,
+            alignItems: it.icon ? 'center' : 'flex-start',
+            flexDirection: it.icon ? 'row' : 'column',
+          }}>
+            {it.icon && (
+              <span style={{
+                width: 40, height: 40, borderRadius: 12, flexShrink: 0,
+                background: 'rgba(255,255,255,0.7)', border: `1px solid ${t.bd}`,
+                display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20,
+              }}>{it.icon}</span>
+            )}
+            <div style={{ minWidth: 0 }}>
+              <div style={{
+                fontSize: 13, fontWeight: 500, color: 'var(--text-2)',
+                letterSpacing: '-0.005em', whiteSpace: 'nowrap',
+                overflow: 'hidden', textOverflow: 'ellipsis',
+              }}>{it.label}</div>
+              <div className="font-display" style={{
+                marginTop: it.icon ? 2 : 8,
+                fontSize: it.icon ? 20 : 'clamp(22px, 2.2vw, 30px)',
+                fontWeight: 800, letterSpacing: '-0.03em', lineHeight: 1.05,
+                color: it.accent || 'var(--text)',
+                overflowWrap: 'anywhere',
+              }}>{it.value}</div>
+              {it.sub && (
+                <div style={{ marginTop: 5, fontSize: 12, color: 'var(--text-2)' }}>{it.sub}</div>
+              )}
+            </div>
+          </div>
+        )
+      })}
     </div>
   )
 }
