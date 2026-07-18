@@ -5,8 +5,26 @@ import { Card, CardTitle, Btn, PInput } from '../ui.jsx'
 import { refreshVocabulary } from '../../hooks/useVocabulary.js'
 
 const MODE_EMOJIS = [
-  '📱','💳','🏧','💵','🌐','🏦','🔄','💸','🪙','💎',
-  '🤝','📲','⚡','🔐','🛒','🎯','📬','🏷️',
+  // Food & Dining
+  '🍔','🍕','🍱','☕','🍷','🧃','🍜','🥗','🍣','🧁',
+  // Groceries & Home
+  '�','🏠','🧹','�️','🪴','🔑','🧴','🪥','🧺','💡',
+  // Transport
+  '🚗','�️','�','✈️','🚂','⛽','🛵','🚕','🚢','�️',
+  // Shopping & Fashion
+  '🛍️','👗','👟','💍','⌚','🕶️','👜','🧣','💄','�',
+  // Health & Wellness
+  '�','🏥','🧘','🏋️','🩺','🧬','🩹','🏃','�','🌡️',
+  // Entertainment & Leisure
+  '🎬','🎮','🎵','🎭','🎨','🏖️','🎯','🎲','�','🎤',
+  // Family & Social
+  '👨‍👩‍👧','❤️','🤝','🎁','🐾','👶','🥂','💐','🎂','🪅',
+  // Education & Work
+  '📚','🎓','📝','🖥️','📱','🔧','🛠️','📷','📐','🖨️',
+  // Finance & Payment
+  '💳','🏦','📈','�','🪙','�','�','�','📬','💵',
+  // Misc
+  '📦','🌿','�','♻️','🧱','🏆','🏅','🌐','💫','📲',
 ]
 
 function EmojiPicker({ emojis, value, anchorRef, onChange, onClose }) {
@@ -37,7 +55,7 @@ function EmojiPicker({ emojis, value, anchorRef, onChange, onClose }) {
       top: pos.top, left: pos.left,
       background: 'var(--surface)', border: '1px solid var(--border)',
       borderRadius: 14, padding: 10, boxShadow: '0 8px 32px rgba(0,0,0,0.18)',
-      display: 'flex', flexWrap: 'wrap', gap: 4, width: 220,
+      display: 'flex', flexWrap: 'wrap', gap: 4, width: 240, maxHeight: 220, overflowY: 'auto',
     }}>
       {emojis.map(e => (
         <button key={e} type="button" onClick={() => { onChange(e); onClose() }}

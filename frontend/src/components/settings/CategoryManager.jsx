@@ -4,15 +4,30 @@ import { get, post, patch, del } from '../../api/client.js'
 import { Card, CardTitle, Btn, PInput } from '../ui.jsx'
 import { refreshVocabulary } from '../../hooks/useVocabulary.js'
 
-const EXPENSE_EMOJIS = [
-  '🍔','🛒','🚗','✈️','🛍️','🎬','💊','💡','🏠','📈','📚','🪥',
-  '💳','🏦','📦','☕','🍕','🎵','🏋️','🐾','👗','🔧','🎮','🧴',
-  '🚌','⛽','🎁','🍷','🧹','📱','🖥️','📷','🌿','🏥','🎓','🏖️',
+const ALL_EMOJIS = [
+  // Food & Dining
+  '🍔','🍕','🍱','☕','🍷','🧃','�','🥗','🍣','🧁',
+  // Groceries & Home
+  '�','🏠','🧹','�️','🪴','�','�','�','🧺','💡',
+  // Transport
+  '�','�️','�','✈️','🚂','⛽','🛵','🚕','🚢','�️',
+  // Shopping & Fashion
+  '�️','👗','👟','💍','⌚','�️','👜','�','💄','🎩',
+  // Health & Wellness
+  '�','🏥','🧘','�️','🩺','🧬','�','🏃','�','🌡️',
+  // Entertainment & Leisure
+  '🎬','🎮','�','�','�','🏖️','🎯','🎲','📺','🎤',
+  // Family & Social
+  '�‍👩‍👧','❤️','🤝','�','🐾','�','�','�','�','🪅',
+  // Education & Work
+  '📚','�','📝','🖥️','📱','🔧','�️','�','�','�️',
+  // Finance & Bills
+  '💳','�','📈','�','🪙','�','📊','🏧','��','💵',
+  // Misc & Others
+  '📦','🌿','🌱','♻️','🧱','🏆','🏅','🌐','💫','📦',
 ]
-const INCOME_EMOJIS = [
-  '💼','💻','📊','🏘️','🎁','💰','🤝','📉','🏆','🌐','🎤','✍️',
-  '📦','🔑','💡','🛠️','🌱','🎯','💎','🪙','📬','🏅',
-]
+const EXPENSE_EMOJIS = ALL_EMOJIS
+const INCOME_EMOJIS  = ALL_EMOJIS
 
 // ── Portal emoji picker — renders at document root to avoid any overflow clipping ──
 function EmojiPicker({ emojis, value, anchorRef, onChange, onClose }) {
@@ -45,7 +60,7 @@ function EmojiPicker({ emojis, value, anchorRef, onChange, onClose }) {
       top: pos.top, left: pos.left,
       background: 'var(--surface)', border: '1px solid var(--border)',
       borderRadius: 14, padding: 10, boxShadow: '0 8px 32px rgba(0,0,0,0.18)',
-      display: 'flex', flexWrap: 'wrap', gap: 4, width: 240,
+      display: 'flex', flexWrap: 'wrap', gap: 4, width: 240, maxHeight: 220, overflowY: 'auto',
     }}>
       {emojis.map(e => (
         <button key={e} type="button" onClick={() => { onChange(e); onClose() }}
