@@ -26,27 +26,36 @@ export function applyKey(current, key) {
   return v + key
 }
 
-export function AmountInput({ value, onChange, placeholder = '0', autoFocus }) {
+export function AmountInput({ value, onChange, placeholder = '0', autoFocus, onNumpadToggle }) {
   const { isMobile } = useBreakpoint()
   const [open, setOpen] = useState(false)
+  const setNumpad = (v) => { setOpen(v); onNumpadToggle?.(v) }
   const wrapRef = useRef(null)
+  const padRef = useRef(null)
 
   const emit = (next) => onChange?.({ target: { value: next } })
   const press = (key) => {
-    if (key === 'ok') return setOpen(false)
+    if (key === 'ok') return setNumpad(false)
     emit(applyKey(value, key))
   }
 
   // Mobile only: close sheet on Escape + scroll field into view when numpad opens.
   useEffect(() => {
     if (!open || !isMobile) return
-    const onKey = (e) => { if (e.key === 'Escape') setOpen(false) }
+    const onKey = (e) => { if (e.key === 'Escape') setNumpad(false) }
+    // Tap anywhere that isn't the pad or the amount field itself → close it.
+    const onDown = (e) => {
+      if (padRef.current?.contains(e.target)) return
+      if (wrapRef.current?.contains(e.target)) return
+      setNumpad(false)
+    }
     document.addEventListener('keydown', onKey)
-    // Scroll the field into view after the sheet slides in (~250ms animation)
+    document.addEventListener('pointerdown', onDown)
+    // Scroll the field into view after the sheet lifts + resizes (~300ms)
     const timer = setTimeout(() => {
       wrapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    }, 280)
-    return () => { document.removeEventListener('keydown', onKey); clearTimeout(timer) }
+    }, 320)
+    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onDown); clearTimeout(timer) }
   }, [open, isMobile])
 
   const pad = (
@@ -64,20 +73,22 @@ export function AmountInput({ value, onChange, placeholder = '0', autoFocus }) {
   return (
     <div ref={wrapRef} style={{ position: 'relative' }}>
       <div
-        onClick={() => { if (isMobile) setOpen(true) }}
+        onClick={() => { if (isMobile) setNumpad(true) }}
         style={{
           display: 'flex', alignItems: 'center', gap: 6,
           background: 'var(--surface)',
-          border: `${open ? 2 : 1}px solid ${open ? 'var(--accent-solid)' : 'var(--border)'}`,
-          borderRadius: 12,
-          padding: open ? '11px 13px' : '12px 14px',
+          border: `1.5px solid ${open ? 'var(--accent)' : 'var(--border)'}`,
+          boxShadow: open ? '0 0 0 3px rgba(125,149,133,0.10)' : 'none',
+          transition: 'border 0.15s, box-shadow 0.15s',
+          borderRadius: 10,
+          padding: '9px 13px',
           cursor: 'text',
         }}>
         <span style={{ fontSize: 15, fontWeight: 500, color: value ? 'var(--text)' : 'var(--text-3)' }}>₹</span>
         <input
           value={value ?? ''}
           onChange={e => emit(e.target.value.replace(/[^0-9.]/g, ''))}
-          onFocus={() => { if (isMobile) setOpen(true) }}
+          onFocus={() => { if (isMobile) setNumpad(true) }}
           placeholder={placeholder}
           inputMode={isMobile ? 'none' : 'decimal'}
           readOnly={isMobile}
@@ -104,18 +115,12 @@ export function AmountInput({ value, onChange, placeholder = '0', autoFocus }) {
         ) : null}
       </div>
 
-      {/* Spacer: pushes the modal scroll area up so numpad doesn't overlap field */}
-      {open && isMobile && <div style={{ height: 340 }} aria-hidden />}
-
       {open && isMobile && (
         <>
-          <div onClick={() => setOpen(false)}
-            style={{ position: 'fixed', inset: 0, zIndex: 10001 }} />
-          <div style={{
+          <div ref={padRef} style={{
             position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 10002,
             background: 'var(--bg)',
             borderTop: '1px solid var(--border)',
-            borderTopLeftRadius: 24, borderTopRightRadius: 24,
             boxShadow: '0 -4px 8px rgba(0,0,0,0.08)',
             padding: `12px 16px calc(12px + var(--safe-bottom))`,
             animation: 'paisaaSheetUp 0.25s var(--ease-out)',
