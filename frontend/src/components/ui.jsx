@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { CATEGORY_COLORS } from '../utils/categoryColors.js'
+import { Icon } from './icons.jsx'
 
 // ── Responsive breakpoint hook ────────────────────────────────────────────────
 export function useBreakpoint() {
@@ -46,8 +47,8 @@ export function TiltCard({ gradient, label, value, sub, subColor, icon, children
   return (
     <div ref={ref} style={{
       ...tiltStyle, ...style,
-      background: gradient ?? 'linear-gradient(135deg,#4B6AE0 0%,#8BA8FA 100%)',
-      borderRadius: 20, padding: '22px 20px', color: '#fff',
+      background: gradient ?? 'linear-gradient(135deg,#7D9585 0%,#8BA8FA 100%)',
+      borderRadius: 20, padding: '22px 20px', color: 'var(--on-accent)',
       position: 'relative', overflow: 'hidden', cursor: 'default',
       boxShadow: '0 10px 36px rgba(0,0,0,0.14)',
     }}>
@@ -68,15 +69,16 @@ export function TiltCard({ gradient, label, value, sub, subColor, icon, children
 // ── Surface Card ──────────────────────────────────────────────────────────────
 export function Card({ children, style, onClick, noPad }) {
   const [hov, setHov] = useState(false)
+  const { isMobile } = useBreakpoint()
   return (
     <div onClick={onClick}
       onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
       style={{
-        background: '#fff', borderRadius: 20, border: '1px solid var(--border)',
+        background: 'var(--surface)', borderRadius: 20, border: '1px solid var(--border)',
         boxShadow: hov ? 'var(--shadow-md)' : 'var(--shadow-sm)',
         transition: 'box-shadow 0.4s var(--ease-liquid), transform 0.4s var(--ease-liquid)',
         transform: hov && onClick ? 'translateY(-3px)' : 'none',
-        padding: noPad ? 0 : '22px 24px',
+        padding: noPad ? 0 : isMobile ? '16px' : '22px 24px',
         cursor: onClick ? 'pointer' : 'default',
         ...style,
       }}>{children}</div>
@@ -102,7 +104,7 @@ export function Modal({ open, onClose, title, children, width }) {
   return (
     <div style={{
       position: 'fixed', inset: 0, zIndex: 10000,
-      background: 'rgba(20,16,42,0.50)',
+      background: 'rgba(42,44,43,0.50)',
       backdropFilter: 'blur(10px) saturate(150%)',
       WebkitBackdropFilter: 'blur(10px) saturate(150%)',
       display: 'flex',
@@ -112,7 +114,7 @@ export function Modal({ open, onClose, title, children, width }) {
       animation: 'paisaaFadeIn 0.2s var(--ease-out)',
     }} onClick={onClose}>
       <div style={{
-        background: '#fff',
+        background: 'var(--surface)',
         borderRadius: isMobile ? '26px 26px 0 0' : 24,
         width: isMobile ? '100%' : (width ?? 520),
         maxWidth: '100%',
@@ -132,7 +134,7 @@ export function Modal({ open, onClose, title, children, width }) {
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
           padding: isMobile ? '14px 20px 16px' : '20px 26px',
           borderBottom: '1px solid var(--border)',
-          position: isMobile ? 'sticky' : 'static', top: 0, background: '#fff', zIndex: 1,
+          position: isMobile ? 'sticky' : 'static', top: 0, background: 'var(--surface)', zIndex: 1,
         }}>
           <span className="font-display" style={{ fontWeight: 800, fontSize: 19, color: 'var(--text)', letterSpacing: '-0.025em' }}>{title}</span>
           <button onClick={onClose} aria-label="Close" style={{
@@ -167,7 +169,7 @@ export function Badge({ category, size }) {
 
 // ── Payment Mode pill ─────────────────────────────────────────────────────────
 export function ModePill({ mode }) {
-  const map = { 'UPI': '#4B6AE0', 'Credit Card': '#EF4444', 'Cash': '#10B981', 'Scapia Rupay': '#D87840', 'Scapia Visa': '#0EA5E9', 'Rupay Credit': '#EC4899', 'ATM': '#6B7280' }
+  const map = { 'UPI': 'var(--accent)', 'Credit Card': '#EF4444', 'Cash': '#10B981', 'Scapia Rupay': '#D87840', 'Scapia Visa': '#0EA5E9', 'Rupay Credit': '#EC4899', 'ATM': '#6B7280' }
   const c = map[mode] ?? '#6B7280'
   return <span style={{ padding: '2px 9px', borderRadius: 999, fontSize: 11, fontWeight: 600, background: `${c}18`, color: c, whiteSpace: 'nowrap' }}>{mode}</span>
 }
@@ -176,7 +178,7 @@ export function ModePill({ mode }) {
 export function FormField({ label, children }) {
   return (
     <div style={{ marginBottom: 15 }}>
-      <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#18142E', marginBottom: 5 }}>{label}</label>
+      <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--text)', marginBottom: 5 }}>{label}</label>
       {children}
     </div>
   )
@@ -189,13 +191,13 @@ export function PInput({ value, onChange, placeholder, type, style, onKeyDown, o
       onKeyDown={onKeyDown}
       onFocus={e => { setFocus(true); onFocus?.(e) }} onBlur={() => setFocus(false)}
       disabled={disabled}
-      style={{ width: '100%', padding: '9px 13px', fontSize: 14, border: `1.5px solid ${focus ? '#4B6AE0' : '#e2dce6'}`, borderRadius: 10, outline: 'none', color: '#18142E', background: '#fff', boxSizing: 'border-box', boxShadow: focus ? '0 0 0 3px rgba(75,106,224,0.10)' : 'none', transition: 'border 0.15s,box-shadow 0.15s', ...style }} />
+      style={{ width: '100%', padding: '9px 13px', fontSize: 14, border: `1.5px solid ${focus ? 'var(--accent)' : 'var(--border)'}`, borderRadius: 10, outline: 'none', color: 'var(--text)', background: 'var(--surface)', boxSizing: 'border-box', boxShadow: focus ? '0 0 0 3px rgba(125,149,133,0.10)' : 'none', transition: 'border 0.15s,box-shadow 0.15s', ...style }} />
   )
 }
 
 // Custom-styled select (avoids the ugly native macOS dropdown).
 // Renders a button + animated dropdown panel. Keyboard accessible.
-export function PSelect({ value, onChange, options, style, placeholder }) {
+export function PSelect({ value, onChange, options, style, placeholder, bare, align = 'left' }) {
   const [open, setOpen]   = useState(false)
   const [focus, setFocus] = useState(false)
   const [hov, setHov]     = useState(-1)
@@ -231,24 +233,34 @@ export function PSelect({ value, onChange, options, style, placeholder }) {
         onFocus={() => setFocus(true)} onBlur={() => setFocus(false)}
         onKeyDown={onKey}
         style={{
-          width: '100%', padding: '9px 36px 9px 13px', fontSize: 14,
-          border: `1.5px solid ${focus || open ? '#4B6AE0' : '#e2dce6'}`,
-          borderRadius: 10, outline: 'none', color: selected ? '#18142E' : '#AAA5BE',
-          background: '#fff', boxSizing: 'border-box', cursor: 'pointer',
-          boxShadow: focus || open ? '0 0 0 3px rgba(75,106,224,0.10)' : 'none',
-          transition: 'border 0.15s, box-shadow 0.15s',
-          textAlign: 'left', position: 'relative',
+          width: '100%', fontSize: 14,
+          outline: 'none', color: selected ? 'var(--text)' : 'var(--text-3)',
+          boxSizing: 'border-box', cursor: 'pointer',
+          textAlign: align, position: 'relative',
           fontFamily: "'Plus Jakarta Sans Variable',sans-serif", fontWeight: 500,
+          // `bare` drops the trigger's own chrome so the select can sit flush
+          // inside a container that already provides the surface (e.g. MonthNav).
+          ...(bare ? {
+            padding: '6px 30px 6px 10px',
+            border: 'none', borderRadius: 999, background: 'transparent',
+            transition: 'background 0.15s',
+          } : {
+            padding: '9px 36px 9px 13px', borderRadius: 10,
+            border: `1.5px solid ${focus || open ? 'var(--accent)' : 'var(--border)'}`,
+            background: 'var(--surface)',
+            boxShadow: focus || open ? '0 0 0 3px rgba(125,149,133,0.10)' : 'none',
+            transition: 'border 0.15s, box-shadow 0.15s',
+          }),
         }}>
         {selected?.label ?? placeholder ?? 'Select…'}
         <svg width="11" height="11" viewBox="0 0 12 12" style={{ position: 'absolute', right: 12, top: '50%', transform: `translateY(-50%) rotate(${open ? 180 : 0}deg)`, transition: 'transform 0.15s', pointerEvents: 'none' }}>
-          <path d="M3 4.5L6 7.5L9 4.5" stroke="#8B82A8" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M3 4.5L6 7.5L9 4.5" stroke="var(--text-2)" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
       {open && (
         <div style={{
           position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, zIndex: 1000,
-          background: '#fff', borderRadius: 12, border: '1px solid #e2dce6',
+          background: 'var(--surface)', borderRadius: 12, border: '1px solid var(--border)',
           boxShadow: '0 14px 40px rgba(24,20,48,0.14), 0 2px 6px rgba(0,0,0,0.04)',
           maxHeight: 260, overflowY: 'auto', padding: 4,
           animation: 'paisaaSlideUp 0.15s ease-out',
@@ -265,15 +277,15 @@ export function PSelect({ value, onChange, options, style, placeholder }) {
                   padding: '8px 12px', fontSize: 13,
                   fontFamily: "'Plus Jakarta Sans Variable',sans-serif",
                   fontWeight: isSel ? 700 : 500,
-                  background: isSel ? '#dfe7fd' : isHov ? '#faf8f5' : 'transparent',
-                  color: isSel ? '#4B6AE0' : '#18142E',
+                  background: isSel ? 'var(--accent-light)' : isHov ? 'var(--surface-2)' : 'transparent',
+                  color: isSel ? 'var(--accent)' : 'var(--text)',
                   border: 'none', borderRadius: 8, cursor: 'pointer',
                   display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                   transition: 'background 0.1s',
                 }}>
                 <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{opt.label}</span>
                 {isSel && (
-                  <svg width="13" height="13" viewBox="0 0 14 14"><path d="M3 7.5L5.5 10L11 4" stroke="#4B6AE0" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                  <svg width="13" height="13" viewBox="0 0 14 14"><path d="M3 7.5L5.5 10L11 4" stroke="var(--accent)" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round"/></svg>
                 )}
               </button>
             )
@@ -303,17 +315,15 @@ export function Btn({ children, onClick, variant, size, disabled, style }) {
   }
   const variants = {
     primary: {
-      background: hov
-        ? 'linear-gradient(135deg, #3A59D0 0%, #6B53D8 100%)'
-        : 'linear-gradient(135deg, #4B6AE0 0%, #7E63E8 100%)',
-      color: '#fff',
+      background: hov ? '#7C917F' : 'var(--accent-solid)',
+      color: 'var(--on-accent)',
       boxShadow: hov
-        ? '0 10px 28px -8px rgba(75,106,224,0.55), inset 0 0 0 1px rgba(255,255,255,0.18)'
-        : '0 4px 14px -4px rgba(75,106,224,0.35), inset 0 0 0 1px rgba(255,255,255,0.12)',
+        ? '0 8px 20px -8px rgba(96,116,105,0.40)'
+        : '0 2px 8px -4px rgba(96,116,105,0.30)',
     },
-    ghost:   { background: hov ? 'var(--accent-light)' : 'transparent', color: 'var(--accent)', boxShadow: 'inset 0 0 0 1.5px var(--border)' },
-    ghost2:  { background: hov ? 'var(--surface-3)' : 'transparent', color: 'var(--text-2)', boxShadow: 'inset 0 0 0 1.5px var(--border)' },
-    danger:  { background: hov ? '#C84060' : '#E04D6B', color: '#fff', boxShadow: '0 4px 14px -4px rgba(224,77,107,0.4)' },
+    ghost:   { background: hov ? 'var(--accent-light)' : 'transparent', color: 'var(--accent-deep)', boxShadow: 'inset 0 0 0 1px var(--border)' },
+    ghost2:  { background: hov ? 'var(--surface-3)' : 'var(--surface)', color: 'var(--text-2)', boxShadow: 'inset 0 0 0 1px var(--border)' },
+    danger:  { background: hov ? '#C85C41' : 'var(--danger)', color: 'var(--on-accent)', boxShadow: '0 2px 8px -4px rgba(217,105,76,0.35)' },
   }
   return (
     <button onClick={disabled ? undefined : onClick}
@@ -323,13 +333,55 @@ export function Btn({ children, onClick, variant, size, disabled, style }) {
   )
 }
 
+// ── Row action buttons ─────────────────────────────────────────────────────
+// Desktop: compact icon-only square. Mobile: full-width labelled + larger tap.
+export function IconBtn({ onClick, tone = 'ghost', label, children, size = 32 }) {
+  const [hov, setHov] = useState(false)
+  const tones = {
+    ghost:  { color: hov ? 'var(--accent)' : 'var(--text-2)', bg: hov ? 'var(--accent-light)' : 'var(--surface-2)', bd: 'var(--border)' },
+    danger: { color: hov ? 'var(--on-accent)' : 'var(--danger)', bg: hov ? 'var(--danger)' : 'var(--danger-light)', bd: 'transparent' },
+  }
+  const t = tones[tone]
+  return (
+    <button type="button" onClick={onClick} aria-label={label} title={label}
+      onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
+      style={{
+        width: size, height: size, borderRadius: 9, flexShrink: 0,
+        border: `1px solid ${t.bd}`, background: t.bg, color: t.color,
+        cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+        transition: 'background 0.15s, color 0.15s',
+      }}>
+      {children}
+    </button>
+  )
+}
+
+export function WideActionBtn({ onClick, tone = 'ghost', icon, children }) {
+  const tones = {
+    ghost:  { color: 'var(--accent)', bg: 'var(--accent-light)', bd: 'transparent' },
+    danger: { color: 'var(--on-accent)', bg: 'var(--danger)', bd: 'transparent' },
+  }
+  const t = tones[tone]
+  return (
+    <button type="button" onClick={onClick}
+      style={{
+        flex: 1, height: 32, borderRadius: 8,
+        border: `1px solid ${t.bd}`, background: t.bg, color: t.color,
+        cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+        gap: 5, fontSize: 12, fontWeight: 600, fontFamily: 'inherit', letterSpacing: '-0.005em',
+      }}>
+      {icon}{children}
+    </button>
+  )
+}
+
 // ── Sub-tabs ──────────────────────────────────────────────────────────────────
 export function SubTabs({ tabs, active, onChange }) {
   return (
-    <div style={{ display: 'flex', gap: 2, background: '#f2eff0', borderRadius: 10, padding: 3, alignSelf: 'flex-start' }}>
+    <div style={{ display: 'flex', gap: 3, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 999, padding: 3, alignSelf: 'flex-start' }}>
       {tabs.map(t => (
         <button key={t} onClick={() => onChange(t)}
-          style={{ padding: '7px 18px', fontSize: 13, fontWeight: active === t ? 700 : 500, borderRadius: 8, border: 'none', cursor: 'pointer', background: active === t ? '#fff' : 'transparent', color: active === t ? '#4B6AE0' : '#8B82A8', boxShadow: active === t ? '0 1px 6px rgba(75,106,224,0.12)' : 'none', transition: 'all 0.15s' }}>
+          style={{ padding: '7px 20px', fontSize: 13, fontWeight: active === t ? 700 : 500, borderRadius: 999, border: 'none', cursor: 'pointer', background: active === t ? 'var(--accent-solid)' : 'transparent', color: active === t ? 'var(--on-accent)' : 'var(--text-2)', transition: 'all 0.18s var(--ease-liquid)' }}>
           {t}
         </button>
       ))}
@@ -358,9 +410,9 @@ export function EmptyState({ msg }) {
 
 // ── Progress Bar ───────────────────────────────────────────────────────────────
 export function ProgressBar({ pct, color, height }) {
-  const c = pct >= 90 ? '#D85070' : pct >= 70 ? '#E09040' : (color ?? '#4B6AE0')
+  const c = pct >= 100 ? 'var(--dot-peach)' : (color ?? 'var(--accent-solid)')
   return (
-    <div style={{ height: height ?? 7, background: '#f2eff0', borderRadius: 999, overflow: 'hidden' }}>
+    <div style={{ height: height ?? 7, background: 'var(--surface-3)', borderRadius: 999, overflow: 'hidden' }}>
       <div style={{ height: '100%', width: `${Math.min(pct, 100)}%`, borderRadius: 999, background: c, transition: 'width 0.6s ease' }} />
     </div>
   )
@@ -369,7 +421,7 @@ export function ProgressBar({ pct, color, height }) {
 // ── Stat number ───────────────────────────────────────────────────────────────
 export function StatNum({ val, color, size }) {
   return (
-    <span style={{ fontFamily: "'Bricolage Grotesque Variable','Bricolage Grotesque',sans-serif", fontWeight: 800, fontSize: size ?? 26, color: color ?? '#18142E', letterSpacing: '-0.4px', lineHeight: 1.1 }}>
+    <span style={{ fontFamily: "'Bricolage Grotesque Variable','Bricolage Grotesque',sans-serif", fontWeight: 800, fontSize: size ?? 26, color: color ?? 'var(--text)', letterSpacing: '-0.4px', lineHeight: 1.1 }}>
       {val}
     </span>
   )
@@ -383,7 +435,7 @@ export function TableRow({ children, onEdit, onDelete }) {
   const { isMobile } = useBreakpoint()
   return (
     <tr onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
-      style={{ borderBottom: '1px solid #F3F1FA', background: hov ? '#FDFCFF' : '#fff', transition: 'background 0.12s' }}>
+      style={{ borderBottom: '1px solid #F2EDE4', background: hov ? '#FBF9F5' : 'var(--on-accent)', transition: 'background 0.12s' }}>
       {children}
       {(onEdit || onDelete) && (
         <td style={{ padding: '10px 14px', textAlign: 'right' }}>
@@ -400,19 +452,19 @@ export function TableRow({ children, onEdit, onDelete }) {
 // ── Table wrapper ─────────────────────────────────────────────────────────────
 export function DataTable({ columns, children, emptyMsg, isEmpty, minWidth = 520 }) {
   return (
-    <div style={{ borderRadius: 16, border: '1px solid #e2dce6', overflow: 'hidden', background: '#fff' }}>
+    <div style={{ borderRadius: 16, border: '1px solid var(--border)', overflow: 'hidden', background: 'var(--surface)' }}>
       <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
       <table style={{ width: '100%', borderCollapse: 'collapse', minWidth }}>
         <thead>
-          <tr style={{ background: '#faf8f5', borderBottom: '1px solid #e2dce6' }}>
+          <tr style={{ background: 'var(--surface-2)', borderBottom: '1px solid var(--border)' }}>
             {columns.map(col => (
-              <th key={col.key ?? col.label} style={{ padding: '11px 16px', textAlign: col.align ?? 'left', fontSize: 11, fontWeight: 700, color: '#8B82A8', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{col.label}</th>
+              <th key={col.key ?? col.label} style={{ padding: '11px 16px', textAlign: col.align ?? 'left', fontSize: 11, fontWeight: 700, color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{col.label}</th>
             ))}
           </tr>
         </thead>
         <tbody>
           {isEmpty
-            ? <tr><td colSpan={columns.length} style={{ padding: '48px', textAlign: 'center', color: '#AAA5BE', fontSize: 14 }}>{emptyMsg ?? 'No data found'}</td></tr>
+            ? <tr><td colSpan={columns.length} style={{ padding: '48px', textAlign: 'center', color: 'var(--text-3)', fontSize: 14 }}>{emptyMsg ?? 'No data found'}</td></tr>
             : children}
         </tbody>
       </table>

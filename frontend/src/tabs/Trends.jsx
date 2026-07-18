@@ -54,16 +54,16 @@ function MoMTable({ months, categories, matrix }) {
 
   return (
     <Card noPad>
-      <div style={{ padding: '16px 20px', borderBottom: '1px solid #e2dce6' }}>
-        <CardTitle>Month-over-Month Breakdown</CardTitle>
+      <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border)' }}>
+        <CardTitle>Month-over-month breakdown</CardTitle>
       </div>
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
-            <tr style={{ background: '#faf8f5', borderBottom: '1px solid #e2dce6' }}>
-              <th style={{ padding: '11px 16px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: '#8B82A8', textTransform: 'uppercase', letterSpacing: '0.06em', minWidth: 130 }}>Category</th>
+            <tr style={{ background: 'var(--surface-2)', borderBottom: '1px solid var(--border)' }}>
+              <th style={{ padding: '11px 16px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.06em', minWidth: 130 }}>Category</th>
               {months.map(m => (
-                <th key={m} style={{ padding: '11px 12px', textAlign: 'right', fontSize: 11, fontWeight: 700, color: '#8B82A8', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{fmtMonthKey(m)}</th>
+                <th key={m} style={{ padding: '11px 12px', textAlign: 'right', fontSize: 11, fontWeight: 700, color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{fmtMonthKey(m)}</th>
               ))}
             </tr>
           </thead>
@@ -72,7 +72,7 @@ function MoMTable({ months, categories, matrix }) {
               const row = matrix[cat] ?? {}
               return (
                 <tr key={cat} onMouseEnter={() => setHov(cat)} onMouseLeave={() => setHov(null)}
-                  style={{ borderBottom: '1px solid #F3F1FA', background: hov === cat ? '#FDFCFF' : '#fff', transition: 'background 0.12s' }}>
+                  style={{ borderBottom: '1px solid var(--border-soft)', background: hov === cat ? 'var(--surface-2)' : 'transparent', transition: 'background 0.12s' }}>
                   <td style={{ padding: '11px 16px' }}>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600 }}>
                       <span style={{ width: 8, height: 8, borderRadius: 2, background: getCategoryColor(cat), flexShrink: 0 }} />
@@ -88,11 +88,11 @@ function MoMTable({ months, categories, matrix }) {
                     const cellBg = v === 0 ? 'transparent' : isHigh ? 'rgba(255,79,79,0.07)' : isMed ? 'rgba(255,176,32,0.06)' : 'rgba(0,200,150,0.05)'
                     return (
                       <td key={m} style={{ padding: '11px 12px', textAlign: 'right', background: cellBg, transition: 'background 0.15s' }}>
-                        <div style={{ fontSize: 13, fontWeight: 700, fontFamily: "'Bricolage Grotesque Variable',sans-serif", color: v === 0 ? '#C4BDD8' : '#18142E' }}>
+                        <div style={{ fontSize: 13, fontWeight: 700, fontFamily: "'Bricolage Grotesque Variable',sans-serif", color: v === 0 ? 'var(--text-3)' : 'var(--text)' }}>
                           {fmtMoMAmount(v)}
                         </div>
                         {delta !== null && v > 0 && (
-                          <div style={{ fontSize: 10, color: delta > 0 ? '#D85070' : '#3A9580', fontWeight: 600 }}>
+                          <div style={{ fontSize: 10, color: delta > 0 ? 'var(--danger)' : 'var(--success)', fontWeight: 600 }}>
                             {delta > 0 ? '▲' : '▼'}{Math.abs(delta).toFixed(0)}%
                           </div>
                         )}
@@ -115,18 +115,18 @@ function AnomalyCard({ anomalies, narration }) {
   return (
     <Card>
       <CardTitle>AI Anomaly Highlights</CardTitle>
-      {narration && <p style={{ fontSize: 13, color: '#6B6080', lineHeight: 1.65, marginBottom: anomalies.length ? 14 : 0 }}>{narration}</p>}
+      {narration && <p style={{ fontSize: 13, color: 'var(--text-2)', lineHeight: 1.65, marginBottom: anomalies.length ? 14 : 0 }}>{narration}</p>}
       {!anomalies?.length && (
-        <div style={{ fontSize: 12.5, color: '#7A7192', background: '#F8F6FD', border: '1px solid #EAE3F6', borderRadius: 10, padding: '10px 12px' }}>
+        <div style={{ fontSize: 12.5, color: 'var(--text-2)', background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 10, padding: '10px 12px' }}>
           No hard outliers crossed the strict threshold, but these spend signals can still help tune budgets and habits.
         </div>
       )}
       {anomalies.map((a, i) => (
-        <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '10px 0', borderTop: i === 0 ? '1px solid #e2dce6' : 'none' }}>
-          <div style={{ width: 8, height: 8, borderRadius: '50%', background: a.severity === 'high' ? '#D85070' : '#E09040', marginTop: 5, flexShrink: 0 }} />
+        <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '10px 0', borderTop: i === 0 ? '1px solid var(--border)' : 'none' }}>
+          <div style={{ width: 8, height: 8, borderRadius: '50%', background: a.severity === 'high' ? 'var(--danger)' : 'var(--warning)', marginTop: 5, flexShrink: 0 }} />
           <div>
-            <div style={{ fontSize: 13, fontWeight: 600, color: '#18142E', marginBottom: 2 }}>{a.description}</div>
-            <div style={{ fontSize: 12, color: '#8B82A8' }}>{a.category} · {a.date}</div>
+            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', marginBottom: 2 }}>{a.description}</div>
+            <div style={{ fontSize: 12, color: 'var(--text-2)' }}>{a.category} · {a.date}</div>
           </div>
         </div>
       ))}
@@ -270,7 +270,7 @@ export default function Trends() {
   const worstSaving = investRate.reduce((worst, d) => d.amount < (worst?.amount ?? Infinity) ? d : worst, null)
 
   const bp = useBreakpoint()
-  const twoCol = bp.w >= 980
+  const twoCol = bp.w >= 1100
   const chartLabelStep = range >= 24 ? (bp.isMobile ? 6 : 3) : range >= 12 ? (bp.isMobile ? 3 : 2) : 1
   const heatMode = range === 24 ? 'month' : (range >= 3 ? 'week' : 'day')
   const trendTickFormatter = catTrendGranularity === 'month'
@@ -284,38 +284,22 @@ export default function Trends() {
       ? (k) => `Week ${weekLabel(k)}`
       : longDate
 
-  // Live account balance for the hero strip
-  const [accountBal, setAccountBal] = useState(null)
-  useEffect(() => {
-    get(`/analytics/summary/${monthKeyNow()}`)
-      .then(d => setAccountBal(d?.balance?.closing_bal ?? null))
-      .catch(() => {})
-  }, [])
-
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 40, minWidth: 0 }}>
+    <div className="page-stagger" style={{ display: 'flex', flexDirection: 'column', gap: 24, minWidth: 0 }}>
       <PageHero
-        eyebrow={`Trailing ${range} months · ${mom.months.length} data points`}
-        title={<>The shape of<br />your spending.</>}
-        subtitle="Month-over-month signals, savings momentum, and a daily heatmap — so patterns become obvious before they become habits."
+        title={<>The shape of your spend.</>}
+        subtitle="Visualize cash movement and seasonal trend parameters across categories."
         pod={
-          <HeroStatStrip items={[
-            { label: 'Account',   value: accountBal != null ? fmtINRCompact(accountBal) : '—', accent: 'var(--accent)' },
-            { label: 'Avg investments',  value: avgSaving != null ? fmtINRCompact(avgSaving) : '—', sub: `Last ${range}m`, accent: 'var(--text)' },
-            { label: 'Best invest month', value: bestSaving ? fmtINRCompact(bestSaving.amount) : '—', sub: bestSaving?.month || '', accent: 'var(--success)' },
-          ]} />
-        }
-        chips={
-          <div style={{ display: 'inline-flex', gap: 4, padding: 4, background: 'var(--surface-2)', borderRadius: 12, border: '1px solid var(--border)' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, padding: 4, background: 'var(--surface)', borderRadius: 16, border: '1px solid var(--border)' }}>
             {[1, 3, 6, 12, 24].map(n => (
               <button key={n} onClick={() => setRange(n)}
                 style={{
-                  padding: '7px 16px', fontSize: 13, fontWeight: range === n ? 700 : 500,
-                  borderRadius: 9, border: 'none', cursor: 'pointer',
-                  background: range === n ? 'linear-gradient(135deg, #4B6AE0, #7E63E8)' : 'transparent',
-                  color: range === n ? '#fff' : 'var(--text-2)',
+                  padding: '6px 14px', fontSize: 13, fontWeight: range === n ? 700 : 500,
+                  borderRadius: 12, border: 'none', cursor: 'pointer',
+                  background: range === n ? 'var(--accent-solid)' : 'transparent',
+                  color: range === n ? 'var(--on-accent)' : 'var(--text-2)',
                   transition: 'all 0.25s var(--ease-liquid)',
-                  boxShadow: range === n ? '0 4px 12px -4px rgba(75,106,224,0.4)' : 'none',
+                  whiteSpace: 'nowrap',
                 }}>
                 {n}m
               </button>
@@ -329,12 +313,12 @@ export default function Trends() {
         <section>
           <SectionHeader eyebrow="Long-form curves" title="Category spend over time" />
           <Card style={{ minWidth: 0, overflow: 'hidden' }}>
-          <CardTitle>Category Spend Trends</CardTitle>
+          <CardTitle>Category Spend Over Time</CardTitle>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
             {catTrend.map(s => (
               <button key={s.category} onClick={() => toggleCat(s.category)}
-                style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '4px 11px', borderRadius: 999, border: `1.5px solid ${activeCats.includes(s.category) ? s.color : '#e2dce6'}`, background: activeCats.includes(s.category) ? `${s.color}14` : 'transparent', cursor: 'pointer', fontSize: 12, fontWeight: 600, color: activeCats.includes(s.category) ? s.color : '#AAA5BE', transition: 'all 0.15s' }}>
-                <div style={{ width: 7, height: 7, borderRadius: '50%', background: activeCats.includes(s.category) ? s.color : '#D1CCDF' }} />
+                style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '4px 11px', borderRadius: 999, border: `1.5px solid ${activeCats.includes(s.category) ? s.color : 'var(--border)'}`, background: activeCats.includes(s.category) ? `${s.color}14` : 'transparent', cursor: 'pointer', fontSize: 12, fontWeight: 600, color: activeCats.includes(s.category) ? s.color : 'var(--text-3)', transition: 'all 0.15s' }}>
+                <div style={{ width: 7, height: 7, borderRadius: '50%', background: activeCats.includes(s.category) ? s.color : 'var(--text-3)' }} />
                 {s.category}
               </button>
             ))}
@@ -363,7 +347,7 @@ export default function Trends() {
         <SectionHeader eyebrow="Discipline & rhythm" title={`Investments trend, ${heatMode} heat`} />
         <div style={{ display: 'grid', gridTemplateColumns: twoCol ? '1fr 1fr' : '1fr', gap: 20, minWidth: 0 }}>
         <Card style={{ minWidth: 0, overflow: 'hidden' }}>
-          <CardTitle>Investments Rate</CardTitle>
+          <CardTitle>Wealth Growth Trajectory</CardTitle>
           <div style={{ width: '100%', minWidth: 0, overflow: 'hidden' }}>
             <SavingsLine
               data={investRate}
@@ -376,19 +360,19 @@ export default function Trends() {
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 16 }}>
             <div style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: 11, color: '#8B82A8', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Best</div>
-              <div style={{ fontSize: 18, fontWeight: 800, fontFamily: "'Bricolage Grotesque Variable',sans-serif", color: '#3A9580' }}>{bestSaving ? fmtINRCompact(bestSaving.amount) : '—'}</div>
-              <div style={{ fontSize: 11, color: '#8B82A8' }}>{bestSaving?.month ?? ''}</div>
+              <div style={{ fontSize: 11, color: 'var(--text-2)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Best</div>
+              <div style={{ fontSize: 18, fontWeight: 800, fontFamily: "'Bricolage Grotesque Variable',sans-serif", color: 'var(--success)' }}>{bestSaving ? fmtINRCompact(bestSaving.amount) : '—'}</div>
+              <div style={{ fontSize: 11, color: 'var(--text-2)' }}>{bestSaving?.month ?? ''}</div>
             </div>
             <div style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: 11, color: '#8B82A8', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Average</div>
-              <div style={{ fontSize: 18, fontWeight: 800, fontFamily: "'Bricolage Grotesque Variable',sans-serif", color: '#4B6AE0' }}>{avgSaving != null ? fmtINRCompact(avgSaving) : '—'}</div>
-              <div style={{ fontSize: 11, color: '#8B82A8' }}>Last {range}m</div>
+              <div style={{ fontSize: 11, color: 'var(--text-2)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Average</div>
+              <div style={{ fontSize: 18, fontWeight: 800, fontFamily: "'Bricolage Grotesque Variable',sans-serif", color: 'var(--accent)' }}>{avgSaving != null ? fmtINRCompact(avgSaving) : '—'}</div>
+              <div style={{ fontSize: 11, color: 'var(--text-2)' }}>Last {range}m</div>
             </div>
             <div style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: 11, color: '#8B82A8', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Worst</div>
-              <div style={{ fontSize: 18, fontWeight: 800, fontFamily: "'Bricolage Grotesque Variable',sans-serif", color: '#D85070' }}>{worstSaving ? fmtINRCompact(worstSaving.amount) : '—'}</div>
-              <div style={{ fontSize: 11, color: '#8B82A8' }}>{worstSaving?.month ?? ''}</div>
+              <div style={{ fontSize: 11, color: 'var(--text-2)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Worst</div>
+              <div style={{ fontSize: 18, fontWeight: 800, fontFamily: "'Bricolage Grotesque Variable',sans-serif", color: 'var(--danger)' }}>{worstSaving ? fmtINRCompact(worstSaving.amount) : '—'}</div>
+              <div style={{ fontSize: 11, color: 'var(--text-2)' }}>{worstSaving?.month ?? ''}</div>
             </div>
           </div>
         </Card>
@@ -414,11 +398,11 @@ export default function Trends() {
             />
           </div>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 12, justifyContent: 'flex-end' }}>
-            <span style={{ fontSize: 11, color: '#8B82A8' }}>Low</span>
+            <span style={{ fontSize: 11, color: 'var(--text-2)' }}>Low</span>
             {[0.1, 0.3, 0.55, 0.75, 0.95].map(a => (
-              <div key={a} style={{ width: 16, height: 16, borderRadius: 4, background: `rgba(75,106,224,${a})` }} />
+              <div key={a} style={{ width: 16, height: 16, borderRadius: 4, background: `rgba(125,149,133,${a})` }} />
             ))}
-            <span style={{ fontSize: 11, color: '#8B82A8' }}>High</span>
+            <span style={{ fontSize: 11, color: 'var(--text-2)' }}>High</span>
           </div>
         </Card>
         </div>

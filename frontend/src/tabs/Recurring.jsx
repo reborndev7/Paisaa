@@ -3,6 +3,8 @@ import { get, post, del } from '../api/client.js'
 import { fmtINR, fmtINRCompact } from '../utils/formatters.js'
 import { useVocabulary } from '../hooks/useVocabulary.js'
 import { TiltCard, Card, CardTitle, Badge, FormField, PInput, PSelect, Btn } from '../components/ui.jsx'
+import { PageLoader } from '../components/WalletLoader.jsx'
+import { AmountInput } from '../components/AmountInput.jsx'
 
 function daysUntilNext(dayOfMonth) {
   if (!dayOfMonth) return 999
@@ -37,24 +39,24 @@ function RecurringCard({ item, onPost, onDelete }) {
   return (
     <div onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
       style={{
-        background: '#fff', borderRadius: 16,
+        background: 'var(--surface)', borderRadius: 16,
         border: `1px solid ${isUrgent ? '#f7c5cf' : '#e2dce6'}`,
         padding: '16px 18px', display: 'flex', alignItems: 'center', gap: 14,
-        boxShadow: hov ? '0 6px 20px rgba(75,106,224,0.09)' : '0 1px 4px rgba(0,0,0,0.04)',
+        boxShadow: hov ? '0 6px 20px rgba(125,149,133,0.09)' : '0 1px 4px rgba(0,0,0,0.04)',
         transition: 'all 0.18s',
       }}>
 
       {/* Icon circle */}
-      <div style={{ width: 44, height: 44, borderRadius: 12, background: '#dfe7fd', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, border: '1.5px solid #a8c0fa' }}>
-        <span style={{ fontSize: 18, fontWeight: 900, color: '#4B6AE0', fontFamily: "'Bricolage Grotesque Variable',sans-serif" }}>
+      <div style={{ width: 44, height: 44, borderRadius: 12, background: 'var(--accent-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, border: '1.5px solid #a8c0fa' }}>
+        <span style={{ fontSize: 18, fontWeight: 900, color: 'var(--accent)', fontFamily: "'Bricolage Grotesque Variable',sans-serif" }}>
           {item.name.charAt(0)}
         </span>
       </div>
 
       {/* Info */}
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontFamily: "'Bricolage Grotesque Variable','Bricolage Grotesque',sans-serif", fontWeight: 700, fontSize: 15, color: '#18142E', marginBottom: 2 }}>{item.name}</div>
-        <div style={{ fontSize: 12, color: '#8B82A8', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        <div style={{ fontFamily: "'Bricolage Grotesque Variable','Bricolage Grotesque',sans-serif", fontWeight: 700, fontSize: 15, color: 'var(--text)', marginBottom: 2 }}>{item.name}</div>
+        <div style={{ fontSize: 12, color: 'var(--text-2)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           {item.day_of_month && <span>Monthly · {ordinal(item.day_of_month)} of month</span>}
           {item.category && <><span>·</span><Badge category={item.category} /></>}
           {item.payment_mode && <span style={{ color: '#AAA5BE' }}>· {item.payment_mode}</span>}
@@ -63,8 +65,8 @@ function RecurringCard({ item, onPost, onDelete }) {
 
       {/* Amount */}
       <div style={{ textAlign: 'right', flexShrink: 0 }}>
-        <div style={{ fontFamily: "'Bricolage Grotesque Variable','Bricolage Grotesque',sans-serif", fontWeight: 800, fontSize: 16, color: '#18142E' }}>{fmtINR(item.amount)}</div>
-        <div style={{ fontSize: 11, color: '#8B82A8' }}>/mo</div>
+        <div style={{ fontFamily: "'Bricolage Grotesque Variable','Bricolage Grotesque',sans-serif", fontWeight: 800, fontSize: 16, color: 'var(--text)' }}>{fmtINR(item.amount)}</div>
+        <div style={{ fontSize: 11, color: 'var(--text-2)' }}>/mo</div>
       </div>
 
       {/* Status badge */}
@@ -144,7 +146,7 @@ export default function Recurring() {
       {/* Summary */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 16 }}>
         <TiltCard gradient="linear-gradient(135deg,#E0708A 0%,#F0A878 100%)" label="Monthly Recurring" value={fmtINRCompact(monthlyTotal)} sub={`${items.length} active templates`} style={{ padding: '18px 20px' }} />
-        <TiltCard gradient="linear-gradient(135deg,#4B6AE0 0%,#8BA8FA 100%)" label="Next Due" value={upcoming[0] ? upcoming[0].name : '—'} sub={upcoming[0] ? `${fmtINR(upcoming[0].amount)} · ${ordinal(upcoming[0].day_of_month ?? 1)}` : 'None upcoming'} style={{ padding: '18px 20px' }} />
+        <TiltCard gradient="linear-gradient(135deg,#7D9585 0%,#8BA8FA 100%)" label="Next Due" value={upcoming[0] ? upcoming[0].name : '—'} sub={upcoming[0] ? `${fmtINR(upcoming[0].amount)} · ${ordinal(upcoming[0].day_of_month ?? 1)}` : 'None upcoming'} style={{ padding: '18px 20px' }} />
         <TiltCard gradient="linear-gradient(135deg,#D87840 0%,#F0A060 100%)" label="Due This Week" value={String(urgentItems.length)} sub={urgentItems.length ? urgentItems.map(i => i.name).join(', ').slice(0, 28) : 'Nothing due soon'} style={{ padding: '18px 20px' }} />
       </div>
 
@@ -165,15 +167,15 @@ export default function Recurring() {
 
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ fontFamily: "'Bricolage Grotesque Variable','Bricolage Grotesque',sans-serif", fontWeight: 700, fontSize: 18, color: '#18142E' }}>
-          Templates <span style={{ color: '#4B6AE0' }}>({items.length})</span>
+        <span style={{ fontFamily: "'Bricolage Grotesque Variable','Bricolage Grotesque',sans-serif", fontWeight: 700, fontSize: 18, color: 'var(--text)' }}>
+          Templates <span style={{ color: 'var(--accent)' }}>({items.length})</span>
         </span>
         <Btn onClick={() => setShowAdd(s => !s)}>+ Add Recurring</Btn>
       </div>
 
       {/* Add form */}
       {showAdd && (
-        <Card style={{ background: '#faf8f5', border: '1.5px dashed #a8c0fa' }}>
+        <Card style={{ background: 'var(--bg)', border: '1.5px dashed #a8c0fa' }}>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
             <div style={{ flex: '2 1 160px' }}>
               <FormField label="Name">
@@ -182,7 +184,7 @@ export default function Recurring() {
             </div>
             <div style={{ flex: '1 1 100px' }}>
               <FormField label="Amount (₹)">
-                <PInput type="number" value={form.amount} onChange={e => setForm(f => ({ ...f, amount: e.target.value }))} placeholder="0" />
+                <AmountInput value={form.amount} onChange={e => setForm(f => ({ ...f, amount: e.target.value }))} />
               </FormField>
             </div>
             <div style={{ flex: '1 1 80px' }}>
@@ -212,9 +214,7 @@ export default function Recurring() {
 
       {/* List */}
       {loading ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {[1, 2, 3].map(i => <div key={i} className="skeleton" style={{ height: 76, borderRadius: 16 }} />)}
-        </div>
+        <PageLoader minHeight={200} />
       ) : items.length === 0 ? (
         <Card>
           <div style={{ padding: '40px 16px', textAlign: 'center', color: '#AAA5BE', fontSize: 14 }}>
@@ -232,7 +232,7 @@ export default function Recurring() {
 
       {/* Toast */}
       {toast && (
-        <div style={{ position: 'fixed', bottom: 24, right: 24, zIndex: 2000, background: '#18142E', color: '#fff', padding: '10px 18px', borderRadius: 12, fontSize: 14, fontWeight: 500, boxShadow: '0 8px 24px rgba(0,0,0,0.18)', animation: 'paisaaSlideUp 0.2s ease' }}>
+        <div style={{ position: 'fixed', bottom: 24, right: 24, zIndex: 2000, background: 'var(--text)', color: 'var(--on-accent)', padding: '10px 18px', borderRadius: 12, fontSize: 14, fontWeight: 500, boxShadow: '0 8px 24px rgba(0,0,0,0.18)', animation: 'paisaaSlideUp 0.2s ease' }}>
           {toast}
         </div>
       )}

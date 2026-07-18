@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { get, post, del, put } from '../api/client.js'
-import { fmtINR, fmtMonthKey } from '../utils/formatters.js'
+import { get, post, del } from '../api/client.js'
+import { fmtINR } from '../utils/formatters.js'
 import { Card, CardTitle, Badge, FormField, PInput, PSelect, ProgressBar, Btn } from '../components/ui.jsx'
 import { ImportExport } from '../components/settings/ImportExport.jsx'
 import { useVocabulary } from '../hooks/useVocabulary.js'
-import { PageHero, SectionHeader } from '../components/PageHero.jsx'
+import { PageHero } from '../components/PageHero.jsx'
+import { useUserSettings } from '../hooks/useUserSettings.js'
 
 // ── Ollama / AI Status ────────────────────────────────────────────────────────
 function AIStatus() {
@@ -22,23 +23,25 @@ function AIStatus() {
 
   return (
     <Card style={{ marginBottom: 0 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <div style={{ width: 36, height: 36, borderRadius: 10, background: 'linear-gradient(135deg,#4B6AE0,#8BA8FA)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="7" stroke="#fff" strokeWidth="1.5"/><path d="M5 8h6M8 5v6" stroke="#fff" strokeWidth="1.5" strokeLinecap="round"/></svg>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <span style={{ fontSize: 20 }}>🤖</span>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--text)', letterSpacing: '-0.01em' }}>Inference Backend Sync</div>
+            <div style={{ fontSize: 12, color: 'var(--text-2)', marginTop: 1 }}>Qwen3 · 14B · localhost:11434</div>
+          </div>
         </div>
-        <div style={{ flex: 1 }}>
-          <div className="font-display" style={{ fontWeight: 800, fontSize: 16, color: 'var(--text)', letterSpacing: '-0.022em' }}>Qwen3 · 14B</div>
-          <div style={{ fontSize: 12, color: 'var(--text-2)' }}>localhost:11434 · falls back to qwen3-vl:8b → gemma3:4b</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {online === false && (
+            <span style={{ fontSize: 12, color: 'var(--text-2)' }}>Run: <code style={{ background: 'var(--surface-2)', padding: '2px 6px', borderRadius: 5, fontSize: 11 }}>ollama serve</code></span>
+          )}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: online ? 'rgba(143,168,155,0.15)' : 'rgba(216,80,112,0.1)', border: `1px solid ${online ? 'var(--accent)' : 'var(--danger)'}`, borderRadius: 999, padding: '5px 14px' }}>
+            <div style={{ width: 7, height: 7, borderRadius: '50%', background: online ? 'var(--accent)' : 'var(--danger)', animation: online ? 'paisaaPulse 2s infinite' : 'none' }} />
+            <span style={{ fontSize: 12, fontWeight: 600, color: online ? 'var(--accent)' : 'var(--danger)' }}>
+              {online === null ? 'Checking…' : online ? 'Online' : 'Offline'}
+            </span>
+          </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: online ? '#F0FDF8' : '#FFF0F0', border: `1px solid ${online ? '#A7F3D0' : '#FECDD3'}`, borderRadius: 999, padding: '5px 14px' }}>
-          <div style={{ width: 7, height: 7, borderRadius: '50%', background: online ? '#3A9580' : '#D85070', animation: online ? 'paisaaPulse 2s infinite' : 'none' }} />
-          <span style={{ fontSize: 12, fontWeight: 700, color: online ? '#3A9580' : '#D85070' }}>
-            {online === null ? 'Checking…' : online ? 'Online' : 'Offline'}
-          </span>
-        </div>
-        {online === false && (
-          <span style={{ fontSize: 12, color: '#8B82A8' }}>Run: <code style={{ background: '#f2eff0', padding: '2px 6px', borderRadius: 5, fontSize: 11 }}>ollama serve</code></span>
-        )}
       </div>
     </Card>
   )
@@ -64,7 +67,7 @@ function BudgetSection() {
 
   return (
     <Card>
-      <CardTitle action={<span style={{ fontSize: 12, color: '#8B82A8' }}>Active limits</span>}>Monthly Budgets</CardTitle>
+      <CardTitle action={<span style={{ fontSize: 12, color: 'var(--text-2)' }}>Active limits</span>}>Monthly Budgets</CardTitle>
 
       {/* Existing budgets */}
       {budgets.length > 0 && (
@@ -72,19 +75,19 @@ function BudgetSection() {
           {budgets.map(b => {
             const pct = b.alert_pct ?? 80
             return (
-              <div key={b.id} style={{ background: '#faf8f5', borderRadius: 12, padding: '14px 16px', border: '1px solid #e2dce6' }}>
+              <div key={b.id} style={{ background: 'var(--surface-2)', borderRadius: 12, padding: '14px 16px', border: '1px solid var(--border)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
                   <Badge category={b.category} size="lg" />
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <span style={{ fontFamily: "'Bricolage Grotesque Variable',sans-serif", fontWeight: 700, fontSize: 14, color: '#18142E' }}>{fmtINR(b.monthly_limit)}</span>
-                    <span style={{ fontSize: 12, color: '#8B82A8' }}>· alert at {pct}%</span>
+                    <span style={{ fontFamily: "'Bricolage Grotesque Variable',sans-serif", fontWeight: 700, fontSize: 14, color: 'var(--text)' }}>{fmtINR(b.monthly_limit)}</span>
+                    <span style={{ fontSize: 12, color: 'var(--text-2)' }}>· alert at {pct}%</span>
                     <button onClick={() => remove(b.id)} aria-label="Remove budget"
                       style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--danger)', display: 'inline-flex', padding: 4, borderRadius: 6 }}>
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
                     </button>
                   </div>
                 </div>
-                <ProgressBar pct={pct} color="#4B6AE0" />
+                <ProgressBar pct={pct} color="var(--accent)" />
               </div>
             )
           })}
@@ -92,8 +95,8 @@ function BudgetSection() {
       )}
 
       {/* Add form */}
-      <div style={{ background: '#faf8f5', borderRadius: 12, padding: '14px 16px', border: '1.5px dashed #a8c0fa' }}>
-        <div style={{ fontSize: 13, fontWeight: 700, color: '#4B6AE0', marginBottom: 12 }}>+ Add Budget Category</div>
+      <div style={{ background: 'var(--surface-2)', borderRadius: 12, padding: '14px 16px', border: '1.5px dashed var(--border)' }}>
+        <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--accent)', marginBottom: 12 }}>+ Add Budget Category</div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <div style={{ flex: 2 }}>
             <FormField label="Category">
@@ -120,101 +123,172 @@ function BudgetSection() {
   )
 }
 
-// ── Monthly Opening Balances ──────────────────────────────────────────────────
-function MonthlyBalance({ months }) {
-  const [rows, setRows]   = useState([])
-  const [editing, setEditing] = useState(null)
-  const [val, setVal]     = useState('')
-  const [saving, setSaving] = useState(false)
-
-  const load = () => get('/analytics/monthly-balance').then(setRows).catch(() => {})
-  useEffect(() => { load() }, [])
-
-  const allMonths = [...new Set([...months, ...rows.map(r => r.month_key)])].sort().reverse()
-
-  const openEdit = (mk) => {
-    const row = rows.find(r => r.month_key === mk)
-    setEditing(mk)
-    setVal(row?.opening_bal != null ? String(row.opening_bal) : '')
-  }
-
-  const save = async () => {
-    if (!editing || !val) return
-    setSaving(true)
-    try {
-      await put(`/analytics/monthly-balance/${editing}`, { opening_bal: parseFloat(val) })
-      await load()
-      setEditing(null)
-    } finally { setSaving(false) }
-  }
-
+// ── Database Info ─────────────────────────────────────────────────────────────
+function DBInfo({ months }) {
   return (
     <Card>
-      <CardTitle action={<span style={{ fontSize: 12, color: '#8B82A8' }}>Bank balance at month start</span>}>Opening Balances</CardTitle>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {allMonths.map(mk => {
-          const row = rows.find(r => r.month_key === mk)
-          const isEdit = editing === mk
-          return (
-            <div key={mk} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', background: '#faf8f5', borderRadius: 10, border: '1px solid #e2dce6' }}>
-              <span style={{ fontWeight: 700, fontSize: 13, color: 'var(--text)', minWidth: 90 }}>{fmtMonthKey(mk)}</span>
-              {isEdit ? (
-                <>
-                  <PInput
-                    type="number"
-                    value={val}
-                    onChange={e => setVal(e.target.value)}
-                    placeholder="Opening balance (₹)"
-                    style={{ flex: 1, maxWidth: 200 }}
-                    autoFocus
-                    onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEditing(null) }}
-                  />
-                  <Btn onClick={save} disabled={saving || !val}>Save</Btn>
-                  <button onClick={() => setEditing(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-3)', fontSize: 13, padding: '4px 8px' }}>Cancel</button>
-                </>
-              ) : (
-                <>
-                  <span className="mono" style={{ flex: 1, fontSize: 13, color: row?.opening_bal != null ? 'var(--text)' : 'var(--text-3)' }}>
-                    {row?.opening_bal != null ? fmtINR(row.opening_bal) : '— not set'}
-                  </span>
-                  <button
-                    onClick={() => openEdit(mk)}
-                    style={{ fontSize: 12, fontWeight: 600, color: 'var(--accent)', background: 'var(--accent-light)', border: 'none', borderRadius: 7, padding: '4px 12px', cursor: 'pointer' }}
-                  >{row?.opening_bal != null ? 'Edit' : 'Set'}</button>
-                </>
-              )}
-            </div>
-          )
-        })}
+      <div style={{ marginBottom: 10 }}>
+        <CardTitle>Local Database Engine</CardTitle>
+      </div>
+      <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', fontSize: 13, color: 'var(--text-2)' }}>
+        {[
+          ['Engine', 'SQLite WAL (Direct Local)'],
+          ['Last Saved', 'Live — BFF port 3001'],
+          ['Privacy', 'End-to-end Local Encrypted'],
+          ['Months loaded', months.length ? `${months.length} months` : '—'],
+          ['AI Backend', 'Ollama localhost:11434'],
+        ].map(([k, v]) => (
+          <span key={k}>
+            <strong style={{ color: 'var(--text)', fontWeight: 600 }}>{k}:</strong>{' '}
+            <span>{v}</span>
+          </span>
+        ))}
       </div>
     </Card>
   )
 }
 
-// ── Database Info ─────────────────────────────────────────────────────────────
-function DBInfo({ months }) {
-  const [msg] = useState(null)
+// ── Shared helpers ────────────────────────────────────────────────────────────
+const RemoveBtn = ({ onClick }) => (
+  <button onClick={onClick} title="Remove"
+    style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--danger)', padding: '4px 6px', borderRadius: 6, flexShrink: 0, display: 'inline-flex', alignItems: 'center' }}>
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+  </button>
+)
+
+const AddRowBtn = ({ onClick, label }) => (
+  <button onClick={onClick}
+    style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--accent)', background: 'var(--accent-light)', border: '1px dashed var(--accent)', borderRadius: 9, padding: '6px 14px', cursor: 'pointer' }}>
+    + {label}
+  </button>
+)
+
+const ROLE_OPTIONS = [
+  { value: 'primary',   label: 'Primary (balance tracked)' },
+  { value: 'secondary', label: 'Secondary (balance tracked)' },
+  { value: 'other',     label: 'Other / reference only' },
+]
+
+// ── Bank & Credit Card Settings ───────────────────────────────────────────────
+function BankSettings() {
+  const { settings, loading, save } = useUserSettings()
+  const [banks, setBanks] = useState(null)
+  const [groups, setGroups] = useState(null)
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
+
+  useEffect(() => {
+    if (!loading && banks === null) {
+      setBanks(settings.banks.map(b => ({ ...b })))
+      setGroups(settings.credit_groups.map(g => ({ ...g })))
+    }
+  }, [loading, settings, banks])
+
+  if (banks === null) return null
+
+  // ── Banks ──
+  const updateBank = (i, field, val) =>
+    setBanks(prev => prev.map((b, j) => j === i ? { ...b, [field]: val } : b))
+  const addBank = () =>
+    setBanks(prev => [...prev, { id: `bank_${Date.now()}`, name: '', role: 'other' }])
+  const removeBank = (i) => setBanks(prev => prev.filter((_, j) => j !== i))
+
+  // ── Credit groups ──
+  const updateGroup = (i, field, val) =>
+    setGroups(prev => prev.map((g, j) => j === i ? { ...g, [field]: val } : g))
+  const addGroup = () =>
+    setGroups(prev => [...prev, { key: `card_${Date.now()}`, label: '', pattern: '' }])
+  const removeGroup = (i) => setGroups(prev => prev.filter((_, j) => j !== i))
+
+  const submit = async () => {
+    setSaving(true)
+    try {
+      await save({ banks, credit_groups: groups })
+      setSaved(true)
+      setTimeout(() => setSaved(false), 2500)
+    } finally { setSaving(false) }
+  }
+
+  const primaryCount = banks.filter(b => b.role === 'primary').length
+  const secondaryCount = banks.filter(b => b.role === 'secondary').length
 
   return (
     <Card>
-      <CardTitle>Database & Source</CardTitle>
-      <div style={{ fontSize: 13, color: '#6B6080', lineHeight: 1.85 }}>
-        {[
-          ['Database', 'data/moneytracker.db (SQLite WAL)'],
-          ['Source File', 'data/Monthly_budget.xlsx'],
-          ['Months loaded', months.length ? months.join(', ') : '—'],
-          ['BFF Port', '3001 (Node.js + Express)'],
-          ['AI Backend', 'Ollama localhost:11434'],
-        ].map(([k, v]) => (
-          <div key={k} style={{ display: 'flex', gap: 8, marginBottom: 4 }}>
-            <span style={{ fontWeight: 600, color: '#8B82A8', minWidth: 120 }}>{k}:</span>
-            <code style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 12, color: '#4B6AE0', background: '#f2eff0', padding: '1px 6px', borderRadius: 5 }}>{v}</code>
+      <CardTitle action={<span style={{ fontSize: 12, color: 'var(--text-2)' }}>Affects table column headers & balance tracking</span>}>Banks & Credit Cards</CardTitle>
+
+      {/* ── Bank accounts ── */}
+      <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)', marginBottom: 4 }}>Bank accounts</div>
+      <div style={{ fontSize: 12, color: 'var(--text-2)', marginBottom: 12 }}>
+        Add as many banks as you have. The <strong>Primary</strong> and <strong>Secondary</strong> roles are used for balance columns — only one bank of each role is tracked.
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
+        {banks.map((b, i) => (
+          <div key={b.id} style={{ display: 'flex', gap: 8, alignItems: 'center', background: 'var(--surface-2)', borderRadius: 12, padding: '10px 14px', border: '1px solid var(--border)' }}>
+            <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <FormField label="Bank name">
+                <PInput value={b.name} onChange={e => updateBank(i, 'name', e.target.value)} placeholder="e.g. HDFC, SBI, Axis" />
+              </FormField>
+              <FormField label="Role">
+                <PSelect
+                  value={b.role}
+                  onChange={e => updateBank(i, 'role', e.target.value)}
+                  options={ROLE_OPTIONS}
+                />
+              </FormField>
+            </div>
+            <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center' }}><RemoveBtn onClick={() => removeBank(i)} /></div>
           </div>
         ))}
       </div>
-      {msg && <div style={{ marginTop: 10, fontSize: 13, color: 'var(--success)', fontWeight: 500 }}>{msg}</div>}
-      <div style={{ marginTop: 16, fontSize: 12, color: 'var(--text-2)' }}>
-        To re-import, drop a new file in the upload zone above. The DB is replaced automatically.
+
+      {(primaryCount > 1 || secondaryCount > 1) && (
+        <div style={{ marginBottom: 12, padding: '8px 12px', background: 'var(--warning-light)', borderRadius: 8, border: '1px solid var(--warning)', fontSize: 12, color: 'var(--text-2)' }}>
+          ⚠️ Only the first Primary and first Secondary bank are used for balance columns. Others with the same role are ignored.
+        </div>
+      )}
+
+      <div style={{ marginBottom: 28 }}>
+        <AddRowBtn onClick={addBank} label="Add bank" />
+      </div>
+
+      {/* ── Credit card groups ── */}
+      <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)', marginBottom: 4 }}>Credit card groups</div>
+      <div style={{ fontSize: 12, color: 'var(--text-2)', marginBottom: 12 }}>
+        Each group tracks dues separately. <code style={{ background: 'var(--surface-3)', padding: '1px 5px', borderRadius: 4, fontSize: 11 }}>pattern</code> is a regex matched against the payment mode string (e.g. <code style={{ background: 'var(--surface-3)', padding: '1px 5px', borderRadius: 4, fontSize: 11 }}>scapia|rupay</code>).
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
+        {groups.map((g, i) => (
+          <div key={g.key} style={{ display: 'flex', gap: 8, alignItems: 'center', background: 'var(--surface-2)', borderRadius: 12, padding: '10px 14px', border: '1px solid var(--border)' }}>
+            <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <FormField label="Key (unique)">
+                <PInput value={g.key} onChange={e => updateGroup(i, 'key', e.target.value)} placeholder="hdfc_cc" />
+              </FormField>
+              <FormField label="Display label">
+                <PInput value={g.label} onChange={e => updateGroup(i, 'label', e.target.value)} placeholder="HDFC CC" />
+              </FormField>
+              <FormField label="Pattern (regex)">
+                <PInput value={g.pattern} onChange={e => updateGroup(i, 'pattern', e.target.value)} placeholder="credit|rupay" />
+              </FormField>
+            </div>
+            <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center' }}><RemoveBtn onClick={() => removeGroup(i)} /></div>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ marginBottom: 24 }}>
+        <AddRowBtn onClick={addGroup} label="Add credit card" />
+      </div>
+
+      {/* ── Save ── */}
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+        <Btn onClick={submit} disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</Btn>
+        {saved && <span style={{ fontSize: 12, color: 'var(--success)', fontWeight: 600 }}>Saved ✓</span>}
+      </div>
+
+      <div style={{ marginTop: 16, padding: '10px 14px', background: 'var(--surface-2)', borderRadius: 10, border: '1px solid var(--border)', fontSize: 12, color: 'var(--text-3)' }}>
+        Bank names and labels update column headers immediately. Credit card regex patterns take effect after a server restart (compiled at startup).
       </div>
     </Card>
   )
@@ -227,38 +301,43 @@ export default function Settings() {
   useEffect(() => { loadMonths() }, [])
 
   return (
-    <div style={{ maxWidth: 920, display: 'flex', flexDirection: 'column', gap: 40, minWidth: 0 }}>
+    <div className="page-stagger" style={{ maxWidth: 960, display: 'flex', flexDirection: 'column', gap: 32, minWidth: 0 }}>
 
       <PageHero
-        eyebrow={`System · ${months.length} months on file`}
-        title={<>Tune your<br />money brain.</>}
-        subtitle="The control panel for budgets, data import, and your local AI backend. Everything here writes to your own SQLite — nothing leaves the machine."
+        title={<>Tune your money brain.</>}
+        subtitle="Configure parameters, budgets, backend inference logic, and direct ledger imports."
       />
 
-      <section>
-        <SectionHeader eyebrow="Local AI" title="Inference backend" />
-        <AIStatus />
-      </section>
+      {/* Two-column grid: left = AI + Budgets, right = Balances + Import */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(400px, 100%), 1fr))', gap: 20, alignItems: 'start' }}>
 
-      <section>
-        <SectionHeader eyebrow="Where the money should stop" title="Monthly budgets" />
-        <BudgetSection />
-      </section>
+        {/* Left column */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 8 }}>Inference &amp; Sync</div>
+            <AIStatus />
+          </div>
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 8 }}>Your Accounts</div>
+            <BankSettings />
+          </div>
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 8 }}>Budgets &amp; Limits</div>
+            <BudgetSection />
+          </div>
+        </div>
 
-      <section>
-        <SectionHeader eyebrow="Starting point each month" title="Opening balances" />
-        <MonthlyBalance months={months} />
-      </section>
+        {/* Right column */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 8 }}>Import &amp; Export Ledger</div>
+            <ImportExport months={months} onImported={loadMonths} />
+          </div>
+        </div>
+      </div>
 
-      <section>
-        <SectionHeader eyebrow="Source of truth" title="Import & export" />
-        <ImportExport months={months} onImported={loadMonths} />
-      </section>
-
-      <section>
-        <SectionHeader eyebrow="The plumbing" title="Database & runtime" />
-        <DBInfo months={months} />
-      </section>
+      {/* Full-width DB info strip */}
+      <DBInfo months={months} />
 
     </div>
   )

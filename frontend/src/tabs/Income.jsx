@@ -7,8 +7,10 @@ import {
   Card, CardTitle, Modal, Badge,
   FormField, PInput, PSelect, Btn, DataTable, SubTabs,
 } from '../components/ui.jsx'
+import { AmountInput } from '../components/AmountInput.jsx'
 import { Icon } from '../components/icons.jsx'
 import { PageHero, HeroStatStrip, SectionHeader } from '../components/PageHero.jsx'
+import { PageLoader } from '../components/WalletLoader.jsx'
 
 const INCOME_CATEGORIES = ['Paycheck', 'From Friends', 'Cashback', 'Dividend', 'Investment Return']
 
@@ -64,7 +66,7 @@ function IncomeModal({ open, onClose, onSave, initial }) {
           <PSelect value={form.category} onChange={e => set('category', e.target.value)} options={INCOME_CATEGORIES} />
         </FormField>
         <FormField label="Amount (₹)">
-          <PInput type="number" value={form.amount} onChange={e => set('amount', e.target.value)} placeholder="0" />
+          <AmountInput value={form.amount} onChange={e => set('amount', e.target.value)} />
         </FormField>
       </div>
       <FormField label="Income Destination">
@@ -83,7 +85,7 @@ function IncomeModal({ open, onClose, onSave, initial }) {
                   padding: '5px 12px', borderRadius: 20, border: '1.5px solid',
                   borderColor: selected ? 'var(--accent)' : 'var(--border)',
                   background: selected ? 'var(--accent)' : 'transparent',
-                  color: selected ? '#fff' : 'var(--text-2)',
+                  color: selected ? 'var(--on-accent)' : 'var(--text-2)',
                   fontWeight: 600, fontSize: 12, cursor: 'pointer', transition: 'all 0.13s',
                 }}
               >{acc}</button>
@@ -94,7 +96,7 @@ function IncomeModal({ open, onClose, onSave, initial }) {
               onClick={() => { set('account', accSearch.trim()); setAccSearch('') }}
               style={{
                 padding: '5px 12px', borderRadius: 20, border: '1.5px dashed var(--accent)',
-                background: 'rgba(75,106,224,0.07)', color: 'var(--accent)',
+                background: 'rgba(125,149,133,0.07)', color: 'var(--accent)',
                 fontWeight: 600, fontSize: 12, cursor: 'pointer',
               }}
             >+ Use "{accSearch.trim()}"</button>
@@ -117,7 +119,7 @@ function SourceTicker({ items }) {
     <div style={{
       borderRadius: 20,
       border: '1px solid var(--border)',
-      background: '#fff',
+      background: 'var(--surface)',
       overflow: 'hidden',
       boxShadow: 'var(--shadow-xs)',
     }}>
@@ -235,7 +237,7 @@ function AnnualView({ income, fy, setFy }) {
                     <span className="mono" style={{
                       position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)',
                       fontSize: 12, fontWeight: 700,
-                      color: m.total > 0 ? (pct > 60 ? '#fff' : 'var(--text)') : 'var(--text-3)',
+                      color: m.total > 0 ? (pct > 60 ? 'var(--on-accent)' : 'var(--text)') : 'var(--text-3)',
                     }}>
                       {m.total > 0 ? fmtINRCompact(m.total) : '—'}
                     </span>
@@ -363,9 +365,7 @@ export default function Income() {
         </div>
 
         {loading ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {[1, 2, 3].map(i => <div key={i} className="skeleton" style={{ height: 56, borderRadius: 14 }} />)}
-          </div>
+          <PageLoader minHeight={200} />
         ) : (
           <DataTable isEmpty={filtered.length === 0} emptyMsg="No income entries match these filters"
             columns={[
@@ -399,7 +399,7 @@ function IncomeRow({ row, onEdit, onDelete }) {
       : { background: '#eef1ff', color: '#3349b3' }
   return (
     <tr onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
-      style={{ borderBottom: '1px solid var(--border-soft)', background: hov ? 'var(--surface-2)' : '#fff', transition: 'background 0.18s var(--ease-liquid)' }}>
+      style={{ borderBottom: '1px solid var(--border-soft)', background: hov ? 'var(--surface-2)' : 'var(--on-accent)', transition: 'background 0.18s var(--ease-liquid)' }}>
       <td className="mono" style={{ padding: '12px 18px', fontSize: 12, color: 'var(--text-2)', whiteSpace: 'nowrap', letterSpacing: '0.02em' }}>{fmtDate(row.date)}</td>
       <td style={{ padding: '12px 18px', fontSize: 14, color: 'var(--text)', fontWeight: 500, letterSpacing: '-0.005em' }}>{row.description}</td>
       <td style={{ padding: '12px 18px' }}><Badge category={row.category} /></td>

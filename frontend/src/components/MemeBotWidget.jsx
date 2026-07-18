@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { buildMemeFromRoast } from './MemeBot.jsx'
 import { monthKeyNow } from '../utils/formatters.js'
-import { Icon, BrandMark, CoinSpinner } from './icons.jsx'
+import { Icon, CoinSpinner } from './icons.jsx'
 import { useBreakpoint } from './ui.jsx'
+import { useTheme } from '../hooks/useTheme.js'
 
 const BFF = import.meta.env.VITE_BFF_URL ?? 'http://localhost:3001'
 
@@ -109,9 +110,44 @@ function boldify(s) {
   )
 }
 
+/* macOS-style window control. Glyph only reveals on hover of the whole cluster. */
+const GLYPHS = {
+  close: 'M3.2 3.2 L6.8 6.8 M6.8 3.2 L3.2 6.8',
+  min:   'M2.8 5 H7.2',
+  max:   'M2.6 5 H7.4 M5 2.6 V7.4',
+}
+
+function TrafficLight({ color, label, glyph, onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      style={{
+        width: 13, height: 13, borderRadius: '50%', padding: 0,
+        border: 'none', background: color, cursor: 'pointer',
+        display: 'grid', placeItems: 'center', flexShrink: 0,
+        boxShadow: 'inset 0 0 0 0.5px rgba(0,0,0,0.16)',
+        transition: 'filter 0.15s var(--ease-out)',
+      }}
+      onMouseEnter={(e) => { e.currentTarget.style.filter = 'brightness(0.92)' }}
+      onMouseLeave={(e) => { e.currentTarget.style.filter = 'none' }}
+    >
+      <svg className="tl-glyph" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+        <path d={GLYPHS[glyph]} stroke="rgba(0,0,0,0.55)" strokeWidth="1.3" strokeLinecap="round" fill="none" />
+      </svg>
+    </button>
+  )
+}
+
 export function MemeBotWidget() {
   const bp = useBreakpoint()
+  const { theme } = useTheme()
+  const isDark = theme === 'dark'
+  const fabSparkle = '#FFE580'
   const [open, setOpen] = useState(false)
+  const [view, setView] = useState('normal')   // 'normal' | 'min' | 'max'
   const [messages, setMessages] = useState([
     { role: 'bot', type: 'text', content: "Hey — ask anything about your money. I'll dig into your actual transactions and give you a real answer." },
   ])
@@ -257,12 +293,24 @@ export function MemeBotWidget() {
     }
   }
 
-  const panelW = bp.isMobile ? 'calc(100vw - 16px)' : 440
-  const panelH = bp.isMobile ? 'calc(100vh - 100px)' : 620
+  // Panel geometry per window state. Minimised keeps the header only (height auto).
+  const geometry = bp.isMobile
+    ? {
+        normal: { left: 8, right: 8, top: 12, bottom: 'calc(84px + var(--safe-bottom))' },
+        max:    { left: 0, right: 0, top: 0, bottom: 0, borderRadius: 0 },
+        min:    { left: 8, right: 8, bottom: 'calc(84px + var(--safe-bottom))' },
+      }[view]
+    : {
+        normal: { right: 28, bottom: 100, width: 440, maxWidth: 480, height: 620 },
+        max:    { right: 24, bottom: 24, top: 24, width: 'min(820px, calc(100vw - 48px))' },
+        min:    { right: 28, bottom: 100, width: 440, maxWidth: 480 },
+      }[view]
 
   return (
     <>
-      {/* Floating launcher */}
+      {/* Floating launcher. Hidden on mobile while the panel is up: it would sit
+          on top of the panel's own input row, and the traffic lights close it. */}
+      {!(open && bp.isMobile) && (
       <button
         type="button"
         onClick={() => setOpen(v => !v)}
@@ -272,28 +320,32 @@ export function MemeBotWidget() {
           right: bp.isMobile ? 16 : 28,
           bottom: bp.isMobile ? 'calc(86px + var(--safe-bottom))' : 28,
           zIndex: 9998,
-          width: 62, height: 62,
+          width: bp.isMobile ? 50 : 62, height: bp.isMobile ? 50 : 62,
           borderRadius: '50%',
           border: 'none',
           cursor: 'pointer',
-          color: '#fff',
-          background: 'conic-gradient(from 200deg, #4B6AE0 0%, #7E63E8 35%, #D87840 70%, #4B6AE0 100%)',
-          boxShadow: '0 16px 36px -8px rgba(75,106,224,0.55), inset 0 0 0 1.5px rgba(255,255,255,0.5)',
+          color: 'var(--on-accent)',
+          background: 'var(--fab-bg)',
+          boxShadow: '0 2px 8px 4px rgba(143,168,155,0.15), 0 4px 12px rgba(0,0,0,0.24)',
           display: 'grid', placeItems: 'center',
           transition: 'transform 0.4s var(--ease-spring), box-shadow 0.3s var(--ease-liquid)',
-          transform: open ? 'rotate(45deg) scale(0.95)' : 'rotate(0deg) scale(1)',
+          // No rotation on open — the glyph is already an X, and rotating an X
+          // by 45° turns it back into a plus.
+          transform: open ? 'scale(0.95)' : 'scale(1)',
+          animation: 'paisaaFabPop 0.6s var(--ease-out) 0.35s backwards',
         }}
       >
         <span style={{
           position: 'absolute', inset: -4, borderRadius: '50%',
-          background: 'conic-gradient(from 0deg, transparent, rgba(75,106,224,0.4), transparent)',
+          background: 'conic-gradient(from 0deg, transparent, rgba(125,149,133,0.4), transparent)',
           animation: 'spinSlow 6s linear infinite', filter: 'blur(8px)', zIndex: -1, opacity: open ? 0 : 1,
         }} />
         {open
-          ? <Icon.close size={22} color="#fff" strokeWidth={2.2} />
-          : <Icon.sparkles size={26} color="#fff" strokeWidth={2.1} />
+          ? <Icon.close size={22} color="var(--fab-fg)" strokeWidth={2.2} />
+          : <Icon.aiChat size={22} color="var(--fab-fg)" sparkle={fabSparkle} />
         }
       </button>
+      )}
 
       {/* Panel */}
       {open && (
@@ -301,16 +353,12 @@ export function MemeBotWidget() {
           onClick={(e) => e.stopPropagation()}
           style={{
             position: 'fixed',
-            right: bp.isMobile ? 8 : 28,
-            bottom: bp.isMobile ? 158 : 100,
             zIndex: 9997,
-            width: panelW,
-            maxWidth: 480,
-            height: panelH,
-            background: '#fff',
+            background: 'var(--surface)',
             borderRadius: 24,
+            ...geometry,
             border: '1px solid var(--border)',
-            boxShadow: '0 32px 80px -16px rgba(20,16,42,0.30), 0 10px 28px -8px rgba(20,16,42,0.14)',
+            boxShadow: '0 32px 80px -16px rgba(42,44,43,0.30), 0 10px 28px -8px rgba(42,44,43,0.14)',
             display: 'flex',
             flexDirection: 'column',
             overflow: 'hidden',
@@ -322,49 +370,43 @@ export function MemeBotWidget() {
             padding: '20px 22px',
             position: 'relative',
             overflow: 'hidden',
-            background: 'linear-gradient(135deg, #1E2E8C 0%, #4B6AE0 40%, #7E63E8 80%, #C45A8E 100%)',
-            color: '#fff',
+            background: 'linear-gradient(135deg, #8FA89B 0%, #7C917F 100%)',
+            color: 'var(--on-accent)',
           }}>
-            <div style={{ position: 'absolute', width: 220, height: 220, borderRadius: '50%', background: 'radial-gradient(circle, rgba(255,255,255,0.22) 0%, transparent 60%)', top: -110, right: -70, pointerEvents: 'none' }} />
-            <div style={{ position: 'absolute', width: 180, height: 180, borderRadius: '50%', background: 'radial-gradient(circle, rgba(216,120,64,0.35) 0%, transparent 60%)', bottom: -110, left: -60, pointerEvents: 'none' }} />
+            <div style={{ position: 'absolute', width: 220, height: 220, borderRadius: '50%', background: 'radial-gradient(circle, rgba(255,255,255,0.20) 0%, transparent 60%)', top: -110, right: -70, pointerEvents: 'none' }} />
+            <div style={{ position: 'absolute', width: 180, height: 180, borderRadius: '50%', background: 'radial-gradient(circle, rgba(255,255,255,0.14) 0%, transparent 60%)', bottom: -110, left: -60, pointerEvents: 'none' }} />
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 14, position: 'relative', zIndex: 2 }}>
               <div style={{
                 width: 44, height: 44, borderRadius: 14,
-                background: 'rgba(255,255,255,0.18)',
+                background: 'rgba(255,255,255,0.20)',
                 backdropFilter: 'blur(8px)',
                 display: 'grid', placeItems: 'center',
                 boxShadow: 'inset 0 0 0 1.5px rgba(255,255,255,0.35)',
                 flexShrink: 0,
               }}>
-                <Icon.sparkles size={22} color="#fff" strokeWidth={2} />
+                <Icon.aiChat size={22} color="#fff" sparkle="#FFE580" />
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="font-display" style={{ fontWeight: 800, fontSize: 18, letterSpacing: '-0.022em', lineHeight: 1.1 }}>
-                  PAISAA Memes
+                  paisaa bolega
                 </div>
-                <div style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.85)', marginTop: 3, letterSpacing: '0.005em' }}>
-                  Deep money search · Indian roasts
+                <div style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.88)', marginTop: 3, letterSpacing: '0.005em' }}>
+                  Ask anything about your money
                 </div>
               </div>
-              <button
-                onClick={() => setOpen(false)}
-                aria-label="Close"
-                style={{
-                  width: 32, height: 32, borderRadius: 10, border: 'none',
-                  background: 'rgba(255,255,255,0.15)', color: '#fff',
-                  cursor: 'pointer', display: 'grid', placeItems: 'center',
-                  flexShrink: 0,
-                  transition: 'background 0.2s',
-                }}
-                onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(255,255,255,0.28)'}
-                onMouseLeave={(e) => e.currentTarget.style.background = 'rgba(255,255,255,0.15)'}
-              >
-                <Icon.close size={16} color="#fff" strokeWidth={2.1} />
-              </button>
+              <div className="tl-lights" style={{ display: 'flex', gap: 8, flexShrink: 0, alignSelf: 'flex-start' }}>
+                <TrafficLight color="#FF5F57" label="Close" glyph="close"
+                  onClick={() => { setOpen(false); setView('normal') }} />
+                <TrafficLight color="#FEBC2E" label={view === 'min' ? 'Restore' : 'Minimise'} glyph="min"
+                  onClick={() => setView(view === 'min' ? 'normal' : 'min')} />
+                <TrafficLight color="#28C840" label={view === 'max' ? 'Restore' : 'Maximise'} glyph="max"
+                  onClick={() => setView(view === 'max' ? 'normal' : 'max')} />
+              </div>
             </div>
           </div>
 
+          {view !== 'min' && <>
           {/* Messages */}
           <div className="modal-scroll" style={{
             flex: 1, overflowY: 'auto',
@@ -377,16 +419,15 @@ export function MemeBotWidget() {
             ))}
             {loading && !streaming && (
               <div style={{ alignSelf: 'flex-start', display: 'flex', gap: 10, alignItems: 'center' }}>
-                <BrandMark size={30} />
                 <div style={{
                   display: 'flex', gap: 6, padding: '13px 17px',
-                  background: '#fff', borderRadius: '18px 18px 18px 6px',
+                  background: 'var(--surface)', borderRadius: '18px 18px 18px 6px',
                   border: '1px solid var(--border)', alignItems: 'center',
                 }}>
                   {[0, 1, 2].map(i => (
                     <div key={i} style={{
                       width: 7, height: 7, borderRadius: '50%',
-                      background: 'linear-gradient(135deg, #4B6AE0, #7E63E8)',
+                      background: 'linear-gradient(135deg, #7D9585, #7D9585)',
                       animation: `paisaaBounce 1.3s ${i * 0.18}s infinite`,
                     }} />
                   ))}
@@ -404,7 +445,7 @@ export function MemeBotWidget() {
             padding: '12px 16px 10px',
             display: 'flex', gap: 8, overflowX: 'auto',
             borderTop: '1px solid var(--border)',
-            background: '#fff',
+            background: 'var(--surface)',
             scrollbarWidth: 'none',
           }}>
             {CHIPS.map(chip => (
@@ -441,9 +482,9 @@ export function MemeBotWidget() {
 
           {/* Input */}
           <div style={{
-            padding: '14px 16px 16px',
+            padding: '10px 12px 12px',
             borderTop: '1px solid var(--border)',
-            display: 'flex', gap: 10, background: '#fff',
+            display: 'flex', gap: 8, background: 'var(--surface)',
           }}>
             <input
               ref={inputRef}
@@ -451,17 +492,19 @@ export function MemeBotWidget() {
               onChange={e => setInput(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && send()}
               placeholder="Ask about a category, merchant, or budget…"
+              className="fs-13"
               style={{
-                flex: 1, padding: '12px 16px', fontSize: 13.5,
-                border: '1.5px solid var(--border)', borderRadius: 14,
+                flex: 1, padding: '6px 12px', lineHeight: '1.2',
+                border: '1.5px solid var(--border)', borderRadius: 10,
                 outline: 'none', color: 'var(--text)', background: 'var(--surface-2)',
                 transition: 'border 0.2s, box-shadow 0.2s',
-                minWidth: 0,
+                minWidth: 0, height: 36, boxSizing: 'border-box',
               }}
               onFocus={(e) => {
                 e.currentTarget.style.borderColor = 'var(--accent)'
                 e.currentTarget.style.boxShadow = 'var(--shadow-glow)'
-                e.currentTarget.style.background = '#fff'
+                e.currentTarget.style.background = 'var(--on-accent)'
+                setTimeout(() => e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 300)
               }}
               onBlur={(e) => {
                 e.currentTarget.style.borderColor = 'var(--border)'
@@ -474,14 +517,13 @@ export function MemeBotWidget() {
               onClick={() => send()}
               disabled={loading || !input.trim()}
               style={{
-                background: 'linear-gradient(135deg, #4B6AE0 0%, #7E63E8 100%)',
-                color: '#fff', border: 'none', borderRadius: 14,
-                padding: '0 18px', cursor: 'pointer',
+                background: 'transparent',
+                border: 'none', borderRadius: 10,
+                padding: 0, cursor: 'pointer',
                 display: 'grid', placeItems: 'center',
-                opacity: (loading || !input.trim()) ? 0.5 : 1,
+                opacity: (loading || !input.trim()) ? 0.35 : 1,
                 transition: 'opacity 0.2s, transform 0.2s',
-                boxShadow: '0 6px 14px -4px rgba(75,106,224,0.45)',
-                minWidth: 48, flexShrink: 0,
+                width: 30, height: 30, flexShrink: 0,
               }}
               onMouseDown={(e) => e.currentTarget.style.transform = 'scale(0.94)'}
               onMouseUp={(e) => e.currentTarget.style.transform = 'scale(1)'}
@@ -492,13 +534,17 @@ export function MemeBotWidget() {
                 ? <span style={{
                     width: 18, height: 18, borderRadius: '50%', flexShrink: 0,
                     border: '2.5px solid rgba(255,255,255,0.35)',
-                    borderTopColor: '#fff',
+                    borderTopColor: 'var(--on-accent)',
                     display: 'inline-block',
                     animation: 'spinSlow 0.75s linear infinite',
                   }} />
-                : <Icon.send size={18} color="#fff" strokeWidth={2} />}
+                : <svg width="30" height="30" viewBox="0 0 30 30" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <circle cx="15" cy="15" r="15" fill={isDark ? '#ffffff' : '#000000'} />
+                    <path d="M15 21V9M15 9L10 14M15 9L20 14" stroke={isDark ? '#000000' : '#ffffff'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                  </svg>}
             </button>
           </div>
+          </>}
         </div>
       )}
     </>
@@ -512,12 +558,12 @@ function Message({ m }) {
     return (
       <div style={{ alignSelf: 'flex-end', maxWidth: '82%' }}>
         <div style={{
-          background: 'linear-gradient(135deg, #4B6AE0 0%, #6E8BFF 100%)',
+          background: 'linear-gradient(135deg, #7D9585 0%, #9DB4A6 100%)',
           borderRadius: '18px 18px 6px 18px',
           padding: '12px 16px',
           fontSize: 13.5, lineHeight: 1.55,
-          color: '#fff',
-          boxShadow: '0 6px 16px -4px rgba(75,106,224,0.35)',
+          color: 'var(--on-accent)',
+          boxShadow: '0 6px 16px -4px rgba(125,149,133,0.35)',
           letterSpacing: '-0.005em',
           wordBreak: 'break-word',
         }}>
@@ -534,19 +580,16 @@ function Message({ m }) {
       display: 'flex', gap: 10, alignItems: 'flex-start',
       animation: 'paisaaSlideUp 0.3s var(--ease-spring)',
     }}>
-      <div style={{ flexShrink: 0, marginTop: 2 }}>
-        <BrandMark size={30} />
-      </div>
       <div style={{ minWidth: 0, flex: 1 }}>
 
         {/* Plain text — error / greeting */}
         {m.type === 'text' && (
           <div style={{
-            background: '#fff',
+            background: 'var(--surface)',
             borderRadius: '18px 18px 18px 6px',
             padding: '13px 16px',
             border: '1px solid var(--border)',
-            boxShadow: '0 2px 6px rgba(20,16,42,0.04)',
+            boxShadow: '0 2px 6px rgba(42,44,43,0.04)',
             fontSize: 13.5, lineHeight: 1.55, color: 'var(--text)',
             letterSpacing: '-0.005em',
           }}>
@@ -557,11 +600,11 @@ function Message({ m }) {
         {/* Streaming in-progress — content + blinking cursor */}
         {m.type === 'stream' && (
           <div style={{
-            background: '#fff',
+            background: 'var(--surface)',
             borderRadius: '18px 18px 18px 6px',
             padding: '13px 16px',
             border: '1px solid var(--border)',
-            boxShadow: '0 2px 6px rgba(20,16,42,0.04)',
+            boxShadow: '0 2px 6px rgba(42,44,43,0.04)',
             fontSize: 13.5, lineHeight: 1.55, color: 'var(--text)',
             letterSpacing: '-0.005em',
           }}>
@@ -573,15 +616,15 @@ function Message({ m }) {
         {/* LLM final answer + meme below */}
         {m.type === 'llm' && (
           <div style={{
-            background: '#fff', borderRadius: '18px 18px 18px 6px',
+            background: 'var(--surface)', borderRadius: '18px 18px 18px 6px',
             overflow: 'hidden', border: '1px solid var(--border)',
-            boxShadow: '0 8px 22px -10px rgba(20,16,42,0.18)',
+            boxShadow: '0 8px 22px -10px rgba(42,44,43,0.18)',
           }}>
             <div style={{ padding: '12px 14px 14px' }}>
               {renderRich(m.content)}
             </div>
             {m.memeUrl && (
-              <div style={{ background: '#14102A', borderTop: '1px solid var(--border)' }}>
+              <div style={{ background: 'var(--text)', borderTop: '1px solid var(--border)' }}>
                 <img
                   src={m.memeUrl}
                   alt={m.memeCaption ?? ''}
