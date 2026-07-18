@@ -10,7 +10,7 @@ import {
 import { AmountInput } from '../components/AmountInput.jsx'
 import { Icon } from '../components/icons.jsx'
 import { PageHero, HeroStatStrip, SectionHeader } from '../components/PageHero.jsx'
-import { PageLoader } from '../components/WalletLoader.jsx'
+import { IncomeSkeleton } from '../components/Skeletons.jsx'
 
 const INCOME_CATEGORIES = ['Paycheck', 'From Friends', 'Cashback', 'Dividend', 'Investment Return']
 
@@ -364,9 +364,7 @@ export default function Income() {
           </div>
         </div>
 
-        {loading ? (
-          <PageLoader minHeight={200} />
-        ) : (
+        {loading ? <IncomeSkeleton rows={6} /> : (
           <DataTable isEmpty={filtered.length === 0} emptyMsg="No income entries match these filters"
             columns={[
               { label: 'Date' }, { label: 'Description' }, { label: 'Category' },

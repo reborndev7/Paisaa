@@ -7,7 +7,8 @@ import { Icon } from '../components/icons.jsx'
 import { StatCards } from '../components/PageHero.jsx'
 import { GreetingHeader, TrendMiniCard, TxnCard } from '../components/paisaa.jsx'
 import { RecurringAutoDetect } from '../components/dashboard/RecurringAutoDetect.jsx'
-import { PageLoader } from '../components/WalletLoader.jsx'
+import { SkelWrap } from '../components/Skeletons.jsx'
+import Skeleton from 'react-loading-skeleton'
 
 // ─── Month nav (compact) ──────────────────────────────────────────────────────
 function MonthNav({ months, month, setMonth, full }) {
@@ -135,7 +136,13 @@ export default function Dashboard({ user, setPage }) {
 
       {/* Tinted stat cards */}
       {loading ? (
-        <PageLoader minHeight={104} />
+        <SkelWrap>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12 }}>
+            <Skeleton height={80} borderRadius={16} />
+            <Skeleton height={80} borderRadius={16} />
+            <Skeleton height={80} borderRadius={16} />
+          </div>
+        </SkelWrap>
       ) : (
         <StatCards minCol={200} items={[
           { label: 'Income this Month',   value: fmtINRCompact(income),           tint: 'sage' },
@@ -148,7 +155,7 @@ export default function Dashboard({ user, setPage }) {
       <div style={{ display: 'grid', gridTemplateColumns: stackCharts ? '1fr' : '1.5fr 1fr', gap: 20, minWidth: 0 }}>
         <Card style={{ minWidth: 0, overflow: 'hidden' }}>
           <CardTitle>Flow Analysis</CardTitle>
-          {barData.length > 0 ? <BarChart data={barData} height={210} /> : <PageLoader minHeight={210} />}
+          {barData.length > 0 ? <BarChart data={barData} height={210} /> : null}
         </Card>
         <Card style={{ minWidth: 0, overflow: 'hidden' }}>
           <CardTitle>Category Mix</CardTitle>

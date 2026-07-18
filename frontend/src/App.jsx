@@ -24,7 +24,15 @@ const PAGE_COMPONENTS = {
 }
 
 function PageFallback() {
-  return <PageLoader minHeight={320} />
+  return (
+    <div style={{
+      position: 'fixed', inset: 0, zIndex: 8000,
+      display: 'flex', alignItems: 'center', justifyContent: 'center',
+      background: 'var(--bg)',
+    }}>
+      <WalletLoader />
+    </div>
+  )
 }
 
 function FullScreenLoader() {

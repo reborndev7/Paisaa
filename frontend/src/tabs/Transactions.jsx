@@ -15,7 +15,7 @@ import { catEmoji } from '../components/paisaa.jsx'
 import { useVocabulary } from '../hooks/useVocabulary.js'
 import { ACCOUNTS } from '../utils/constants.js'
 import { useUserSettings, getPrimaryBank, getSecondaryBank } from '../hooks/useUserSettings.js'
-import { PageLoader } from '../components/WalletLoader.jsx'
+import { TransactionIncomeSkeleton } from '../components/Skeletons.jsx'
 
 // Fallback seeds used only when the user has no income rows yet (so the form
 // has *something* in its dropdown for the very first add).
@@ -578,9 +578,7 @@ export default function Transactions() {
                   </div>
 
                   <div style={{ padding: bp.isMobile ? '12px 14px' : 0 }}>
-                    {incLoading ? (
-                      <PageLoader minHeight={200} />
-                    ) : filteredIncome.length === 0 ? (
+                    {incLoading ? <TransactionIncomeSkeleton rows={5} /> : (filteredIncome.length === 0 ? (
                       <div style={{ padding: '48px 20px', textAlign: 'center', color: 'var(--text-3)', fontSize: 14 }}>No income entries match these filters</div>
                     ) : bp.isMobile ? (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -601,7 +599,7 @@ export default function Transactions() {
                             onDelete={() => deleteIncome(row.id)} />
                         ))}
                       </DataTable>
-                    )}
+                    ))}
                   </div>
                 </div>
               </>

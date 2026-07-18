@@ -492,13 +492,13 @@ export function MemeBotWidget() {
               onChange={e => setInput(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && send()}
               placeholder="Ask about a category, merchant, or budget…"
-              className="fs-13"
               style={{
                 flex: 1, padding: '6px 12px', lineHeight: '1.2',
                 border: '1.5px solid var(--border)', borderRadius: 10,
                 outline: 'none', color: 'var(--text)', background: 'var(--surface-2)',
                 transition: 'border 0.2s, box-shadow 0.2s',
                 minWidth: 0, height: 36, boxSizing: 'border-box',
+                fontSize: 13,
               }}
               onFocus={(e) => {
                 e.currentTarget.style.borderColor = 'var(--accent)'

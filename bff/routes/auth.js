@@ -59,9 +59,11 @@ export function authRouter() {
       return res.status(e.status ?? 500).json({ error: e.message })
     }
     const state = randomBytes(24).toString('base64url')
+    const rawRedirect = req.query.redirect_to ?? null
+    const safeRedirectTo = rawRedirect && /^\/[^/\\]/.test(rawRedirect) ? rawRedirect : null
     master.prepare(
       'INSERT INTO oauth_states (state, redirect_to) VALUES (?, ?)',
-    ).run(state, req.query.redirect_to ?? null)
+    ).run(state, safeRedirectTo)
 
     const url = client.generateAuthUrl({
       access_type: 'online',

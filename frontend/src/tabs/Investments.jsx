@@ -9,7 +9,7 @@ import { SubTabs, Btn, useBreakpoint } from '../components/ui.jsx'
 import { fmtINRCompact } from '../utils/formatters.js'
 import { Icon } from '../components/icons.jsx'
 import { PageHero, StatCards } from '../components/PageHero.jsx'
-import { PageLoader } from '../components/WalletLoader.jsx'
+import { InvestmentsSkeleton } from '../components/Skeletons.jsx'
 
 export default function Investments() {
   const [sub, setSub]               = useState('Mutual Funds')
@@ -43,35 +43,33 @@ export default function Investments() {
         title={<>Your wealth, in motion.</>}
         subtitle="Real-time performance indicators and asset mapping."
         pod={
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-            <div style={{ gridColumn: '1 / -1' }}>
-              <Btn variant="ghost" onClick={() => setGrowwOpen(true)} style={{ width: '100%' }}>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" style={{ flexShrink: 0 }}>
-                  <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z" fill="#00D09C" opacity=".2"/>
-                  <path d="M12 6v6l4 2" stroke="#00D09C" strokeWidth="2" strokeLinecap="round"/>
-                </svg>
-                Import from Groww
-              </Btn>
-            </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            <Btn variant="ghost" onClick={() => setGrowwOpen(true)}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" style={{ flexShrink: 0 }}>
+                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z" fill="#00D09C" opacity=".2"/>
+                <path d="M12 6v6l4 2" stroke="#00D09C" strokeWidth="2" strokeLinecap="round"/>
+              </svg>
+              Import from Groww
+            </Btn>
             {sub === 'Mutual Funds' ? (
               <>
-                <Btn variant="ghost" onClick={async () => { setNavRefreshing(true); await refreshNavs(); setNavRefreshing(false) }} disabled={navRefreshing} style={{ width: '100%' }}>
+                <Btn variant="ghost" onClick={async () => { setNavRefreshing(true); await refreshNavs(); setNavRefreshing(false) }} disabled={navRefreshing}>
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ animation: navRefreshing ? 'spinSlow 1s linear infinite' : 'none', flexShrink: 0 }}>
                     <path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/>
                   </svg>
                   {navRefreshing ? 'Refreshing…' : 'Refresh NAVs'}
                 </Btn>
-                <Btn onClick={() => setAddMf(true)} style={{ width: '100%' }}><Icon.plus size={14} strokeWidth={2.4} /> Add Fund</Btn>
+                <Btn onClick={() => setAddMf(true)}><Icon.plus size={14} strokeWidth={2.4} /> Add Fund</Btn>
               </>
             ) : (
               <>
-                <Btn variant="ghost" onClick={async () => { setRefreshing(true); await refreshPrices(); setRefreshing(false) }} disabled={refreshing} style={{ width: '100%' }}>
+                <Btn variant="ghost" onClick={async () => { setRefreshing(true); await refreshPrices(); setRefreshing(false) }} disabled={refreshing}>
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ animation: refreshing ? 'spinSlow 1s linear infinite' : 'none', flexShrink: 0 }}>
                     <path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/>
                   </svg>
                   {refreshing ? 'Refreshing…' : 'Live prices'}
                 </Btn>
-                <Btn onClick={() => setAddStock(true)} style={{ width: '100%' }}><Icon.plus size={14} strokeWidth={2.4} /> Add Stock</Btn>
+                <Btn onClick={() => setAddStock(true)}><Icon.plus size={14} strokeWidth={2.4} /> Add Stock</Btn>
               </>
             )}
           </div>
@@ -98,9 +96,7 @@ export default function Investments() {
             Showing {sub === 'Mutual Funds' ? mf.length : stocks.length} active investments
           </span>
         </div>
-        {loading ? (
-          <PageLoader minHeight={200} />
-        ) : sub === 'Mutual Funds' ? (
+        {loading ? <InvestmentsSkeleton rows={5} /> : (sub === 'Mutual Funds' ? (
           <MFHoldingsTable
             holdings={mf}
           />
@@ -108,7 +104,7 @@ export default function Investments() {
           <StocksTable
             stocks={stocks}
           />
-        )}
+        ))}
       </section>
 
       <AddStockModal open={addStock} onClose={() => setAddStock(false)} onSave={saveStock} />

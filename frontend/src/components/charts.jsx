@@ -316,17 +316,19 @@ export function SpendHeatmap({ expenses, monthKey, mode = 'day', buckets = [] })
             <div
               key={b.key}
               title={b.title || `${b.label}: ${fmtINR(v)}`}
+              aria-label={b.title || `${b.label}: ${fmtINR(v)}`}
+              role="img"
               style={{
                 minHeight: 52,
                 borderRadius: 10,
-                background: v ? `rgba(219,154,110,${alpha.toFixed(2)})` : '#F1EDE4',
+                background: v ? `rgba(125,149,133,${alpha.toFixed(2)})` : 'var(--surface-2)',
                 border: '1px solid var(--border)',
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'center',
                 alignItems: 'center',
                 padding: '6px 4px',
-                color: alpha > 0.5 ? 'var(--on-accent)' : 'var(--text-2)',
+                color: alpha > 0.6 ? '#ffffff' : 'var(--text-2)',
               }}
             >
               <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.04em' }}>{b.label}</div>
@@ -353,8 +355,11 @@ export function SpendHeatmap({ expenses, monthKey, mode = 'day', buckets = [] })
         const v = days[d] ?? 0
         const alpha = v ? 0.15 + (v / maxDay) * 0.8 : 0
         return (
-          <div key={d} title={v ? `${d}: ${fmtINR(v)}` : `${d}: No spend`}
-            style={{ width: 32, height: 32, borderRadius: 7, background: v ? `rgba(219,154,110,${alpha.toFixed(2)})` : '#F1EDE4', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 600, color: alpha > 0.5 ? 'var(--on-accent)' : 'var(--text-2)', cursor: 'default', transition: 'background 0.2s', border: '1px solid var(--border)' }}>
+          <div key={d}
+            title={v ? `${d}: ${fmtINR(v)}` : `${d}: No spend`}
+            aria-label={v ? `Day ${d}: ${fmtINR(v)}` : `Day ${d}: No spend`}
+            role="img"
+            style={{ width: 32, height: 32, borderRadius: 7, background: v ? `rgba(125,149,133,${alpha.toFixed(2)})` : 'var(--surface-2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 600, color: alpha > 0.6 ? '#ffffff' : 'var(--text-2)', cursor: 'default', transition: 'background 0.2s', border: '1px solid var(--border)' }}>
             {d}
           </div>
         )

@@ -66,15 +66,21 @@ export function expensesRouter() {
       const needle = String(q).toLowerCase()
       rows = rows.filter(r => (r.description || '').toLowerCase().includes(needle))
     }
-    const countSql = 'SELECT COUNT(*) as n FROM expenses WHERE 1=1'
-      + (month    ? ' AND month_key = ?'    : '')
-      + (category ? ' AND category = ?'     : '')
-      + (mode     ? ' AND payment_mode = ?' : '')
-    const countParams = []
-    if (month)    countParams.push(month)
-    if (category) countParams.push(category)
-    if (mode)     countParams.push(mode)
-    const total = db.prepare(countSql).get(...countParams).n
+    let total
+    if (q) {
+      // q is filtered in-memory (encrypted descriptions); count = filtered results
+      total = rows.length
+    } else {
+      const countSql = 'SELECT COUNT(*) as n FROM expenses WHERE 1=1'
+        + (month    ? ' AND month_key = ?'    : '')
+        + (category ? ' AND category = ?'     : '')
+        + (mode     ? ' AND payment_mode = ?' : '')
+      const countParams = []
+      if (month)    countParams.push(month)
+      if (category) countParams.push(category)
+      if (mode)     countParams.push(mode)
+      total = db.prepare(countSql).get(...countParams).n
+    }
     res.json({ rows, total, page: parseInt(page), limit: parseInt(limit) })
   })
 

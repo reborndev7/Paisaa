@@ -46,7 +46,8 @@ export function PageHero({
           zIndex: 1,
           display: 'flex',
           flexDirection: stack ? 'column' : 'row',
-          alignItems: stack ? 'stretch' : 'center',
+          alignItems: 'center',
+          justifyContent: stack ? 'flex-start' : 'space-between',
           gap: stack ? 22 : 32,
         }}
       >
@@ -108,7 +109,7 @@ export function PageHero({
             transition={{ delay: 0.18, duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
             style={{
               flexShrink: 0,
-              alignSelf: stack ? 'stretch' : 'flex-end',
+              alignSelf: stack ? 'stretch' : 'center',
             }}
           >
             {pod}

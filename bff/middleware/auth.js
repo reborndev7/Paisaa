@@ -114,7 +114,8 @@ function loadSession(sessionId) {
 }
 
 // Per-process cache of unwrapped DEKs so we don't AES-decrypt the wrapper on
-// every request. Bounded by user count in the process; cleared on logout.
+// every request. Evicted on logout and during the nightly session purge.
+// Each entry: { dek, lastUsed: Date.now() }
 const _dekCache = new Map()
 
 /** Dev bypass: serve every request as the first registered user. */
@@ -129,14 +130,16 @@ function devUserAuth(req, res, next) {
       error: 'AUTH_DISABLED is on but no user exists yet. Sign in once to create one, then re-enable.',
     })
   }
-  let dek = _dekCache.get(row.id)
-  if (!dek) {
-    dek = unwrapDek(row.wrapped_dek)
-    _dekCache.set(row.id, dek)
+  let entry = _dekCache.get(row.id)
+  if (!entry) {
+    entry = { dek: unwrapDek(row.wrapped_dek), lastUsed: Date.now() }
+    _dekCache.set(row.id, entry)
+  } else {
+    entry.lastUsed = Date.now()
   }
   req.user = { id: row.id, email: row.email, name: row.name, picture_url: row.picture_url }
   req.db = getUserDb(row.id)
-  req.crypto = makeUserCrypto(dek)
+  req.crypto = makeUserCrypto(entry.dek)
   req.sessionId = 'dev-bypass'
   next()
 }
@@ -149,16 +152,18 @@ export function requireAuth(req, res, next) {
     return res.status(401).json({ error: 'Not authenticated' })
   }
   const userId = row.u_id
-  let dek = _dekCache.get(userId)
-  if (!dek) {
-    dek = unwrapDek(row.wrapped_dek)
-    _dekCache.set(userId, dek)
+  let entry = _dekCache.get(userId)
+  if (!entry) {
+    entry = { dek: unwrapDek(row.wrapped_dek), lastUsed: Date.now() }
+    _dekCache.set(userId, entry)
+  } else {
+    entry.lastUsed = Date.now()
   }
   req.user = {
     id: userId, email: row.email, name: row.name, picture_url: row.picture_url,
   }
   req.db = getUserDb(userId)
-  req.crypto = makeUserCrypto(dek)
+  req.crypto = makeUserCrypto(entry.dek)
   req.sessionId = row.id
   next()
 }
@@ -167,11 +172,26 @@ export function invalidateDekCache(userId) {
   _dekCache.delete(userId)
 }
 
+/** Evict DEK cache entries for users with no active sessions (called by purge cron). */
+function evictStaleDekCache() {
+  if (_dekCache.size === 0) return
+  try {
+    const master = getMasterDb()
+    const activeIds = new Set(
+      master.prepare(`SELECT DISTINCT user_id FROM sessions WHERE expires_at > datetime('now')`).all().map(r => r.user_id)
+    )
+    for (const userId of _dekCache.keys()) {
+      if (!activeIds.has(userId)) _dekCache.delete(userId)
+    }
+  } catch {}
+}
+
 /** Periodic cleanup of expired sessions. Call on a timer. */
 export function purgeExpiredSessions() {
   try {
     const master = getMasterDb()
     master.prepare(`DELETE FROM sessions WHERE expires_at < datetime('now')`).run()
+    evictStaleDekCache()
   } catch (e) {
     // master DB not yet initialised in some boot paths — skip silently.
   }

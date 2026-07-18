@@ -100,7 +100,7 @@ export function aiRouter() {
     }
   })
 
-  r.get('/anomalies/:month', async (req, res) => {
+  r.get('/anomalies/:month', strictLimiter, async (req, res) => {
     try {
       const resp = await fetch(`${PY()}/ai/anomalies/${req.params.month}`, {
         signal: AbortSignal.timeout(60_000),
@@ -113,7 +113,7 @@ export function aiRouter() {
     }
   })
 
-  r.post('/roast', async (req, res) => {
+  r.post('/roast', strictLimiter, async (req, res) => {
     try {
       const resp = await fetch(`${PY()}/ai/roast`, {
         method:  'POST',

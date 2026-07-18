@@ -5,7 +5,7 @@ import { useToast } from '../hooks/useToast.js'
 import { AutocompleteInput } from '../components/AutocompleteInput.jsx'
 import { PageHero, StatCards } from '../components/PageHero.jsx'
 import { SubTabs } from '../components/ui.jsx'
-import { PageLoader } from '../components/WalletLoader.jsx'
+import { PeopleSkeleton } from '../components/Skeletons.jsx'
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 const today = () => new Date().toISOString().slice(0, 10)
@@ -717,9 +717,7 @@ export default function People() {
             </div>
           </div>
 
-          {loadingLoans ? (
-            <PageLoader minHeight={200} />
-          ) : loans.length === 0 ? (
+          {loadingLoans ? <PeopleSkeleton rows={4} /> : (loans.length === 0 ? (
             <Card style={{ textAlign: 'center', padding: '36px 20px', color: 'var(--text-3)' }}>
               No loans yet. Add one to start tracking.
             </Card>
@@ -742,7 +740,7 @@ export default function People() {
                 </>
               )}
             </div>
-          )}
+          ))}
         </div>
       )}
 
@@ -800,9 +798,7 @@ export default function People() {
             </Card>
           )}
 
-          {loadingSplits ? (
-            <PageLoader minHeight={200} />
-          ) : splits.length === 0 ? (
+          {loadingSplits ? <PeopleSkeleton rows={4} /> : (splits.length === 0 ? (
             <Card style={{ textAlign: 'center', padding: '36px 20px', color: 'var(--text-3)' }}>
               No splits yet. Add one to split a bill with friends.
             </Card>
@@ -812,7 +808,7 @@ export default function People() {
                 <SplitCard key={s.id} split={s} onSettlePart={settleParticipant} onDelete={deleteSplit} />
               ))}
             </div>
-          )}
+          ))}
         </div>
       )}
 

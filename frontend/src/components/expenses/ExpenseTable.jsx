@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { fmtDate, fmtINR } from '../../utils/formatters.js'
 import { Badge, ModePill, useBreakpoint, IconBtn, WideActionBtn } from '../ui.jsx'
-import { PageLoader } from '../WalletLoader.jsx'
+import { ExpenseTableSkeleton } from '../Skeletons.jsx'
 import { Icon } from '../icons.jsx'
 import { DateGroupHeader, catEmoji } from '../paisaa.jsx'
 import { getCategoryColor } from '../../utils/categoryColors.js'
@@ -54,9 +54,7 @@ function fmtINR2(n) {
 export function ExpenseTable({ rows = [], onEdit, onDelete, loading, hasSbi: hasSbiProp, primaryBank = 'HDFC', secondaryBank = 'SBI', creditGroups = [] }) {
   const { isMobile } = useBreakpoint()
 
-  if (loading) {
-    return <PageLoader minHeight={240} />
-  }
+  if (loading) return <ExpenseTableSkeleton rows={6} isMobile={isMobile} />
 
   // Detect whether the rows carry the enriched fields (when a month filter is active)
   const hasBalance = rows.some(r => r.account_bal != null || r.credit_dues_total != null)
