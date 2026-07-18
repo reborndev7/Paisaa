@@ -46,3 +46,9 @@ data/exports/
 
 # ── Local Claude / dev tooling ──
 .claude/
+
+# ── Patch files & AI session notes ──
+*.tgz
+*.patch
+Context.md
+Plan.md

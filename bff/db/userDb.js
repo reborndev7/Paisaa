@@ -32,6 +32,37 @@ try {
 } catch { /* malformed env — skip aliasing */ }
 const _aliasMigrated = new Set() // userIds we've already applied aliases to in this process
 
+const EMOJI_KEYWORD_MAP = [
+  [/food|eat|restaur|swiggy|zomato|lunch|dinner|breakfast|cafe|snack/i, '🍔'],
+  [/grocer|kirana|vegeta|fruit|market|supermarket/i, '🛒'],
+  [/travel|flight|hotel|trip|tour|vacation|holiday/i, '✈️'],
+  [/transport|cab|uber|ola|auto|metro|bus|fuel|petrol|diesel|commute/i, '🚗'],
+  [/shop|cloth|fashion|amazon|flipkart|mall|apparel/i, '🛍️'],
+  [/health|medic|doctor|pharma|hospital|clinic|medicine/i, '💊'],
+  [/bill|electric|water|gas|internet|mobile|recharge|utility/i, '💡'],
+  [/rent|house|home|pg|flat|apartment/i, '🏠'],
+  [/invest|mutual|stock|sip|equity|fund/i, '📈'],
+  [/entertain|movie|netflix|stream|game|sport|ott|concert/i, '🎬'],
+  [/salary|wage|payroll/i, '💼'],
+  [/freelance|consult|gig|contract/i, '💻'],
+  [/loan|emi|borrow|repay/i, '🏦'],
+  [/credit.?card|cc.?bill/i, '💳'],
+  [/education|school|college|course|tuition|book/i, '📚'],
+  [/personal.?care|grooming|salon|spa|hygiene/i, '🪥'],
+  [/gift|present|donation/i, '🎁'],
+  [/income|earning|revenue|return|dividend|interest/i, '💰'],
+  [/upi|gpay|phonepe|paytm/i, '📱'],
+  [/debit/i, '🏧'],
+  [/cash/i, '💵'],
+  [/net.?bank|neft|rtgs|imps/i, '🌐'],
+  [/misc|other|general|uncategori/i, '📦'],
+]
+
+function guessEmoji(label, _type) {
+  const match = EMOJI_KEYWORD_MAP.find(([re]) => re.test(label))
+  return match ? match[1] : '📦'
+}
+
 function evictIfNeeded() {
   if (_cache.size <= MAX_OPEN) return
   let oldestKey = null, oldestTs = Infinity
@@ -86,33 +117,76 @@ function initUserSchema(db) {
   if (!hasBanks) {
     const priRow = db.prepare(`SELECT value FROM user_settings WHERE key = 'primary_bank'`).get()
     const secRow = db.prepare(`SELECT value FROM user_settings WHERE key = 'secondary_bank'`).get()
-    const priName = priRow?.value || 'HDFC'
-    const secName = secRow?.value || 'SBI'
+    // Use stored names if migrating from legacy; otherwise generic placeholders
+    const priName = priRow?.value || 'Primary Bank'
+    const secName = secRow?.value || 'Secondary Bank'
     db.prepare(`INSERT OR IGNORE INTO user_settings (key, value) VALUES ('banks', ?)`).run(
       JSON.stringify([
-        { id: priName.toLowerCase(), name: priName, role: 'primary' },
-        { id: secName.toLowerCase(), name: secName, role: 'secondary' },
+        { id: 'primary', name: priName, role: 'primary' },
+        { id: 'secondary', name: secName, role: 'secondary' },
       ])
     )
   }
-  seedSetting('credit_groups', JSON.stringify([
-    { key: 'scapia',  label: 'Scapia',  pattern: 'scapia' },
-    { key: 'jupiter', label: 'Jupiter', pattern: 'jupiter' },
-    { key: 'hdfc',    label: 'HDFC CC', pattern: 'credit|rupay' },
-  ]))
+  seedSetting('credit_groups', JSON.stringify([]))
+
+  db.exec(`CREATE TABLE IF NOT EXISTS _migrations (key TEXT PRIMARY KEY)`)
+
+  // Seed custom categories/modes from the user's own transaction data.
+  // Also clears any old hardcoded defaults seeded by earlier versions.
+  // Runs once; afterwards users manage these via Settings.
+  const txSeedDone = db.prepare(`SELECT 1 FROM _migrations WHERE key = 'seed_cats_from_tx_v2'`).get()
+  if (!txSeedDone) {
+    const HARDCODED_EXP  = ['Food & Dining','Groceries','Transport','Travel','Shopping','Entertainment','Health','Utilities','Rent','Investments','Education','Personal Care','Credit Card Bill','Loan','Misc']
+    const HARDCODED_INC  = ['Salary','Freelance','Investment Returns','Rental Income','Gift','Other Income']
+    const HARDCODED_MODE = ['UPI','Credit Card','Debit Card','Cash','Net Banking']
+    const usedExpCats = db.prepare(`SELECT DISTINCT category     FROM expenses WHERE category     IS NOT NULL AND category     != ''`).all().map(r => r.category)
+    const usedIncCats = db.prepare(`SELECT DISTINCT category     FROM income   WHERE category     IS NOT NULL AND category     != ''`).all().map(r => r.category)
+    const usedModes   = db.prepare(`SELECT DISTINCT payment_mode FROM expenses WHERE payment_mode IS NOT NULL AND payment_mode != ''`).all().map(r => r.payment_mode)
+    const delCat  = db.prepare(`DELETE FROM custom_categories    WHERE label = ? AND type = ?`)
+    const delMode = db.prepare(`DELETE FROM custom_payment_modes WHERE label = ?`)
+    const iCat    = db.prepare(`INSERT OR IGNORE INTO custom_categories    (type, label, emoji, sort_order) VALUES (?, ?, ?, ?)`)
+    const iMode   = db.prepare(`INSERT OR IGNORE INTO custom_payment_modes (label, emoji, sort_order) VALUES (?, ?, ?)`)
+    db.transaction(() => {
+      // 1. Remove old hardcoded defaults
+      HARDCODED_EXP.forEach(l  => delCat.run(l, 'expense'))
+      HARDCODED_INC.forEach(l  => delCat.run(l, 'income'))
+      HARDCODED_MODE.forEach(l => delMode.run(l))
+      // 2. Seed from actual transaction data with keyword-matched emoji
+      usedExpCats.forEach((l, i) => iCat.run('expense', l, guessEmoji(l, 'expense'), i))
+      usedIncCats.forEach((l, i) => iCat.run('income',  l, guessEmoji(l, 'income'),  i))
+      usedModes.forEach((l, i)   => iMode.run(l, guessEmoji(l, 'mode'), i))
+      db.prepare(`INSERT OR IGNORE INTO _migrations (key) VALUES ('seed_cats_from_tx_v2')`).run()
+    })()
+  }
+
+  // Backfill emoji on rows that still carry the generic placeholder set by earlier migrations.
+  const emojiBackfillDone = db.prepare(`SELECT 1 FROM _migrations WHERE key = 'emoji_backfill_v1'`).get()
+  if (!emojiBackfillDone) {
+    const expRows  = db.prepare(`SELECT id, label FROM custom_categories    WHERE emoji IN ('📦','💳')`).all()
+    const incRows  = db.prepare(`SELECT id, label FROM custom_categories    WHERE emoji IN ('📦','💰') AND type='income'`).all()
+    const modeRows = db.prepare(`SELECT id, label FROM custom_payment_modes WHERE emoji IN ('💳','📦')`).all()
+    const updCat  = db.prepare(`UPDATE custom_categories    SET emoji=? WHERE id=?`)
+    const updMode = db.prepare(`UPDATE custom_payment_modes SET emoji=? WHERE id=?`)
+    db.transaction(() => {
+      expRows.forEach(r  => updCat.run(guessEmoji(r.label, 'expense'), r.id))
+      incRows.forEach(r  => updCat.run(guessEmoji(r.label, 'income'),  r.id))
+      modeRows.forEach(r => updMode.run(guessEmoji(r.label, 'mode'),   r.id))
+      db.prepare(`INSERT OR IGNORE INTO _migrations (key) VALUES ('emoji_backfill_v1')`).run()
+    })()
+  }
 
   // One-time cleanup (v2 migration flag): delete the current month's
   // monthly_balance row if it was auto-written before self-transfers were
   // included in the carry-forward logic. We detect this by checking for a
   // 'migrated_carryforward_v2' row in a simple kv table.
   // After first run the flag is set and this block is skipped forever.
-  db.exec(`CREATE TABLE IF NOT EXISTS _migrations (key TEXT PRIMARY KEY)`)
   const alreadyRan = db.prepare(`SELECT 1 FROM _migrations WHERE key = 'carryforward_v3'`).get()
   if (!alreadyRan) {
     const currentMonth = new Date().toISOString().slice(0, 7)
     db.prepare(`DELETE FROM monthly_balance WHERE month_key = ?`).run(currentMonth)
     db.prepare(`INSERT OR IGNORE INTO _migrations (key) VALUES ('carryforward_v3')`).run()
   }
+
 }
 
 function applyCategoryAliases(db, userId) {

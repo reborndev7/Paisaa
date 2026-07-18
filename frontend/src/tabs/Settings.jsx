@@ -3,6 +3,8 @@ import { get, post, del } from '../api/client.js'
 import { fmtINR } from '../utils/formatters.js'
 import { Card, CardTitle, Badge, FormField, PInput, PSelect, ProgressBar, Btn } from '../components/ui.jsx'
 import { ImportExport } from '../components/settings/ImportExport.jsx'
+import { CategoryManager } from '../components/settings/CategoryManager.jsx'
+import { PaymentModeManager } from '../components/settings/PaymentModeManager.jsx'
 import { useVocabulary } from '../hooks/useVocabulary.js'
 import { PageHero } from '../components/PageHero.jsx'
 import { useUserSettings } from '../hooks/useUserSettings.js'
@@ -308,7 +310,19 @@ export default function Settings() {
         subtitle="Configure parameters, budgets, backend inference logic, and direct ledger imports."
       />
 
-      {/* Row 1: Your Accounts + Budgets side by side */}
+      {/* Row 1: Categories + Payment Modes */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))', gap: 20, alignItems: 'start' }}>
+        <div>
+          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 8 }}>Categories</div>
+          <CategoryManager />
+        </div>
+        <div>
+          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 8 }}>Payment Modes</div>
+          <PaymentModeManager />
+        </div>
+      </div>
+
+      {/* Row 2: Your Accounts + Budgets side by side */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))', gap: 20, alignItems: 'start' }}>
         <div>
           <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 8 }}>Your Accounts</div>
@@ -320,7 +334,7 @@ export default function Settings() {
         </div>
       </div>
 
-      {/* Row 2: Import & Export — full width */}
+      {/* Row 3: Import & Export — full width */}
       <div>
         <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 8 }}>Import &amp; Export Ledger</div>
         <ImportExport months={months} onImported={loadMonths} />

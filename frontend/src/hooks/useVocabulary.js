@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { get } from '../api/client.js'
-import { CATEGORIES_LIST, PAYMENT_MODES } from '../utils/constants.js'
 
 let _cache = null
 let _inflight = null
@@ -12,19 +11,21 @@ function notify(v) {
   }
 }
 
-function mergeUnique(primary, fallback) {
-  const seen = new Set()
-  const out  = []
-  for (const list of [primary, fallback]) {
-    for (const v of list ?? []) {
-      if (v == null) continue
-      const s = String(v).trim()
-      if (!s || seen.has(s)) continue
-      seen.add(s)
-      out.push(s)
-    }
+const EMPTY = { categories: [], incomeCategories: [], paymentModes: [], categoryObjects: [], incomeCategoryObjects: [], paymentModeObjects: [] }
+
+function buildCache(v) {
+  // API returns [{label, emoji}, ...] objects
+  const expObjs = v.expenseCategories ?? []
+  const incObjs = v.incomeCategories  ?? []
+  const modObjs = v.paymentModes      ?? []
+  return {
+    categories:            expObjs.map(o => o.label ?? o),
+    incomeCategories:      incObjs.map(o => o.label ?? o),
+    paymentModes:          modObjs.map(o => o.label ?? o),
+    categoryObjects:       expObjs,
+    incomeCategoryObjects: incObjs,
+    paymentModeObjects:    modObjs,
   }
-  return out
 }
 
 async function load() {
@@ -32,23 +33,13 @@ async function load() {
   if (_inflight) return _inflight
   _inflight = get('/analytics/vocabulary')
     .then((v) => {
-      _cache = {
-        // Data-driven first (user's actual usage), then static seeds for
-        // discoverability in fresh databases. Dedupe preserves order.
-        categories:        mergeUnique(v.expenseCategories, CATEGORIES_LIST),
-        incomeCategories:  mergeUnique(v.incomeCategories,  []),
-        paymentModes:      mergeUnique(v.paymentModes,      PAYMENT_MODES),
-      }
+      _cache = buildCache(v)
       _inflight = null
       notify(_cache)
       return _cache
     })
     .catch(() => {
-      _cache = {
-        categories:       [...CATEGORIES_LIST],
-        incomeCategories: [],
-        paymentModes:     [...PAYMENT_MODES],
-      }
+      _cache = { ...EMPTY }
       _inflight = null
       notify(_cache)
       return _cache
@@ -58,11 +49,7 @@ async function load() {
 
 /** Subscribe to user vocabulary (categories + payment modes from their data). */
 export function useVocabulary() {
-  const [vocab, setVocab] = useState(_cache ?? {
-    categories: [...CATEGORIES_LIST],
-    incomeCategories: [],
-    paymentModes: [...PAYMENT_MODES],
-  })
+  const [vocab, setVocab] = useState(_cache ?? { ...EMPTY })
   useEffect(() => {
     let mounted = true
     load().then(v => { if (mounted) setVocab(v) })
@@ -77,4 +64,9 @@ export function useVocabulary() {
 export function refreshVocabulary() {
   _cache = null
   return load()
+}
+
+/** Synchronous read of the current cache — returns null if not yet loaded. */
+export function getVocabCache() {
+  return _cache
 }

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { useBreakpoint } from './ui.jsx'
-import { Icon } from './icons.jsx'
 
 /**
  * Amount field + numpad, per Figma `paisaa-add-expense-numpad` (13:851).
@@ -13,7 +12,7 @@ import { Icon } from './icons.jsx'
  * custom pad for screen space.
  */
 
-const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'ok']
+const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back']
 
 /** Guards decimal-money input: one dot, at most two decimals, no '007'. */
 export function applyKey(current, key) {
@@ -35,7 +34,6 @@ export function AmountInput({ value, onChange, placeholder = '0', autoFocus, onN
 
   const emit = (next) => onChange?.({ target: { value: next } })
   const press = (key) => {
-    if (key === 'ok') return setNumpad(false)
     emit(applyKey(value, key))
   }
 
@@ -109,8 +107,13 @@ export function AmountInput({ value, onChange, placeholder = '0', autoFocus, onN
             style={{
               border: 'none', background: 'transparent', cursor: 'pointer',
               color: 'var(--text-3)', display: 'grid', placeItems: 'center', padding: 2,
+              flexShrink: 0,
             }}>
-            <Icon.close size={14} strokeWidth={2.2} />
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z" />
+              <line x1="18" y1="9" x2="12" y2="15" />
+              <line x1="12" y1="9" x2="18" y2="15" />
+            </svg>
           </button>
         ) : null}
       </div>
@@ -134,28 +137,34 @@ export function AmountInput({ value, onChange, placeholder = '0', autoFocus, onN
 }
 
 function NumKey({ k, onPress }) {
-  const isOk = k === 'ok'
+  const isBack = k === 'back'
   return (
     <button
       type="button"
       onClick={() => onPress(k)}
-      aria-label={isOk ? 'Done' : k}
+      aria-label={isBack ? 'Backspace' : k}
       style={{
         flex: 1, minWidth: 0, height: 64,
         display: 'grid', placeItems: 'center',
         borderRadius: 16, cursor: 'pointer',
-        background: isOk ? 'var(--accent-solid)' : 'var(--surface)',
-        border: isOk ? 'none' : '1px solid var(--border)',
-        color: isOk ? 'var(--on-accent)' : 'var(--text)',
+        background: isBack ? 'var(--surface-2)' : 'var(--surface)',
+        border: '1px solid var(--border)',
+        color: isBack ? 'var(--text-2)' : 'var(--text)',
         fontSize: 24, fontWeight: 600,
         fontFamily: "'Plus Jakarta Sans Variable',sans-serif",
         transition: 'filter 0.12s var(--ease-out)',
       }}
-      onMouseDown={(e) => { e.currentTarget.style.filter = 'brightness(0.96)' }}
+      onMouseDown={(e) => { e.currentTarget.style.filter = 'brightness(0.93)' }}
       onMouseUp={(e) => { e.currentTarget.style.filter = 'none' }}
       onMouseLeave={(e) => { e.currentTarget.style.filter = 'none' }}
     >
-      {isOk ? <Icon.check size={22} strokeWidth={2.4} color="var(--on-accent)" /> : k}
+      {isBack ? (
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z" />
+          <line x1="18" y1="9" x2="12" y2="15" />
+          <line x1="12" y1="9" x2="18" y2="15" />
+        </svg>
+      ) : k}
     </button>
   )
 }

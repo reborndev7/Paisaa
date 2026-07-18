@@ -102,6 +102,7 @@ export async function importXlsx(db, filePath, { crypto } = {}) {
   const enc = (s) => crypto ? crypto.encrypt(s) : s
   const wb = XLSX.readFile(filePath, { cellDates: false, raw: true })
   let totalExpenses = 0, totalIncome = 0, totalBalance = 0
+  const expCatSet = new Set(), incCatSet = new Set()
 
   const insertExp = db.prepare(`
     INSERT OR IGNORE INTO expenses
@@ -170,9 +171,11 @@ export async function importXlsx(db, filePath, { crypto } = {}) {
             if (isIncomeCategory(expCat)) {
               insertInc.run({ date, amount: expAmount, description: enc(expDesc), category: expCat, month_key: ym.key })
               sheetIncome += expAmount
+              incCatSet.add(expCat)
             } else {
               insertExp.run({ date, amount: expAmount, description: enc(expDesc), category: expCat, payment_mode: expMode, is_credit: 0, month_key: ym.key })
               sheetExpenses += expAmount
+              expCatSet.add(expCat)
             }
           }
         }
@@ -189,6 +192,7 @@ export async function importXlsx(db, filePath, { crypto } = {}) {
           if (date) {
             insertInc.run({ date, amount: incAmount, description: enc(incDesc), category: incCat, month_key: ym.key })
             sheetIncome += incAmount
+            incCatSet.add(incCat)
           }
         }
       }
@@ -209,5 +213,11 @@ export async function importXlsx(db, filePath, { crypto } = {}) {
   })
 
   doImport()
-  return { sheets: totalBalance, totalExpenses, totalIncome }
+  return {
+    sheets: totalBalance,
+    totalExpenses,
+    totalIncome,
+    expenseCategories: [...expCatSet],
+    incomeCategories:  [...incCatSet],
+  }
 }

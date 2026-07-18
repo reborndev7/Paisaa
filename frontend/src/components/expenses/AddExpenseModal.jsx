@@ -13,11 +13,9 @@ const NUMPAD_H = 'calc(316px + var(--safe-bottom))'
 
 export function AddExpenseModal({ open, onClose, onSave, initial }) {
   const today = new Date().toISOString().slice(0, 10)
-  const { categories, paymentModes } = useVocabulary()
-  // Sensible defaults if the user's vocab is still loading: first known
-  // category and the first known payment mode.
+  const { categories, paymentModes, categoryObjects, paymentModeObjects } = useVocabulary()
   const defaultCategory = categories[0] ?? ''
-  const defaultMode     = paymentModes[0] ?? 'UPI'
+  const defaultMode     = paymentModes[0] ?? ''
   const [form, setForm] = useState({
     date: today, amount: '', description: '', category: defaultCategory, payment_mode: defaultMode,
     is_credit: false, is_loan: false, loan_person: '',
@@ -128,10 +126,28 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
     }
   }
 
+  const noCategories = categories.length === 0
+  const noModes = paymentModes.length === 0
+
   return (
     <Modal open={open} onClose={onClose} title={initial ? 'Edit Expense' : 'Add Expense'}
       maxHeight={numpadOpen ? 'calc(100vh - 316px - var(--safe-bottom) - 16px)' : undefined}
       bottomOffset={numpadOpen ? NUMPAD_H : 0}>
+      {(noCategories || noModes) && !initial ? (
+        <div style={{ padding: '24px 20px', textAlign: 'center' }}>
+          <div style={{ fontSize: 36, marginBottom: 12 }}>⚙️</div>
+          <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--text)', marginBottom: 6 }}>
+            Set up your categories first
+          </div>
+          <div style={{ fontSize: 13, color: 'var(--text-2)', lineHeight: 1.6, marginBottom: 20 }}>
+            {noCategories && <span>You have no expense categories. </span>}
+            {noModes && <span>You have no payment modes. </span>}
+            Add them in Settings before recording expenses.
+          </div>
+          <Btn onClick={onClose}>Go to Settings</Btn>
+        </div>
+      ) : null}
+      {(!noCategories && !noModes) || initial ? <>
       <FormField label="Date">
         <PInput type="date" value={form.date} onChange={e => set('date', e.target.value)} />
       </FormField>
@@ -170,8 +186,8 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
                 else set('category', e.target.value)
               }}
               options={[
-                { value: '', label: 'Select…' },
-                ...[...categories, ...extraCats].map(c => ({ value: c, label: c })),
+                { value: '', label: 'Select category…' },
+                ...[...categoryObjects, ...extraCats.map(c => ({ label: c, emoji: '' }))].map(c => ({ value: c.label ?? c, label: `${c.emoji ?? ''} ${c.label ?? c}`.trim() })),
                 { value: ADD_NEW_SENTINEL, label: '+ Add category…' },
               ]}
             />
@@ -183,7 +199,8 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
       </div>
 
       <FormField label="Payment Mode">
-        <PSelect value={form.payment_mode} onChange={e => set('payment_mode', e.target.value)} options={paymentModes} />
+        <PSelect value={form.payment_mode} onChange={e => set('payment_mode', e.target.value)}
+          options={[{ value: '', label: 'Select mode…' }, ...paymentModeObjects.map(m => ({ value: m.label ?? m, label: `${m.emoji ?? ''} ${m.label ?? m}`.trim() }))]} />
       </FormField>
 
       <div style={{ display: 'flex', gap: 16, marginBottom: 16 }}>
@@ -269,6 +286,7 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
         <Btn variant="ghost2" onClick={onClose}>Cancel</Btn>
         <Btn onClick={handleSave} disabled={!valid || pending}>{pending ? 'Saving…' : initial ? 'Update' : 'Add Expense'}</Btn>
       </div>
+      </> : null}
     </Modal>
   )
 }

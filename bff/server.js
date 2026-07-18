@@ -130,6 +130,51 @@ userArea.delete('/budgets/:id', (req, res) => {
   res.json({ ok: true })
 })
 
+// ── Custom categories ────────────────────────────────────────────────────────
+userArea.get('/settings/categories', (req, res) => {
+  res.json(req.db.prepare(`SELECT * FROM custom_categories ORDER BY type, sort_order, id`).all())
+})
+userArea.post('/settings/categories', sanitizeBody, (req, res) => {
+  const { type, label, emoji = '📦' } = req.body
+  if (!type || !label?.trim()) return res.status(400).json({ error: 'type and label required' })
+  if (!['expense','income'].includes(type)) return res.status(400).json({ error: 'type must be expense or income' })
+  const maxOrder = req.db.prepare(`SELECT COALESCE(MAX(sort_order),0) as m FROM custom_categories WHERE type=?`).get(type).m
+  const row = req.db.prepare(`INSERT OR IGNORE INTO custom_categories (type, label, emoji, sort_order) VALUES (?,?,?,?) RETURNING *`).get(type, label.trim(), emoji, maxOrder + 1)
+  res.json(row ?? { error: 'duplicate' })
+})
+userArea.patch('/settings/categories/:id', sanitizeBody, (req, res) => {
+  const { label, emoji } = req.body
+  if (!label?.trim()) return res.status(400).json({ error: 'label required' })
+  req.db.prepare(`UPDATE custom_categories SET label=?, emoji=? WHERE id=?`).run(label.trim(), emoji ?? '📦', req.params.id)
+  res.json({ ok: true })
+})
+userArea.delete('/settings/categories/:id', (req, res) => {
+  req.db.prepare(`DELETE FROM custom_categories WHERE id=?`).run(req.params.id)
+  res.json({ ok: true })
+})
+
+// ── Custom payment modes ─────────────────────────────────────────────────────
+userArea.get('/settings/payment-modes', (req, res) => {
+  res.json(req.db.prepare(`SELECT * FROM custom_payment_modes ORDER BY sort_order, id`).all())
+})
+userArea.post('/settings/payment-modes', sanitizeBody, (req, res) => {
+  const { label, emoji = '💳' } = req.body
+  if (!label?.trim()) return res.status(400).json({ error: 'label required' })
+  const maxOrder = req.db.prepare(`SELECT COALESCE(MAX(sort_order),0) as m FROM custom_payment_modes`).get().m
+  const row = req.db.prepare(`INSERT OR IGNORE INTO custom_payment_modes (label, emoji, sort_order) VALUES (?,?,?) RETURNING *`).get(label.trim(), emoji, maxOrder + 1)
+  res.json(row ?? { error: 'duplicate' })
+})
+userArea.patch('/settings/payment-modes/:id', sanitizeBody, (req, res) => {
+  const { label, emoji } = req.body
+  if (!label?.trim()) return res.status(400).json({ error: 'label required' })
+  req.db.prepare(`UPDATE custom_payment_modes SET label=?, emoji=? WHERE id=?`).run(label.trim(), emoji ?? '💳', req.params.id)
+  res.json({ ok: true })
+})
+userArea.delete('/settings/payment-modes/:id', (req, res) => {
+  req.db.prepare(`DELETE FROM custom_payment_modes WHERE id=?`).run(req.params.id)
+  res.json({ ok: true })
+})
+
 app.use('/api', userArea)
 
 // ── Periodic jobs ───────────────────────────────────────────────────────────

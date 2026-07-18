@@ -39,28 +39,42 @@ function fyMonths(fy) {
 
 // ─── Income modal ─────────────────────────────────────────────────────────
 function IncomeModal({ open, onClose, onSave, initial }) {
-  const { incomeCategories } = useVocabulary()
-  const sourceList = incomeCategories.length ? incomeCategories : INCOME_CATEGORY_FALLBACK
-  const empty = { date: new Date().toISOString().slice(0, 10), description: '', category: sourceList[0] ?? '', amount: '', account: 'HDFC' }
+  const { incomeCategories, incomeCategoryObjects } = useVocabulary()
+  const empty = { date: new Date().toISOString().slice(0, 10), description: '', category: incomeCategories[0] ?? '', amount: '', account: 'HDFC' }
   const [form, setForm] = useState(empty)
   useEffect(() => { setForm(initial ? { ...initial, amount: String(initial.amount), account: initial.account ?? 'HDFC' } : empty) }, [open, initial])
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
   const valid = form.date && form.description.trim() && +form.amount > 0
+  const noCategories = incomeCategories.length === 0
   return (
     <Modal open={open} onClose={onClose} title={initial ? 'Edit income' : 'Add income'}>
-      <FormField label="Date"><PInput type="date" value={form.date} onChange={e => set('date', e.target.value)} /></FormField>
-      <FormField label="Description"><PInput value={form.description} onChange={e => set('description', e.target.value)} placeholder="e.g. Monthly Salary" /></FormField>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-        <FormField label="Category"><PSelect value={form.category} onChange={e => set('category', e.target.value)} options={sourceList} /></FormField>
-        <FormField label="Amount (₹)"><PInput type="number" value={form.amount} onChange={e => set('amount', e.target.value)} placeholder="0" /></FormField>
-      </div>
-      <FormField label="Income Destination"><PSelect value={form.account} onChange={e => set('account', e.target.value)} options={ACCOUNTS} /></FormField>
-      <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 6 }}>
-        <Btn variant="ghost2" onClick={onClose}>Cancel</Btn>
-        <Btn onClick={() => { if (valid) { onSave({ ...form, amount: +form.amount }); onClose() } }} disabled={!valid}>
-          {initial ? 'Update' : 'Add income'}
-        </Btn>
-      </div>
+      {noCategories && !initial ? (
+        <div style={{ padding: '24px 20px', textAlign: 'center' }}>
+          <div style={{ fontSize: 36, marginBottom: 12 }}>⚙️</div>
+          <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--text)', marginBottom: 6 }}>Set up income categories first</div>
+          <div style={{ fontSize: 13, color: 'var(--text-2)', lineHeight: 1.6, marginBottom: 20 }}>Add income categories in Settings before recording income.</div>
+          <Btn onClick={onClose}>Go to Settings</Btn>
+        </div>
+      ) : (
+        <>
+          <FormField label="Date"><PInput type="date" value={form.date} onChange={e => set('date', e.target.value)} /></FormField>
+          <FormField label="Description"><PInput value={form.description} onChange={e => set('description', e.target.value)} placeholder="e.g. Monthly Salary" /></FormField>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <FormField label="Category">
+              <PSelect value={form.category} onChange={e => set('category', e.target.value)}
+                options={[{ value: '', label: 'Select…' }, ...incomeCategoryObjects.map(c => ({ value: c.label ?? c, label: `${c.emoji ?? ''} ${c.label ?? c}`.trim() }))]} />
+            </FormField>
+            <FormField label="Amount (₹)"><PInput type="number" value={form.amount} onChange={e => set('amount', e.target.value)} placeholder="0" /></FormField>
+          </div>
+          <FormField label="Income Destination"><PSelect value={form.account} onChange={e => set('account', e.target.value)} options={ACCOUNTS} /></FormField>
+          <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 6 }}>
+            <Btn variant="ghost2" onClick={onClose}>Cancel</Btn>
+            <Btn onClick={() => { if (valid) { onSave({ ...form, amount: +form.amount }); onClose() } }} disabled={!valid}>
+              {initial ? 'Update' : 'Add income'}
+            </Btn>
+          </div>
+        </>
+      )}
     </Modal>
   )
 }
@@ -195,6 +209,24 @@ function CategoryChips({ breakdown, total, activeCat, onSelect }) {
   )
 }
 
+// ─── Current bank balance chip (live: reflects income + expenses) ──────────
+function BankChip({ label, value }) {
+  return (
+    <div style={{
+      flex: '1 1 150px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3,
+      padding: '11px 14px', borderRadius: 12,
+      background: 'var(--surface-2)', border: '1px solid var(--border)',
+    }}>
+      <span style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+        {label} balance
+      </span>
+      <span className="mono" style={{ fontSize: 17, fontWeight: 800, letterSpacing: '-0.01em', whiteSpace: 'nowrap', color: value < 0 ? 'var(--danger)' : 'var(--text)' }}>
+        {fmtINR(value)}
+      </span>
+    </div>
+  )
+}
+
 // ─── Inline filter bar (search + month + category + mode) ─────────────────
 function InlineFilters({ months, filters, onChange, categories, paymentModes }) {
   const [open, setOpen] = useState(false)
@@ -261,7 +293,7 @@ function IncomeRow({ row, onEdit, onDelete }) {
       </td>
       <td style={{ padding: '12px 14px' }}><Badge category={row.category} /></td>
       <td style={{ padding: '12px 14px', fontSize: 12.5, color: 'var(--text-2)', fontWeight: 500 }}>{row.account ?? 'HDFC'}</td>
-      <td className="mono" style={{ padding: '12px 14px', textAlign: 'right', fontSize: 13, fontWeight: 700, color: '#607469', whiteSpace: 'nowrap' }}>+{fmtINR(row.amount)}</td>
+      <td className="mono" style={{ padding: '12px 14px', textAlign: 'right', fontSize: 13, fontWeight: 700, color: 'var(--accent-deep)', whiteSpace: 'nowrap' }}>+{fmtINR(row.amount)}</td>
       <td style={{ padding: '10px 10px', minWidth: 72 }}>
         <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', opacity: hov ? 1 : 0, transition: 'opacity 0.18s' }}>
           <IconBtn tone="ghost" label="Edit" onClick={onEdit}><Icon.edit size={15} strokeWidth={2} /></IconBtn>
@@ -284,14 +316,14 @@ function IncomeCard({ row, onEdit, onDelete }) {
           {catEmoji(row.category)}
         </span>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 14.5, fontWeight: 600, color: '#2a2c2b', letterSpacing: '-0.01em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{row.description}</div>
+          <div style={{ fontSize: 14.5, fontWeight: 600, color: 'var(--text)', letterSpacing: '-0.01em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{row.description}</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 3, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 11.5, color: 'var(--text-2)' }}>{fmtDate(row.date)}</span>
             <Badge category={row.category} />
             <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--accent-deep)', background: 'var(--accent-light)', padding: '1px 8px', borderRadius: 6 }}>{row.account ?? 'HDFC'}</span>
           </div>
         </div>
-        <span className="mono" style={{ fontSize: 15, fontWeight: 700, color: '#607469', whiteSpace: 'nowrap', flexShrink: 0 }}>+{fmtINR(row.amount)}</span>
+        <span className="mono" style={{ fontSize: 15, fontWeight: 700, color: 'var(--accent-deep)', whiteSpace: 'nowrap', flexShrink: 0 }}>+{fmtINR(row.amount)}</span>
       </div>
       <div style={{ display: 'flex', gap: 8 }}>
         <WideActionBtn tone="ghost" icon={<Icon.edit size={15} strokeWidth={2} />} onClick={onEdit}>Edit</WideActionBtn>
@@ -331,6 +363,16 @@ export default function Transactions() {
   const primaryBank = getPrimaryBank(settings)
   const secondaryBank = getSecondaryBank(settings)
 
+  // Current (live) balance of every bank, from the latest ledger row — which
+  // carries the running balance after all income + expenses, not month-scoped.
+  const [bankBal, setBankBal] = useState({ primary: null, secondary: null })
+  const loadBankBalances = () => {
+    get('/expenses', { with_balance: 1, page: 1, limit: 1 }).then(d => {
+      const row = (d?.rows ?? [])[0] ?? {}
+      setBankBal({ primary: row.account_bal ?? null, secondary: row.sbi_bal ?? null })
+    }).catch(() => {})
+  }
+
   const loadIncome = () => {
     setIncLoading(true)
     get('/income').then(setIncome).catch(() => {}).finally(() => setIncLoading(false))
@@ -340,6 +382,10 @@ export default function Transactions() {
     get('/analytics/available-months').then(setMonths).catch(() => {})
     loadIncome()
   }, [])
+
+  // Refresh bank balances whenever the expense set changes (add / edit / delete
+  // / income change all reload `rows`), so the figures stay live.
+  useEffect(loadBankBalances, [rows])
 
   const loadSummary = () => {
     if (expFilters.month) get(`/analytics/summary/${expFilters.month}`).then(setSummary).catch(() => {})
@@ -479,6 +525,14 @@ export default function Transactions() {
                   )}
                 </div>
               </div>
+
+              {/* Current bank balances — live across income + expenses */}
+              {(bankBal.primary != null || bankBal.secondary != null) && (
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', padding: bp.isMobile ? '12px 14px' : '14px 24px', borderBottom: '1px solid var(--border)' }}>
+                  {bankBal.primary != null && <BankChip label={primaryBank} value={bankBal.primary} />}
+                  {bankBal.secondary != null && <BankChip label={secondaryBank} value={bankBal.secondary} />}
+                </div>
+              )}
 
               {/* Filters inside card */}
               <div style={{ padding: bp.isMobile ? '12px 14px' : '12px 20px', borderBottom: '1px solid var(--border)' }}>

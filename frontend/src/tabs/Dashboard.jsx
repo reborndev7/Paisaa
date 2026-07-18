@@ -54,6 +54,7 @@ export default function Dashboard({ user, setPage }) {
   const [trend, setTrend]     = useState([])
   const [recent, setRecent]   = useState([])
   const [loading, setLoading] = useState(true)
+  const [netWorth, setNetWorth] = useState(null)  // banks + investments, "now"
   const bp = useBreakpoint()
   const isMobile = bp.isMobile
   const isTablet = bp.isTablet
@@ -94,6 +95,26 @@ export default function Dashboard({ user, setPage }) {
     return () => { document.removeEventListener('visibilitychange', onVisible); clearInterval(timer) }
   }, [loadDashboard])
 
+  // Net worth = current bank balances (HDFC + SBI) + investment portfolio.
+  // A point-in-time "now" figure, independent of the month selector below.
+  // The latest ledger row carries the live running balances (income + expenses).
+  useEffect(() => {
+    const loadNetWorth = () => Promise.all([
+      get('/expenses', { with_balance: 1, page: 1, limit: 1 }).catch(() => ({ rows: [] })),
+      get('/investments/mf').catch(() => []),
+      get('/investments/stocks').catch(() => []),
+    ]).then(([latest, mf, stocks]) => {
+      const row  = (latest?.rows ?? [])[0] ?? {}
+      const hdfc = row.account_bal ?? 0
+      const sbi  = row.sbi_bal ?? 0
+      const inv  = [...(mf ?? []), ...(stocks ?? [])].reduce((s, h) => s + (h.current_value ?? 0), 0)
+      setNetWorth(hdfc + sbi + inv)
+    }).catch(() => {})
+    loadNetWorth()
+    const timer = setInterval(loadNetWorth, 60_000)
+    return () => clearInterval(timer)
+  }, [])
+
   const catData = (summary?.category_breakdown ?? []).map(c => ({ category: c.category, amount: c.total ?? c.amount ?? 0 }))
   const closing = summary?.balance?.closing_bal ?? 0
   const income  = summary?.total_income ?? 0
@@ -122,9 +143,9 @@ export default function Dashboard({ user, setPage }) {
       {/* Balance + month nav */}
       <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', alignItems: isMobile ? 'stretch' : 'flex-end', justifyContent: 'space-between', gap: 16 }}>
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 13.5, color: 'var(--text-2)', fontWeight: 500 }}>Total Net Balance</div>
-          <div className="font-display" style={{ fontSize: 'clamp(34px, 7vw, 52px)', fontWeight: 800, letterSpacing: '-0.04em', lineHeight: 1.05, color: closing < 0 ? 'var(--danger)' : 'var(--text)', marginTop: 4 }}>
-            {loading ? '—' : fmtINRCompact(closing)}
+          <div style={{ fontSize: 13.5, color: 'var(--text-2)', fontWeight: 500 }}>Total Net Worth</div>
+          <div className="font-display" style={{ fontSize: 'clamp(34px, 7vw, 52px)', fontWeight: 800, letterSpacing: '-0.04em', lineHeight: 1.05, color: (netWorth ?? 0) < 0 ? 'var(--danger)' : 'var(--text)', marginTop: 4 }}>
+            {netWorth == null ? '—' : fmtINRCompact(netWorth)}
           </div>
         </div>
         <MonthNav months={months} month={month} setMonth={setMonth} full={isMobile} />

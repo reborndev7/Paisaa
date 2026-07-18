@@ -2,7 +2,8 @@ import { useState, useRef } from 'react'
 import { fmtMonthKey } from '../../utils/formatters.js'
 import { Card, CardTitle, PSelect, Btn } from '../ui.jsx'
 import { Icon, CoinSpinner } from '../icons.jsx'
-import { upload } from '../../api/client.js'
+import { upload, post } from '../../api/client.js'
+import { refreshVocabulary } from '../../hooks/useVocabulary.js'
 
 function fmtINRCompact(n) {
   const v = Math.abs(n ?? 0)
@@ -44,6 +45,14 @@ export function ImportExport({ months = [], onImported }) {
       const result = await upload('/import/excel', file, { params: { overwrite: 1 } })
       setStatus({ kind: 'success', result })
       onImported?.()
+      // After import: ask AI to assign emojis to any newly imported categories
+      if (result.expenseCategories?.length) {
+        post('/ai/suggest-category-emojis', { labels: result.expenseCategories, type: 'expense' }).catch(() => {})
+      }
+      if (result.incomeCategories?.length) {
+        post('/ai/suggest-category-emojis', { labels: result.incomeCategories, type: 'income' }).catch(() => {})
+      }
+      refreshVocabulary()
       // Force a hard refresh of summary widgets after a brief delay so users see the success state
       setTimeout(() => { window.dispatchEvent(new CustomEvent('paisaa:data-imported', { detail: result })) }, 200)
       setTimeout(() => setStatus({ kind: 'idle' }), 7000)

@@ -52,6 +52,8 @@ export function importRouter() {
         sheets: result.sheets,
         totalExpenses: Math.round(result.totalExpenses),
         totalIncome: Math.round(result.totalIncome),
+        expenseCategories: result.expenseCategories ?? [],
+        incomeCategories:  result.incomeCategories  ?? [],
         filename: req.file.originalname,
       })
     } catch (e) {

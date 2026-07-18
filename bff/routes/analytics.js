@@ -237,21 +237,28 @@ export function analyticsRouter() {
   // Useful for filter UIs and add-expense forms.
   r.get('/vocabulary', (req, res) => {
     const db = req.db
-    const expenseCategories = db.prepare(`
-      SELECT category, COUNT(*) AS n FROM expenses
-      WHERE category IS NOT NULL AND category != ''
-      GROUP BY category ORDER BY n DESC, category ASC
-    `).all().map(r => r.category)
-    const incomeCategories = db.prepare(`
-      SELECT category, COUNT(*) AS n FROM income
-      WHERE category IS NOT NULL AND category != ''
-      GROUP BY category ORDER BY n DESC, category ASC
-    `).all().map(r => r.category)
-    const paymentModes = db.prepare(`
-      SELECT payment_mode, COUNT(*) AS n FROM expenses
-      WHERE payment_mode IS NOT NULL AND payment_mode != ''
-      GROUP BY payment_mode ORDER BY n DESC, payment_mode ASC
-    `).all().map(r => r.payment_mode)
+
+    // Custom tables are the source of truth; usage-derived values fill any gaps
+    const customExpCats  = db.prepare(`SELECT label, emoji FROM custom_categories WHERE type='expense' ORDER BY sort_order, id`).all()
+    const customIncCats  = db.prepare(`SELECT label, emoji FROM custom_categories WHERE type='income'  ORDER BY sort_order, id`).all()
+    const customModes    = db.prepare(`SELECT label, emoji FROM custom_payment_modes ORDER BY sort_order, id`).all()
+
+    const usedExpCats    = db.prepare(`SELECT DISTINCT category FROM expenses  WHERE category IS NOT NULL AND category != ''`).all().map(r => r.category)
+    const usedIncCats    = db.prepare(`SELECT DISTINCT category FROM income    WHERE category IS NOT NULL AND category != ''`).all().map(r => r.category)
+    const usedModes      = db.prepare(`SELECT DISTINCT payment_mode FROM expenses WHERE payment_mode IS NOT NULL AND payment_mode != ''`).all().map(r => r.payment_mode)
+
+    // If the user has configured custom categories/modes, use only those.
+    // Fall back to usage-derived values only when no custom entries exist yet.
+    const expenseCategories = customExpCats.length
+      ? customExpCats
+      : usedExpCats.map(l => ({ label: l, emoji: '📦' }))
+    const incomeCategories = customIncCats.length
+      ? customIncCats
+      : usedIncCats.map(l => ({ label: l, emoji: '💰' }))
+    const paymentModes = customModes.length
+      ? customModes
+      : usedModes.map(l => ({ label: l, emoji: '💳' }))
+
     res.json({ expenseCategories, incomeCategories, paymentModes })
   })
 
