@@ -46,7 +46,7 @@ export function LoginScreen() {
   if (isMobile) {
     return (
       <div style={{
-        minHeight: '100vh', background: 'var(--bg)', display: 'flex', flexDirection: 'column',
+        minHeight: '100dvh', background: 'var(--bg)', display: 'flex', flexDirection: 'column',
         padding: '32px 28px calc(28px + var(--safe-bottom))',
         animation: 'paisaaFadeIn 0.5s var(--ease-out) both',
       }}>
@@ -64,7 +64,7 @@ export function LoginScreen() {
 
   return (
     <div style={{
-      minHeight: '100vh', background: 'var(--bg)', display: 'grid',
+      minHeight: '100dvh', background: 'var(--bg)', display: 'grid',
       gridTemplateColumns: '1fr 1fr', alignItems: 'center', gap: 40,
       padding: '48px clamp(48px, 7vw, 120px)',
       animation: 'paisaaFadeIn 0.6s var(--ease-out) both',
