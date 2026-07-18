@@ -1,8 +1,47 @@
 import { useState } from 'react'
 import { fmtDate, fmtINR } from '../../utils/formatters.js'
-import { Badge, ModePill, Btn, useBreakpoint } from '../ui.jsx'
+import { Badge, ModePill, useBreakpoint, IconBtn, WideActionBtn } from '../ui.jsx'
+import { PageLoader } from '../WalletLoader.jsx'
+import { Icon } from '../icons.jsx'
+import { DateGroupHeader, catEmoji } from '../paisaa.jsx'
+import { getCategoryColor } from '../../utils/categoryColors.js'
 
-const COLS = ['Date', 'Description', 'Category', 'Mode', 'Amount', 'Account', 'SBI', 'Credit Dues', '']
+// "Today, 14 October" / "Yesterday, 13 October" / "12 October 2025"
+function dateGroupLabel(iso) {
+  if (!iso) return ''
+  const d = new Date(iso + 'T00:00:00')
+  const today = new Date(); today.setHours(0, 0, 0, 0)
+  const diff = Math.round((today - d) / 86400000)
+  const long = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'long' })
+  if (diff === 0) return `Today, ${long}`
+  if (diff === 1) return `Yesterday, ${long}`
+  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })
+}
+
+// Group consecutive rows by date, preserving order.
+function groupByDate(rows) {
+  const out = []
+  let cur = null
+  for (const r of rows) {
+    if (!cur || cur.date !== r.date) { cur = { date: r.date, label: dateGroupLabel(r.date), rows: [] }; out.push(cur) }
+    cur.rows.push(r)
+  }
+  return out
+}
+
+// Figma-style colored mode pill
+function FigmaModePill({ mode }) {
+  if (!mode) return null
+  const lower = mode.toLowerCase()
+  let cls = 'pill-default'
+  if (lower.includes('upi')) cls = 'pill-upi'
+  else if (lower.includes('credit') || lower.includes('cc') || lower.includes('jupiter') || lower.includes('scapia') || lower.includes('rupay')) cls = 'pill-credit'
+  else if (lower.includes('atm')) cls = 'pill-atm'
+  else if (lower.includes('cash') || lower.includes('deposit') || lower.includes('neft') || lower.includes('imps')) cls = 'pill-bank'
+  return <span className={`mode-pill ${cls}`}>{mode}</span>
+}
+
+const BASE_COLS = ['Date', 'Description', 'Category', 'Mode', 'Amount', '__PRI__', '__SEC__', 'Credit Dues', '']
 
 // Format INR with exactly 2 decimal places — matches the xlsx sheet's precision.
 function fmtINR2(n) {
@@ -12,17 +51,11 @@ function fmtINR2(n) {
   }).format(n)
 }
 
-export function ExpenseTable({ rows = [], onEdit, onDelete, loading, hasSbi: hasSbiProp }) {
+export function ExpenseTable({ rows = [], onEdit, onDelete, loading, hasSbi: hasSbiProp, primaryBank = 'HDFC', secondaryBank = 'SBI', creditGroups = [] }) {
   const { isMobile } = useBreakpoint()
 
   if (loading) {
-    return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {Array.from({ length: 8 }).map((_, i) => (
-          <div key={i} className="skeleton" style={{ height: isMobile ? 92 : 56, borderRadius: 14 }} />
-        ))}
-      </div>
-    )
+    return <PageLoader minHeight={240} />
   }
 
   // Detect whether the rows carry the enriched fields (when a month filter is active)
@@ -35,40 +68,44 @@ export function ExpenseTable({ rows = [], onEdit, onDelete, loading, hasSbi: has
     if (rows.length === 0) {
       return (
         <div style={{
-          borderRadius: 18, border: '1px solid var(--border)', background: '#fff',
+          borderRadius: 18, border: '1px solid var(--border)', background: 'var(--surface)',
           padding: '48px 20px', textAlign: 'center', color: 'var(--text-3)', fontSize: 14,
         }}>No expenses match these filters</div>
       )
     }
     return (
-      <div className="stagger-list" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {rows.map(row => (
-          <ExpCard key={row.id} row={row} showBalance={hasBalance}
-            onEdit={() => onEdit(row)} onDelete={() => onDelete(row.id)} />
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {groupByDate(rows).map(group => (
+          <div key={group.date} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <DateGroupHeader label={group.label} />
+            <div className="stagger-list" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {group.rows.map(row => (
+                <ExpCard key={row.id} row={row} showBalance={hasBalance}
+                  onEdit={() => onEdit(row)} onDelete={() => onDelete(row.id)} />
+              ))}
+            </div>
+          </div>
         ))}
       </div>
     )
   }
 
+  const COLS = BASE_COLS.map(c => c === '__PRI__' ? primaryBank : c === '__SEC__' ? secondaryBank : c)
   const cols = hasBalance
-    ? (hasSbi ? COLS : COLS.filter(c => c !== 'SBI'))
-    : COLS.filter(c => c !== 'Account' && c !== 'SBI' && c !== 'Credit Dues')
+    ? (hasSbi ? COLS : COLS.filter(c => c !== secondaryBank))
+    : COLS.filter(c => c !== primaryBank && c !== secondaryBank && c !== 'Credit Dues')
 
   return (
-    <div style={{
-      borderRadius: 20, border: '1px solid var(--border)', overflow: 'hidden',
-      background: '#fff', minWidth: 0, boxShadow: 'var(--shadow-xs)',
-    }}>
-      <div style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: hasBalance ? (hasSbi ? 1060 : 920) : 700 }}>
+    <div style={{ minWidth: 0, overflowX: 'auto' }}>
+      <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: hasBalance ? (hasSbi ? 900 : 780) : 580 }}>
           <thead>
             <tr style={{ background: 'var(--surface-2)', borderBottom: '1px solid var(--border)' }}>
               {cols.map((h, i) => (
                 <th key={h || `c-${i}`} className="mono" style={{
-                  padding: '14px 18px',
-                  textAlign: ['Amount', 'Account', 'SBI', 'Credit Dues'].includes(h) ? 'right' : 'left',
-                  fontSize: 10.5, fontWeight: 700,
-                  color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.18em',
+                  padding: '11px 14px',
+                  textAlign: ['Amount', primaryBank, secondaryBank, 'Credit Dues'].includes(h) ? 'right' : 'left',
+                  fontSize: 10, fontWeight: 700,
+                  color: '#6c6e6d', textTransform: 'uppercase', letterSpacing: '0.14em',
                   whiteSpace: 'nowrap',
                 }}>{h}</th>
               ))}
@@ -79,22 +116,21 @@ export function ExpenseTable({ rows = [], onEdit, onDelete, loading, hasSbi: has
               <tr><td colSpan={cols.length} style={{ padding: '56px', textAlign: 'center', color: 'var(--text-3)', fontSize: 14 }}>No expenses match these filters</td></tr>
             ) : (
               rows.map(row => (
-                <ExpRow key={row.id} row={row} showBalance={hasBalance} showSbi={hasSbi}
+                <ExpRow key={row.id} row={row} showBalance={hasBalance} showSbi={hasSbi} creditGroups={creditGroups}
                   onEdit={() => onEdit(row)} onDelete={() => onDelete(row.id)} />
               ))
             )}
           </tbody>
         </table>
-      </div>
     </div>
   )
 }
 
-function ExpRow({ row, showBalance, showSbi, onEdit, onDelete }) {
+function ExpRow({ row, showBalance, showSbi, onEdit, onDelete, creditGroups = [] }) {
   const [hov, setHov] = useState(false)
   const isSelfTransfer = row.row_type === 'self_transfer'
   const accountColor = row.account_bal == null ? 'var(--text-3)'
-    : isSelfTransfer ? '#1a7bbf'
+    : isSelfTransfer ? 'var(--dot-blue)'
     : row.account_bal < 0 ? 'var(--danger)' : 'var(--text)'
   const creditDues   = row.credit_dues_total ?? 0
   const creditColor  = creditDues === 0 ? 'var(--text-3)' : creditDues > 50000 ? 'var(--danger)' : creditDues > 20000 ? 'var(--warning)' : 'var(--accent)'
@@ -103,54 +139,59 @@ function ExpRow({ row, showBalance, showSbi, onEdit, onDelete }) {
     <tr onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
       style={{
         borderBottom: '1px solid var(--border-soft)',
-        background: hov ? 'var(--surface-2)' : '#fff',
+        background: hov ? 'var(--surface-2)' : 'transparent',
         transition: 'background 0.18s var(--ease-liquid)',
       }}>
-      <td className="mono" style={{ padding: '13px 18px', fontSize: 12, color: 'var(--text-2)', whiteSpace: 'nowrap', letterSpacing: '0.02em' }}>{fmtDate(row.date)}</td>
-      <td style={{ padding: '13px 18px', fontSize: 14, color: 'var(--text)', fontWeight: 500, maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', letterSpacing: '-0.005em' }}>{row.description}</td>
-      <td style={{ padding: '13px 18px' }}><Badge category={row.category} /></td>
-      <td style={{ padding: '13px 18px' }}>
-        {isSelfTransfer
-          ? <span style={{ padding: '2px 9px', borderRadius: 999, fontSize: 11, fontWeight: 600, background: '#e8f4fd', color: '#1a5c8a', whiteSpace: 'nowrap' }}>HDFC → SBI</span>
-          : <ModePill mode={row.payment_mode} />}
+      <td className="mono" style={{ padding: '12px 14px', fontSize: 12, color: 'var(--text-2)', whiteSpace: 'nowrap', letterSpacing: '0.02em' }}>{fmtDate(row.date)}</td>
+      <td style={{ padding: '12px 12px', maxWidth: 220 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span style={{ width: 26, height: 26, borderRadius: 8, background: `${getCategoryColor(row.category)}18`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, flexShrink: 0 }}>{catEmoji(row.category)}</span>
+          <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', letterSpacing: '-0.005em' }}>{row.description}</span>
+        </div>
       </td>
-      <td className="mono" style={{ padding: '13px 18px', textAlign: 'right', fontSize: 14.5, fontWeight: 700, color: isSelfTransfer ? '#1a7bbf' : 'var(--text)', whiteSpace: 'nowrap', letterSpacing: '-0.005em', fontVariantNumeric: 'tabular-nums' }}>
+      <td style={{ padding: '12px 14px' }}><Badge category={row.category} /></td>
+      <td style={{ padding: '12px 14px' }}>
+        {isSelfTransfer
+          ? <span className="mode-pill pill-upi" style={{ whiteSpace: 'nowrap' }}>HDFC → SBI</span>
+          : <FigmaModePill mode={row.payment_mode} />}
+      </td>
+      <td className="mono" style={{ padding: '12px 14px', textAlign: 'right', fontSize: 13, fontWeight: 700, color: isSelfTransfer ? 'var(--dot-blue)' : 'var(--text)', whiteSpace: 'nowrap', letterSpacing: '-0.005em', fontVariantNumeric: 'tabular-nums' }}>
         {fmtINR2(row.amount)}
       </td>
 
       {showBalance && (
         <>
-          <td className="mono" style={{ padding: '13px 18px', textAlign: 'right', fontSize: 13.5, fontWeight: 600, color: accountColor, whiteSpace: 'nowrap', letterSpacing: '-0.003em', fontVariantNumeric: 'tabular-nums' }}>
+          <td className="mono" style={{ padding: '12px 14px', textAlign: 'right', fontSize: 12.5, fontWeight: 600, color: accountColor, whiteSpace: 'nowrap', letterSpacing: '-0.003em', fontVariantNumeric: 'tabular-nums' }}>
             {row.account_bal == null ? '—' : fmtINR2(row.account_bal)}
           </td>
           {showSbi && (
-            <td className="mono" style={{ padding: '13px 18px', textAlign: 'right', fontSize: 13.5, fontWeight: 600, color: row.sbi_bal == null ? 'var(--text-3)' : '#1a5c8a', whiteSpace: 'nowrap', letterSpacing: '-0.003em', fontVariantNumeric: 'tabular-nums' }}>
+            <td className="mono" style={{ padding: '12px 14px', textAlign: 'right', fontSize: 12.5, fontWeight: 600, color: row.sbi_bal == null ? 'var(--text-3)' : 'var(--dot-blue)', whiteSpace: 'nowrap', letterSpacing: '-0.003em', fontVariantNumeric: 'tabular-nums' }}>
               {row.sbi_bal == null ? '—' : fmtINR2(row.sbi_bal)}
             </td>
           )}
-          <td style={{ padding: '13px 18px', textAlign: 'right', whiteSpace: 'nowrap' }}
-              title={`HDFC: ${fmtINR2(row.credit_dues_hdfc || 0)}  ·  Scapia: ${fmtINR2(row.credit_dues_scapia || 0)}`}>
+          <td style={{ padding: '12px 14px', textAlign: 'right', whiteSpace: 'nowrap' }}
+              title={creditGroups.map(g => `${g.label}: ${fmtINR2(row[`credit_dues_${g.key}`] || 0)}`).join('  ·  ')}>
             <span className="mono" style={{
               fontSize: 13.5, fontWeight: 600, color: creditColor,
               letterSpacing: '-0.003em', fontVariantNumeric: 'tabular-nums',
             }}>
               {creditDues === 0 ? '—' : fmtINR2(creditDues)}
             </span>
-            {creditDues > 0 && (
-              <div className="mono" style={{ marginTop: 2, fontSize: 9.5, fontWeight: 500, color: 'var(--text-3)', letterSpacing: '0.04em' }}>
-                {(row.credit_dues_hdfc ?? 0) > 0 && <span>H {fmtCompact(row.credit_dues_hdfc)}</span>}
-                {(row.credit_dues_hdfc ?? 0) > 0 && (row.credit_dues_scapia ?? 0) > 0 && <span> · </span>}
-                {(row.credit_dues_scapia ?? 0) > 0 && <span>S {fmtCompact(row.credit_dues_scapia)}</span>}
+            {creditDues > 0 && creditGroups.length > 0 && (
+              <div className="mono" style={{ marginTop: 2, fontSize: 9.5, fontWeight: 500, color: 'var(--text-3)', letterSpacing: '0.04em', display: 'flex', gap: 4, justifyContent: 'flex-end', flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
+                {creditGroups.filter(g => (row[`credit_dues_${g.key}`] ?? 0) > 0).map((g, i, arr) => (
+                  <span key={g.key}>{g.label[0]} {fmtCompact(row[`credit_dues_${g.key}`])}{i < arr.length - 1 ? ' ·' : ''}</span>
+                ))}
               </div>
             )}
           </td>
         </>
       )}
 
-      <td style={{ padding: '11px 14px', textAlign: 'right', minWidth: 130 }}>
+      <td style={{ padding: '10px 10px', textAlign: 'right', minWidth: 72 }}>
         <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', opacity: hov ? 1 : 0, transition: 'opacity 0.18s' }}>
-          <Btn size="sm" variant="ghost" onClick={onEdit}>Edit</Btn>
-          <Btn size="sm" variant="danger" onClick={onDelete}>Del</Btn>
+          <IconBtn tone="ghost" label="Edit" onClick={onEdit}><Icon.edit size={15} strokeWidth={2} /></IconBtn>
+          <IconBtn tone="danger" label="Delete" onClick={onDelete}><Icon.trash size={15} strokeWidth={2} /></IconBtn>
         </div>
       </td>
     </tr>
@@ -165,7 +206,7 @@ function ExpCard({ row, showBalance, onEdit, onDelete }) {
 
   return (
     <div style={{
-      background: '#fff', border: '1px solid var(--border)', borderRadius: 16,
+      background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 16,
       boxShadow: 'var(--shadow-xs)', padding: '13px 15px',
       display: 'flex', flexDirection: 'column', gap: 9,
     }}>
@@ -216,10 +257,10 @@ function ExpCard({ row, showBalance, onEdit, onDelete }) {
         </div>
       )}
 
-      {/* Actions — always visible (no hover on touch) */}
-      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-        <Btn size="sm" variant="ghost" onClick={onEdit}>Edit</Btn>
-        <Btn size="sm" variant="danger" onClick={onDelete}>Del</Btn>
+      {/* Actions — always visible (no hover on touch), full-width + labelled */}
+      <div style={{ display: 'flex', gap: 8, marginTop: 2 }}>
+        <WideActionBtn tone="ghost" icon={<Icon.edit size={16} strokeWidth={2} />} onClick={onEdit}>Edit</WideActionBtn>
+        <WideActionBtn tone="danger" icon={<Icon.trash size={16} strokeWidth={2} />} onClick={onDelete}>Delete</WideActionBtn>
       </div>
     </div>
   )

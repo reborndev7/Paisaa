@@ -139,7 +139,7 @@ export default function Expenses() {
           eyebrow="HDFC → SBI"
           title="Self Transfers"
           action={
-            <Btn onClick={openAddTransfer} style={{ background: 'linear-gradient(135deg,#1a7bbf 0%,#2496d8 100%)', color: '#fff', border: 'none' }}>
+            <Btn onClick={openAddTransfer} style={{ background: 'linear-gradient(135deg,#1a7bbf 0%,#2496d8 100%)', color: 'var(--on-accent)', border: 'none' }}>
               <Icon.plus size={14} strokeWidth={2.4} /> Transfer
             </Btn>
           }
@@ -295,7 +295,7 @@ function SelfTransferTable({ rows = [], onEdit, onDelete }) {
     return (
       <div style={{
         borderRadius: 20, border: '1px solid var(--border)',
-        background: '#fff', padding: '40px 24px',
+        background: 'var(--surface)', padding: '40px 24px',
         textAlign: 'center', color: 'var(--text-3)', fontSize: 14,
         boxShadow: 'var(--shadow-xs)',
       }}>
@@ -304,7 +304,7 @@ function SelfTransferTable({ rows = [], onEdit, onDelete }) {
     )
   }
   return (
-    <div style={{ borderRadius: 20, border: '1px solid var(--border)', overflow: 'hidden', background: '#fff', boxShadow: 'var(--shadow-xs)' }}>
+    <div style={{ borderRadius: 20, border: '1px solid var(--border)', overflow: 'hidden', background: 'var(--surface)', boxShadow: 'var(--shadow-xs)' }}>
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 560 }}>
           <thead>
@@ -325,7 +325,7 @@ function SelfTransferTable({ rows = [], onEdit, onDelete }) {
                 onMouseLeave={() => setHovId(null)}
                 style={{
                   borderBottom: '1px solid var(--border-soft)',
-                  background: hovId === row.id ? 'var(--surface-2)' : '#fff',
+                  background: hovId === row.id ? 'var(--surface-2)' : 'var(--on-accent)',
                   transition: 'background 0.18s var(--ease-liquid)',
                 }}>
                 <td className="mono" style={{ padding: '13px 18px', fontSize: 12, color: 'var(--text-2)', whiteSpace: 'nowrap' }}>{fmtDate(row.date)}</td>

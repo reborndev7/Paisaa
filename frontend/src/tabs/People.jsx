@@ -1,8 +1,11 @@
 import { useState, useEffect, useCallback } from 'react'
 import { get, post, del } from '../api/client.js'
-import { fmtINR } from '../utils/formatters.js'
+import { fmtINR, fmtINRCompact } from '../utils/formatters.js'
 import { useToast } from '../hooks/useToast.js'
 import { AutocompleteInput } from '../components/AutocompleteInput.jsx'
+import { PageHero, StatCards } from '../components/PageHero.jsx'
+import { SubTabs } from '../components/ui.jsx'
+import { PageLoader } from '../components/WalletLoader.jsx'
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 const today = () => new Date().toISOString().slice(0, 10)
@@ -32,8 +35,7 @@ function Pill({ children, color = 'var(--accent-light)', textColor = 'var(--acce
 function Card({ children, style = {} }) {
   return (
     <div style={{
-      background: 'rgba(255,255,255,0.75)',
-      backdropFilter: 'blur(12px)',
+      background: 'var(--surface)',
       border: '1px solid var(--border)',
       borderRadius: 18,
       padding: '18px 20px',
@@ -48,14 +50,14 @@ function Modal({ title, onClose, children }) {
   return (
     <div style={{
       position: 'fixed', inset: 0, zIndex: 1000,
-      background: 'rgba(20,16,42,0.45)', backdropFilter: 'blur(4px)',
+      background: 'rgba(42,44,43,0.45)', backdropFilter: 'blur(4px)',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
       padding: 16,
     }} onClick={e => e.target === e.currentTarget && onClose()}>
       <div style={{
         background: 'var(--surface)', borderRadius: 22,
         width: '100%', maxWidth: 480,
-        boxShadow: '0 24px 60px -12px rgba(20,16,42,0.35)',
+        boxShadow: '0 24px 60px -12px rgba(42,44,43,0.35)',
         border: '1px solid var(--border)',
         overflow: 'hidden',
       }}>
@@ -88,74 +90,69 @@ function LoanCard({ loan, onSettle, onDelete, onPartialSettle }) {
   const isLent = loan.direction === 'lent'
   const amtPaid = loan.amount_paid ?? 0
   const remaining = loan.remaining ?? loan.amount
-  const hasPartial = amtPaid > 0 && !loan.settled
-  const pct = Math.min(100, Math.round((amtPaid / loan.amount) * 100))
+  const pct = Math.min(100, loan.amount > 0 ? Math.round((amtPaid / loan.amount) * 100) : 0)
+  const displayAmt = remaining
   return (
-    <Card style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
-      <div style={{
-        width: 40, height: 40, borderRadius: 12, flexShrink: 0,
-        background: isLent ? 'rgba(34,197,94,0.12)' : 'rgba(239,68,68,0.10)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        fontSize: 18,
-      }}>
-        {isLent ? '↑' : '↓'}
-      </div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span style={{ fontWeight: 700, fontSize: 15, color: 'var(--text)' }}>{loan.person}</span>
-          <Pill
-            color={isLent ? 'rgba(34,197,94,0.12)' : 'rgba(239,68,68,0.10)'}
-            textColor={isLent ? '#16a34a' : '#dc2626'}
-          >
+    <Card style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+          <div style={{
+            width: 36, height: 36, borderRadius: 10, flexShrink: 0,
+            background: isLent ? 'rgba(143,168,155,0.15)' : 'rgba(233,197,178,0.3)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16,
+          }}>
+            {isLent ? '↑' : '↓'}
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--text)', letterSpacing: '-0.01em' }}>{loan.person}</div>
+            <div style={{ fontSize: 12, color: 'var(--text-2)', marginTop: 1 }}>
+              {loan.description || loan.date}
+              {loan.description && <span style={{ color: 'var(--text-3)' }}> · {loan.date}</span>}
+            </div>
+          </div>
+        </div>
+        <div style={{ textAlign: 'right', flexShrink: 0 }}>
+          <div style={{ fontSize: 12, fontWeight: 600, color: isLent ? 'var(--accent)' : 'var(--warning)', marginBottom: 2 }}>
             {isLent ? 'owes you' : 'you owe'}
-          </Pill>
-        </div>
-        {loan.description && (
-          <div style={{ fontSize: 12, color: 'var(--text-2)', marginTop: 2 }}>{loan.description}</div>
-        )}
-        <div style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 3 }}>{loan.date}</div>
-        {hasPartial && (
-          <div style={{ marginTop: 8 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-2)', marginBottom: 4 }}>
-              <span>{fmtINR(amtPaid)} paid</span>
-              <span style={{ color: '#f59e0b', fontWeight: 600 }}>{fmtINR(remaining)} left</span>
-            </div>
-            <div style={{ height: 4, borderRadius: 99, background: 'var(--border)', overflow: 'hidden' }}>
-              <div style={{ height: '100%', width: `${pct}%`, background: isLent ? '#16a34a' : '#dc2626', borderRadius: 99, transition: 'width 0.3s' }} />
-            </div>
           </div>
-        )}
+          <div className="font-display" style={{
+            fontWeight: 800, fontSize: 20, letterSpacing: '-0.025em',
+            color: 'var(--text)', fontVariantNumeric: 'tabular-nums',
+          }}>
+            {fmtINR(displayAmt)}
+          </div>
+        </div>
       </div>
-      <div style={{ textAlign: 'right', flexShrink: 0 }}>
-        <div style={{
-          fontWeight: 800, fontSize: 17, letterSpacing: '-0.02em',
-          color: isLent ? '#16a34a' : '#dc2626',
-          fontVariantNumeric: 'tabular-nums',
-        }}>
-          {fmtINR(hasPartial ? remaining : loan.amount)}
+      {/* Progress bar */}
+      <div>
+        <div style={{ height: 6, borderRadius: 3, background: 'var(--surface-2)', overflow: 'hidden' }}>
+          <div style={{ height: '100%', width: `${pct}%`, background: isLent ? 'var(--accent)' : '#e9c5b2', borderRadius: 3, transition: 'width 0.4s' }} />
         </div>
-        {hasPartial && (
-          <div style={{ fontSize: 11, color: 'var(--text-3)', textDecoration: 'line-through', fontVariantNumeric: 'tabular-nums' }}>
-            {fmtINR(loan.amount)}
-          </div>
-        )}
-        <div style={{ display: 'flex', gap: 6, marginTop: 8, justifyContent: 'flex-end' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4, fontSize: 11, color: 'var(--text-3)' }}>
+          <span>{fmtINR(amtPaid)} paid</span>
+          <span>{fmtINR(loan.amount)} total</span>
+        </div>
+      </div>
+      <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+        {!loan.settled && (
           <button onClick={() => onPartialSettle(loan)} style={{
-            padding: '5px 10px', borderRadius: 8, fontSize: 12, fontWeight: 600,
-            border: '1px solid var(--border)', background: 'transparent', color: 'var(--accent)',
+            padding: '5px 12px', borderRadius: 8, fontSize: 12, fontWeight: 600,
+            border: '1px solid var(--border)', background: 'transparent', color: 'var(--text)',
             cursor: 'pointer',
           }}>Partial</button>
+        )}
+        {!loan.settled && (
           <button onClick={() => onSettle(loan.id)} style={{
-            padding: '5px 12px', borderRadius: 8, fontSize: 12, fontWeight: 600,
-            border: '1px solid var(--border)', background: 'var(--accent)', color: '#fff',
+            padding: '5px 14px', borderRadius: 8, fontSize: 12, fontWeight: 600,
+            border: 'none', background: 'var(--accent)', color: 'var(--on-accent)',
             cursor: 'pointer',
           }}>Settle</button>
-          <button onClick={() => onDelete(loan.id)} style={{
-            padding: '5px 10px', borderRadius: 8, fontSize: 12, fontWeight: 600,
-            border: '1px solid var(--border)', background: 'transparent', color: 'var(--text-3)',
-            cursor: 'pointer',
-          }}>✕</button>
-        </div>
+        )}
+        <button onClick={() => onDelete(loan.id)} style={{
+          padding: '5px 10px', borderRadius: 8, fontSize: 12, fontWeight: 600,
+          border: '1px solid var(--border)', background: 'transparent', color: 'var(--text-3)',
+          cursor: 'pointer',
+        }}>✕</button>
       </div>
     </Card>
   )
@@ -190,7 +187,7 @@ function PartialSettleLoanModal({ loan, onClose, onDone }) {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
           <div style={{
-            background: 'rgba(75,106,224,0.06)', borderRadius: 10, padding: '10px 14px',
+            background: 'rgba(125,149,133,0.06)', borderRadius: 10, padding: '10px 14px',
           }}>
             <div style={{ fontSize: 11, color: 'var(--text-3)', fontWeight: 600, marginBottom: 4 }}>ORIGINAL</div>
             <div style={{ fontWeight: 800, fontSize: 16, fontVariantNumeric: 'tabular-nums', color: 'var(--text)' }}>{fmtINR(loan.amount)}</div>
@@ -199,7 +196,7 @@ function PartialSettleLoanModal({ loan, onClose, onDone }) {
             background: 'rgba(245,158,11,0.07)', borderRadius: 10, padding: '10px 14px',
           }}>
             <div style={{ fontSize: 11, color: 'var(--text-3)', fontWeight: 600, marginBottom: 4 }}>REMAINING</div>
-            <div style={{ fontWeight: 800, fontSize: 16, fontVariantNumeric: 'tabular-nums', color: '#f59e0b' }}>{fmtINR(remaining)}</div>
+            <div style={{ fontWeight: 800, fontSize: 16, fontVariantNumeric: 'tabular-nums', color: 'var(--gold)' }}>{fmtINR(remaining)}</div>
           </div>
         </div>
         {(loan.amount_paid ?? 0) > 0 && (
@@ -225,7 +222,7 @@ function PartialSettleLoanModal({ loan, onClose, onDone }) {
           }}>Full remaining</button>
           <button onClick={submit} disabled={loading} style={{
             flex: 2, padding: '9px 0', borderRadius: 10, fontSize: 13, fontWeight: 700,
-            background: 'var(--accent)', color: '#fff', border: 'none', cursor: 'pointer',
+            background: 'var(--accent)', color: 'var(--on-accent)', border: 'none', cursor: 'pointer',
             opacity: loading ? 0.6 : 1,
           }}>{loading ? 'Saving…' : 'Record payment'}</button>
         </div>
@@ -279,7 +276,7 @@ function AddLoanModal({ onClose, onAdded, peopleNames = [] }) {
                 flex: 1, padding: '9px 0', borderRadius: 10, fontSize: 13, fontWeight: 600,
                 border: '1px solid var(--border)', cursor: 'pointer',
                 background: form.direction === v ? 'var(--accent)' : 'transparent',
-                color: form.direction === v ? '#fff' : 'var(--text)',
+                color: form.direction === v ? 'var(--on-accent)' : 'var(--text)',
               }}>{l}</button>
             ))}
           </div>
@@ -296,7 +293,7 @@ function AddLoanModal({ onClose, onAdded, peopleNames = [] }) {
         </div>
         <button onClick={submit} disabled={loading} style={{
           width: '100%', padding: '11px 0', borderRadius: 12, fontSize: 14, fontWeight: 700,
-          background: 'var(--accent)', color: '#fff', border: 'none', cursor: 'pointer', marginTop: 4,
+          background: 'var(--accent)', color: 'var(--on-accent)', border: 'none', cursor: 'pointer', marginTop: 4,
           opacity: loading ? 0.6 : 1,
         }}>{loading ? 'Adding…' : 'Add Loan'}</button>
       </div>
@@ -316,7 +313,7 @@ function SplitCard({ split, onSettlePart, onDelete }) {
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
         <div style={{
           width: 40, height: 40, borderRadius: 12, flexShrink: 0,
-          background: allSettled ? 'rgba(148,163,184,0.15)' : 'rgba(75,106,224,0.12)',
+          background: allSettled ? 'rgba(148,163,184,0.15)' : 'rgba(125,149,133,0.12)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           fontSize: 18,
         }}>⚖</div>
@@ -340,7 +337,7 @@ function SplitCard({ split, onSettlePart, onDelete }) {
             {fmtINR(split.total_amount)}
           </div>
           {!allSettled && pendingTotal > 0 && (
-            <div style={{ fontSize: 11, color: '#f59e0b', marginTop: 2 }}>
+            <div style={{ fontSize: 11, color: 'var(--gold)', marginTop: 2 }}>
               {fmtINR(pendingTotal)} pending
             </div>
           )}
@@ -365,7 +362,7 @@ function SplitCard({ split, onSettlePart, onDelete }) {
             <div key={p.id} style={{
               display: 'flex', alignItems: 'center', justifyContent: 'space-between',
               padding: '8px 12px', borderRadius: 10,
-              background: p.settled ? 'rgba(148,163,184,0.08)' : 'rgba(75,106,224,0.06)',
+              background: p.settled ? 'rgba(148,163,184,0.08)' : 'rgba(125,149,133,0.06)',
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <div style={{
@@ -380,7 +377,7 @@ function SplitCard({ split, onSettlePart, onDelete }) {
                   {p.settled
                     ? <Pill color="rgba(148,163,184,0.15)" textColor="var(--text-3)">paid</Pill>
                     : p.amount_paid > 0 && (
-                      <div style={{ fontSize: 11, color: '#f59e0b', marginTop: 1 }}>
+                      <div style={{ fontSize: 11, color: 'var(--gold)', marginTop: 1 }}>
                         {fmtINR(p.amount_paid)} paid · {fmtINR(p.share - p.amount_paid)} left
                       </div>
                     )
@@ -395,7 +392,7 @@ function SplitCard({ split, onSettlePart, onDelete }) {
                 {!p.settled && (
                   <button onClick={() => onSettlePart(split.id, p.id)} style={{
                     padding: '4px 10px', borderRadius: 8, fontSize: 11, fontWeight: 700,
-                    background: 'var(--accent)', color: '#fff', border: 'none', cursor: 'pointer',
+                    background: 'var(--accent)', color: 'var(--on-accent)', border: 'none', cursor: 'pointer',
                   }}>Mark paid</button>
                 )}
               </div>
@@ -482,7 +479,7 @@ function AddSplitModal({ onClose, onAdded, peopleNames = [] }) {
               }}>Split evenly</button>
               <button onClick={addParticipant} style={{
                 fontSize: 11, fontWeight: 600, padding: '4px 10px', borderRadius: 7,
-                border: '1px solid var(--border)', background: 'var(--accent)', color: '#fff', cursor: 'pointer',
+                border: '1px solid var(--border)', background: 'var(--accent)', color: 'var(--on-accent)', cursor: 'pointer',
               }}>+ Add</button>
             </div>
           </div>
@@ -509,7 +506,7 @@ function AddSplitModal({ onClose, onAdded, peopleNames = [] }) {
             <div style={{ marginTop: 6, fontSize: 12, color: 'var(--text-2)' }}>
               Total shares: <strong>{fmtINR(totalShares)}</strong>
               {form.total_amount && Math.abs(totalShares - parseFloat(form.total_amount)) > 0.5 && (
-                <span style={{ color: '#f59e0b', marginLeft: 8 }}>
+                <span style={{ color: 'var(--gold)', marginLeft: 8 }}>
                   (differs from total by {fmtINR(Math.abs(totalShares - parseFloat(form.total_amount)))})
                 </span>
               )}
@@ -519,7 +516,7 @@ function AddSplitModal({ onClose, onAdded, peopleNames = [] }) {
 
         <button onClick={submit} disabled={loading} style={{
           width: '100%', padding: '11px 0', borderRadius: 12, fontSize: 14, fontWeight: 700,
-          background: 'var(--accent)', color: '#fff', border: 'none', cursor: 'pointer', marginTop: 4,
+          background: 'var(--accent)', color: 'var(--on-accent)', border: 'none', cursor: 'pointer', marginTop: 4,
           opacity: loading ? 0.6 : 1,
         }}>{loading ? 'Adding…' : 'Add Split'}</button>
       </div>
@@ -554,7 +551,7 @@ function PersonSettleModal({ name, totalDue, onClose, onSettled }) {
           borderRadius: 12, padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center',
         }}>
           <span style={{ fontSize: 13, color: 'var(--text-2)', fontWeight: 600 }}>Total pending</span>
-          <span style={{ fontWeight: 800, fontSize: 18, color: '#f59e0b', fontVariantNumeric: 'tabular-nums' }}>{fmtINR(totalDue)}</span>
+          <span style={{ fontWeight: 800, fontSize: 18, color: 'var(--gold)', fontVariantNumeric: 'tabular-nums' }}>{fmtINR(totalDue)}</span>
         </div>
         <div>
           <label style={labelStyle}>Amount received (₹)</label>
@@ -573,7 +570,7 @@ function PersonSettleModal({ name, totalDue, onClose, onSettled }) {
           }}>Full amount</button>
           <button onClick={submit} disabled={loading} style={{
             flex: 2, padding: '9px 0', borderRadius: 10, fontSize: 13, fontWeight: 700,
-            background: 'var(--accent)', color: '#fff', border: 'none', cursor: 'pointer',
+            background: 'var(--accent)', color: 'var(--on-accent)', border: 'none', cursor: 'pointer',
             opacity: loading ? 0.6 : 1,
           }}>{loading ? 'Settling…' : 'Confirm settlement'}</button>
         </div>
@@ -673,60 +670,55 @@ export default function People() {
   const personDueEntries = Object.entries(personDuesMap).sort((a, b) => b[1] - a[1])
 
   return (
-    <div style={{ maxWidth: 720, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 32 }}>
+    <div className="page-stagger" style={{ display: 'flex', flexDirection: 'column', gap: 24, minWidth: 0 }}>
 
-      {/* Summary strip */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
-        {[
-          { label: 'Others owe you', value: totalLent,     color: '#16a34a' },
-          { label: 'You owe others', value: totalBorrowed, color: '#dc2626' },
-          { label: 'Splits pending', value: pendingSplitAmt, color: '#f59e0b' },
-        ].map(({ label, value, color }) => (
-          <Card key={label} style={{ textAlign: 'center', padding: '14px 16px' }}>
-            <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-3)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>{label}</div>
-            <div style={{ fontWeight: 800, fontSize: 20, color, letterSpacing: '-0.03em', fontVariantNumeric: 'tabular-nums' }}>
-              {fmtINR(value)}
-            </div>
-          </Card>
-        ))}
+      <PageHero
+        title={<>People &amp; Balances</>}
+        subtitle="Keep track of direct friendly loans, communal splits, and settlements."
+      />
+
+      {/* Summary banner - Figma style */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12, minWidth: 0 }}>
+        <div style={{ background: 'var(--tint-sage)', border: '1px solid #8fa89b', borderRadius: 20, padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-2)' }}>Others Owe You</div>
+          <div className="font-display" style={{ fontSize: 24, fontWeight: 800, letterSpacing: '-0.03em', color: 'var(--text)' }}>{fmtINRCompact(totalLent)}</div>
+        </div>
+        <div style={{ background: 'var(--tint-peach)', border: '1px solid #e9c5b2', borderRadius: 20, padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-2)' }}>You Owe Others</div>
+          <div className="font-display" style={{ fontSize: 24, fontWeight: 800, letterSpacing: '-0.03em', color: 'var(--text)' }}>{fmtINRCompact(totalBorrowed)}</div>
+        </div>
+        <div style={{ background: 'var(--tint-lavender)', border: '1px solid #c8b8e8', borderRadius: 20, padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-2)' }}>Splits Pending</div>
+          <div className="font-display" style={{ fontSize: 24, fontWeight: 800, letterSpacing: '-0.03em', color: 'var(--text)' }}>{fmtINRCompact(pendingSplitAmt)}</div>
+        </div>
       </div>
 
       {/* Tab switcher */}
-      <div style={{ display: 'flex', gap: 8 }}>
-        {[['loans', 'Loans'], ['splits', 'Splits']].map(([id, label]) => (
-          <button key={id} onClick={() => setActiveTab(id)} style={{
-            padding: '8px 20px', borderRadius: 10, fontSize: 13, fontWeight: 700,
-            border: '1px solid var(--border)', cursor: 'pointer',
-            background: activeTab === id ? 'var(--accent)' : 'transparent',
-            color: activeTab === id ? '#fff' : 'var(--text)',
-          }}>{label}</button>
-        ))}
-      </div>
+      <SubTabs tabs={['Loans', 'Splits']} active={activeTab === 'loans' ? 'Loans' : 'Splits'} onChange={t => setActiveTab(t === 'Loans' ? 'loans' : 'splits')} />
+
 
       {/* Loans tab */}
       {activeTab === 'loans' && (
         <div>
-          <SectionHeader
-            title="Loans"
-            sub={`${lent.length} lent · ${borrowed.length} borrowed`}
-            action={
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-2)', cursor: 'pointer' }}>
-                  <input type="checkbox" checked={showSettled} onChange={e => setShowSettled(e.target.checked)} />
-                  Show settled
-                </label>
-                <button onClick={() => setShowAddLoan(true)} style={{
-                  padding: '8px 16px', borderRadius: 10, fontSize: 13, fontWeight: 700,
-                  background: 'var(--accent)', color: '#fff', border: 'none', cursor: 'pointer',
-                }}>+ Add Loan</button>
-              </div>
-            }
-          />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+            <div>
+              <div className="font-display" style={{ fontSize: 20, fontWeight: 800, color: 'var(--text)', letterSpacing: '-0.03em' }}>Direct Loans &amp; Debts</div>
+              <div style={{ fontSize: 13, color: 'var(--text-2)', marginTop: 2 }}>{lent.length} lent · {borrowed.length} borrowed</div>
+            </div>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-2)', cursor: 'pointer' }}>
+                <input type="checkbox" checked={showSettled} onChange={e => setShowSettled(e.target.checked)} />
+                Show settled
+              </label>
+              <button onClick={() => setShowAddLoan(true)} style={{
+                padding: '8px 16px', borderRadius: 12, fontSize: 13, fontWeight: 600,
+                background: 'var(--accent)', color: 'var(--on-accent)', border: 'none', cursor: 'pointer',
+              }}>+ Add Loan Record</button>
+            </div>
+          </div>
 
           {loadingLoans ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {[1, 2, 3].map(i => <div key={i} className="skeleton" style={{ height: 80, borderRadius: 18 }} />)}
-            </div>
+            <PageLoader minHeight={200} />
           ) : loans.length === 0 ? (
             <Card style={{ textAlign: 'center', padding: '36px 20px', color: 'var(--text-3)' }}>
               No loans yet. Add one to start tracking.
@@ -735,7 +727,7 @@ export default function People() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {lent.length > 0 && (
                 <>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: '#16a34a', textTransform: 'uppercase', letterSpacing: '0.08em', padding: '0 4px' }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--accent-deep)', textTransform: 'uppercase', letterSpacing: '0.08em', padding: '0 4px' }}>
                     They owe you
                   </div>
                   {lent.map(l => <LoanCard key={l.id} loan={l} onSettle={settleLoan} onDelete={deleteLoan} onPartialSettle={setPartialSettlingLoan} />)}
@@ -743,7 +735,7 @@ export default function People() {
               )}
               {borrowed.length > 0 && (
                 <>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: '#dc2626', textTransform: 'uppercase', letterSpacing: '0.08em', padding: '0 4px', marginTop: lent.length > 0 ? 8 : 0 }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--danger)', textTransform: 'uppercase', letterSpacing: '0.08em', padding: '0 4px', marginTop: lent.length > 0 ? 8 : 0 }}>
                     You owe them
                   </div>
                   {borrowed.map(l => <LoanCard key={l.id} loan={l} onSettle={settleLoan} onDelete={deleteLoan} onPartialSettle={setPartialSettlingLoan} />)}
@@ -757,16 +749,16 @@ export default function People() {
       {/* Splits tab */}
       {activeTab === 'splits' && (
         <div>
-          <SectionHeader
-            title="Splits"
-            sub={`${pendingSplits.length} active · ${splits.length - pendingSplits.length} settled`}
-            action={
-              <button onClick={() => setShowAddSplit(true)} style={{
-                padding: '8px 16px', borderRadius: 10, fontSize: 13, fontWeight: 700,
-                background: 'var(--accent)', color: '#fff', border: 'none', cursor: 'pointer',
-              }}>+ Add Split</button>
-            }
-          />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+            <div>
+              <div className="font-display" style={{ fontSize: 20, fontWeight: 800, color: 'var(--text)', letterSpacing: '-0.03em' }}>Recent Shared Splits</div>
+              <div style={{ fontSize: 13, color: 'var(--text-2)', marginTop: 2 }}>{pendingSplits.length} active · {splits.length - pendingSplits.length} settled</div>
+            </div>
+            <button onClick={() => setShowAddSplit(true)} style={{
+              padding: '8px 16px', borderRadius: 12, fontSize: 13, fontWeight: 600,
+              background: 'var(--accent)', color: 'var(--on-accent)', border: 'none', cursor: 'pointer',
+            }}>+ Add Split</button>
+          </div>
 
           {personDueEntries.length > 0 && (
             <Card style={{ marginBottom: 16, padding: '14px 18px' }}>
@@ -791,14 +783,14 @@ export default function People() {
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                       <span style={{
-                        fontWeight: 800, fontSize: 15, color: '#f59e0b',
+                        fontWeight: 800, fontSize: 15, color: 'var(--gold)',
                         fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.02em',
                       }}>{fmtINR(amt)}</span>
                       <button
                         onClick={() => setSettlingPerson({ name, totalDue: amt })}
                         style={{
                           padding: '4px 12px', borderRadius: 8, fontSize: 12, fontWeight: 700,
-                          background: 'var(--accent)', color: '#fff', border: 'none', cursor: 'pointer',
+                          background: 'var(--accent)', color: 'var(--on-accent)', border: 'none', cursor: 'pointer',
                         }}
                       >Settle</button>
                     </div>
@@ -809,9 +801,7 @@ export default function People() {
           )}
 
           {loadingSplits ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {[1, 2, 3].map(i => <div key={i} className="skeleton" style={{ height: 80, borderRadius: 18 }} />)}
-            </div>
+            <PageLoader minHeight={200} />
           ) : splits.length === 0 ? (
             <Card style={{ textAlign: 'center', padding: '36px 20px', color: 'var(--text-3)' }}>
               No splits yet. Add one to split a bill with friends.

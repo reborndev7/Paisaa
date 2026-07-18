@@ -2,10 +2,25 @@ import { useState } from 'react'
 import { getCategoryColor } from '../utils/categoryColors.js'
 import { fmtINRCompact, fmtINR, fmtPct } from '../utils/formatters.js'
 
+// Smooth line through points. Control points sit at the segment's horizontal
+// midpoint but keep their endpoint's y, so each segment stays within its own
+// y-range — no overshoot dipping below zero, which a Catmull-Rom spline would do.
+function smoothPath(pts) {
+  if (pts.length < 2) return ''
+  let d = `M${pts[0][0]},${pts[0][1]}`
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1]
+    const [x1, y1] = pts[i]
+    const mx = (x0 + x1) / 2
+    d += ` C${mx},${y0} ${mx},${y1} ${x1},${y1}`
+  }
+  return d
+}
+
 // ── Sparkline ─────────────────────────────────────────────────────────────────
-export function Sparkline({ data, width, height, color }) {
+export function Sparkline({ data, width, height, color, stretch }) {
   const W = width ?? 80, H = height ?? 32
-  if (!data || data.length < 2) return <span style={{ color: '#C4BDD8', fontSize: 11 }}>—</span>
+  if (!data || data.length < 2) return <span style={{ color: '#CFC9BC', fontSize: 11 }}>—</span>
   const min = Math.min(...data), max = Math.max(...data)
   const range = max - min || 1
   const pts = data.map((v, i) => {
@@ -14,11 +29,19 @@ export function Sparkline({ data, width, height, color }) {
     return [x, y]
   })
   const trend = data[data.length - 1] >= data[0]
-  const c = color ?? (trend ? '#3A9580' : '#D85070')
-  const areaPath = `M${pts[0][0]},${pts[0][1]} ${pts.slice(1).map(p => `L${p[0]},${p[1]}`).join(' ')} L${pts[pts.length - 1][0]},${H} L${pts[0][0]},${H} Z`
-  const gradId = `sg-${c.replace('#', '')}`
+  const c = color ?? (trend ? 'var(--accent-solid)' : '#E9C5B2')
+  const line = smoothPath(pts)
+  const areaPath = `${line} L${pts[pts.length - 1][0]},${H} L${pts[0][0]},${H} Z`
+  // Colours can be `var(--token)`, whose punctuation is illegal in an SVG id —
+  // an unresolvable url(#…) silently falls back to black fill.
+  const gradId = `sg-${c.replace(/[^a-zA-Z0-9]/g, '')}`
   return (
-    <svg width={W} height={H} style={{ display: 'block', overflow: 'visible' }}>
+    <svg
+      width={stretch ? '100%' : W} height={H}
+      viewBox={`0 0 ${W} ${H}`}
+      preserveAspectRatio={stretch ? 'none' : 'xMidYMid meet'}
+      style={{ display: 'block', overflow: 'hidden' }}
+    >
       <defs>
         <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor={c} stopOpacity={0.18} />
@@ -26,8 +49,8 @@ export function Sparkline({ data, width, height, color }) {
         </linearGradient>
       </defs>
       <path d={areaPath} fill={`url(#${gradId})`} />
-      <polyline points={pts.map(p => p.join(',')).join(' ')} fill="none" stroke={c} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx={pts[pts.length - 1][0]} cy={pts[pts.length - 1][1]} r={2.5} fill={c} />
+      <path d={line} fill="none" stroke={c} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" vectorEffect={stretch ? 'non-scaling-stroke' : undefined} />
+      {!stretch && <circle cx={pts[pts.length - 1][0]} cy={pts[pts.length - 1][1]} r={2.5} fill={c} />}
     </svg>
   )
 }
@@ -66,14 +89,14 @@ export function DonutChart({ data, size, showLegend }) {
             style={{ cursor: 'pointer', transition: 'opacity 0.15s' }}
             onMouseEnter={() => setHov(arc.category)} onMouseLeave={() => setHov(null)} />
         ))}
-        <text x={cx} y={cy - 8} textAnchor="middle" fontSize={10} fill="#8B82A8" fontFamily="'Plus Jakarta Sans Variable',sans-serif" fontWeight={600}>
+        <text x={cx} y={cy - 8} textAnchor="middle" fontSize={10} fill="var(--text-2)" fontFamily="'Plus Jakarta Sans Variable',sans-serif" fontWeight={600}>
           {hovItem ? hovItem.category.slice(0, 11) : 'Total Spent'}
         </text>
-        <text x={cx} y={cy + 11} textAnchor="middle" fontSize={16} fill="#18142E" fontFamily="'Bricolage Grotesque Variable',sans-serif" fontWeight={800}>
+        <text x={cx} y={cy + 11} textAnchor="middle" fontSize={16} fill="var(--text)" fontFamily="'Bricolage Grotesque Variable',sans-serif" fontWeight={800}>
           {fmtINRCompact(hovItem ? hovItem.amount : total)}
         </text>
         {hovItem && (
-          <text x={cx} y={cy + 25} textAnchor="middle" fontSize={9} fill="#8B82A8" fontFamily="'Plus Jakarta Sans Variable',sans-serif">
+          <text x={cx} y={cy + 25} textAnchor="middle" fontSize={9} fill="var(--text-2)" fontFamily="'Plus Jakarta Sans Variable',sans-serif">
             {fmtPct((hovItem.amount / total) * 100)}
           </text>
         )}
@@ -85,8 +108,8 @@ export function DonutChart({ data, size, showLegend }) {
               onMouseEnter={() => setHov(arc.category)} onMouseLeave={() => setHov(null)}
               style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', opacity: hov === null || hov === arc.category ? 1 : 0.4, transition: 'opacity 0.15s' }}>
               <div style={{ width: 8, height: 8, borderRadius: 2, background: getCategoryColor(arc.category), flexShrink: 0 }} />
-              <span style={{ fontSize: 12, color: '#18142E', flex: 1, fontWeight: 500 }}>{arc.category}</span>
-              <span style={{ fontSize: 12, color: '#8B82A8', fontWeight: 600 }}>{fmtINRCompact(arc.amount)}</span>
+              <span style={{ fontSize: 12, color: 'var(--text)', flex: 1, fontWeight: 500 }}>{arc.category}</span>
+              <span style={{ fontSize: 12, color: 'var(--text-2)', fontWeight: 600 }}>{fmtINRCompact(arc.amount)}</span>
             </div>
           ))}
         </div>
@@ -114,8 +137,8 @@ export function BarChart({ data, height }) {
           const y = padT + (1 - f) * H
           return (
             <g key={f}>
-              <line x1={padL} y1={y} x2={chartW - padR} y2={y} stroke={f === 0 ? '#D8D2EC' : '#e2dce6'} strokeWidth={f === 0 ? 1.5 : 1} />
-              <text x={padL - 5} y={y + 4} textAnchor="end" fontSize={9} fill="#AAA5BE" fontFamily="'Plus Jakarta Sans Variable',sans-serif">{fmtINRCompact(maxVal * f)}</text>
+              <line x1={padL} y1={y} x2={chartW - padR} y2={y} stroke={f === 0 ? '#E2DBCF' : 'var(--border)'} strokeWidth={f === 0 ? 1.5 : 1} />
+              <text x={padL - 5} y={y + 4} textAnchor="end" fontSize={9} fill="var(--text-3)" fontFamily="'Plus Jakarta Sans Variable',sans-serif">{fmtINRCompact(maxVal * f)}</text>
             </g>
           )
         })}
@@ -128,36 +151,30 @@ export function BarChart({ data, height }) {
           const expY = getY(d.expenses)
           return (
             <g key={d.month ?? i} onMouseEnter={() => setHov(i)} onMouseLeave={() => setHov(null)} style={{ cursor: 'pointer' }}>
-              {isH && <rect x={gx - 3} y={padT} width={barW * 2 + gap + 6} height={H} rx={6} fill="#f2eff0" />}
+              {isH && <rect x={gx - 3} y={padT} width={barW * 2 + gap + 6} height={H} rx={6} fill="#F1EDE4" />}
               <defs>
-                <linearGradient id={`inc-${i}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#3A9580" /><stop offset="100%" stopColor="#2E8A70" /></linearGradient>
-                <linearGradient id={`exp-${i}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#E0708A" /><stop offset="100%" stopColor="#D85070" /></linearGradient>
+                <linearGradient id={`inc-${i}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--accent-solid)" /><stop offset="100%" stopColor="var(--accent-solid)" /></linearGradient>
+                <linearGradient id={`exp-${i}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#E9C5B2" /><stop offset="100%" stopColor="#E9C5B2" /></linearGradient>
               </defs>
-              <rect x={gx} y={incY} width={barW} height={incH} rx={3} fill={`url(#inc-${i})`} opacity={isH ? 1 : 0.85} />
-              <rect x={gx + barW + gap} y={expY} width={barW} height={expH} rx={3} fill={`url(#exp-${i})`} opacity={isH ? 1 : 0.85} />
-              <text x={gx + barW / 2} y={Math.max(incY - 4, padT - 4)} textAnchor="middle" fontSize={8} fill="#3A9580" fontWeight={700} fontFamily="'Plus Jakarta Sans Variable',sans-serif">
-                {fmtINRCompact(d.income)}
-              </text>
-              <text x={gx + barW + gap + barW / 2} y={Math.max(expY - 4, padT - 4)} textAnchor="middle" fontSize={8} fill="#D85070" fontWeight={700} fontFamily="'Plus Jakarta Sans Variable',sans-serif">
-                {fmtINRCompact(d.expenses)}
-              </text>
+              <rect x={gx} y={incY} width={barW} height={incH} rx={4} fill="var(--accent-solid)" opacity={isH ? 1 : 0.9} />
+              <rect x={gx + barW + gap} y={expY} width={barW} height={expH} rx={4} fill="#E9C5B2" opacity={isH ? 1 : 0.9} />
               {isH && (
                 <g>
-                  <rect x={gx - 8} y={padT - 46} width={90} height={42} rx={7} fill="#18142E" opacity={0.92} />
-                  <text x={gx + 28} y={padT - 31} textAnchor="middle" fontSize={9} fill="#C4BDD8" fontFamily="'Plus Jakarta Sans Variable',sans-serif">{d.month ?? d.month_key}</text>
-                  <text x={gx + 28} y={padT - 19} textAnchor="middle" fontSize={9} fill="#3A9580" fontFamily="'Plus Jakarta Sans Variable',sans-serif">In {fmtINRCompact(d.income)}</text>
-                  <text x={gx + 28} y={padT - 8} textAnchor="middle" fontSize={9} fill="#E0708A" fontFamily="'Plus Jakarta Sans Variable',sans-serif">Out {fmtINRCompact(d.expenses)}</text>
+                  <rect x={gx - 8} y={padT - 46} width={90} height={42} rx={7} fill="var(--text)" opacity={0.92} />
+                  <text x={gx + 28} y={padT - 31} textAnchor="middle" fontSize={9} fill="#CFC9BC" fontFamily="'Plus Jakarta Sans Variable',sans-serif">{d.month ?? d.month_key}</text>
+                  <text x={gx + 28} y={padT - 19} textAnchor="middle" fontSize={9} fill="var(--accent-solid)" fontFamily="'Plus Jakarta Sans Variable',sans-serif">In {fmtINRCompact(d.income)}</text>
+                  <text x={gx + 28} y={padT - 8} textAnchor="middle" fontSize={9} fill="#E9C5B2" fontFamily="'Plus Jakarta Sans Variable',sans-serif">Out {fmtINRCompact(d.expenses)}</text>
                 </g>
               )}
-              <text x={gx + barW + gap / 2} y={H + padT + 22} textAnchor="middle" fontSize={9} fill="#8B82A8" fontFamily="'Plus Jakarta Sans Variable',sans-serif">{d.month ?? d.month_key}</text>
+              <text x={gx + barW + gap / 2} y={H + padT + 22} textAnchor="middle" fontSize={9} fill="var(--text-2)" fontFamily="'Plus Jakarta Sans Variable',sans-serif">{d.month ?? d.month_key}</text>
             </g>
           )
         })}
-        <g transform={`translate(${chartW - 86},4)`}>
-          <rect width={8} height={8} rx={2} fill="#3A9580" />
-          <text x={11} y={7} fontSize={9} fill="#8B82A8" fontFamily="'Plus Jakarta Sans Variable',sans-serif">Income</text>
-          <rect x={50} width={8} height={8} rx={2} fill="#E0708A" />
-          <text x={61} y={7} fontSize={9} fill="#8B82A8" fontFamily="'Plus Jakarta Sans Variable',sans-serif">Spent</text>
+        <g transform={`translate(${chartW - 108},2)`}>
+          <circle cx={4} cy={5} r={4} fill="var(--accent-solid)" />
+          <text x={12} y={8} fontSize={10} fill="var(--text-2)" fontFamily="'Plus Jakarta Sans Variable',sans-serif">Income</text>
+          <circle cx={60} cy={5} r={4} fill="#E9C5B2" />
+          <text x={68} y={8} fontSize={10} fill="var(--text-2)" fontFamily="'Plus Jakarta Sans Variable',sans-serif">Expenses</text>
         </g>
       </svg>
     </div>
@@ -180,7 +197,7 @@ export function AreaChart({ series, months, height, activeCategories }) {
   const allVals = activeSeries.flatMap(s => s.values)
   if (!activeSeries.length || monthList.length < 2) {
     return (
-      <div style={{ padding: '40px 0', textAlign: 'center', color: '#AAA5BE', fontSize: 13 }}>
+      <div style={{ padding: '40px 0', textAlign: 'center', color: 'var(--text-3)', fontSize: 13 }}>
         Not enough data to plot trends
       </div>
     )
@@ -196,8 +213,8 @@ export function AreaChart({ series, months, height, activeCategories }) {
           const y = gy(maxVal * f)
           return (
             <g key={f}>
-              <line x1={padL} y1={y} x2={W - padR} y2={y} stroke={f === 0 ? '#D8D2EC' : '#e2dce6'} strokeWidth={f === 0 ? 1.5 : 1} strokeDasharray={f === 0 ? '0' : '4,4'} />
-              <text x={padL - 6} y={y + 4} textAnchor="end" fontSize={9} fill="#AAA5BE" fontFamily="'Plus Jakarta Sans Variable',sans-serif">{fmtINRCompact(maxVal * f)}</text>
+              <line x1={padL} y1={y} x2={W - padR} y2={y} stroke={f === 0 ? '#E2DBCF' : 'var(--border)'} strokeWidth={f === 0 ? 1.5 : 1} strokeDasharray={f === 0 ? '0' : '4,4'} />
+              <text x={padL - 6} y={y + 4} textAnchor="end" fontSize={9} fill="var(--text-3)" fontFamily="'Plus Jakarta Sans Variable',sans-serif">{fmtINRCompact(maxVal * f)}</text>
             </g>
           )
         })}
@@ -215,7 +232,7 @@ export function AreaChart({ series, months, height, activeCategories }) {
           )
         })}
         {monthList.map((m, i) => (
-          <text key={m} x={gx(i)} y={H - 6} textAnchor="middle" fontSize={9} fill="#8B82A8" fontFamily="'Plus Jakarta Sans Variable',sans-serif">{m}</text>
+          <text key={m} x={gx(i)} y={H - 6} textAnchor="middle" fontSize={9} fill="var(--text-2)" fontFamily="'Plus Jakarta Sans Variable',sans-serif">{m}</text>
         ))}
       </svg>
     </div>
@@ -240,31 +257,31 @@ export function SavingsLine({ data, height, valueKey = 'rate', tickFormatter, to
     <svg width="100%" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" style={{ display: 'block', maxWidth: '100%' }}>
       <defs>
         <linearGradient id="savingsGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#4B6AE0" stopOpacity={0.22} />
-          <stop offset="100%" stopColor="#4B6AE0" stopOpacity={0} />
+          <stop offset="0%" stopColor="var(--accent)" stopOpacity={0.22} />
+          <stop offset="100%" stopColor="var(--accent)" stopOpacity={0} />
         </linearGradient>
       </defs>
       {[0, 0.25, 0.5, 0.75, 1].map(f => {
         const y = gy(maxR * f)
         return (
           <g key={f}>
-            <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="#e2dce6" strokeWidth={1} />
-            <text x={padL - 5} y={y + 4} textAnchor="end" fontSize={9} fill="#AAA5BE" fontFamily="'Plus Jakarta Sans Variable',sans-serif">{yFmt(maxR * f)}</text>
+            <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="var(--border)" strokeWidth={1} />
+            <text x={padL - 5} y={y + 4} textAnchor="end" fontSize={9} fill="var(--text-3)" fontFamily="'Plus Jakarta Sans Variable',sans-serif">{yFmt(maxR * f)}</text>
           </g>
         )
       })}
       <path d={area} fill="url(#savingsGrad)" />
-      <polyline points={pts.map(p => p.join(',')).join(' ')} fill="none" stroke="#4B6AE0" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
+      <polyline points={pts.map(p => p.join(',')).join(' ')} fill="none" stroke="var(--accent)" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
       {pts.map((p, i) => (
         <g key={i} onMouseEnter={() => setHov(i)} onMouseLeave={() => setHov(null)} style={{ cursor: 'pointer' }}>
-          <circle cx={p[0]} cy={p[1]} r={hov === i ? 5 : 3} fill={hov === i ? '#4B6AE0' : '#fff'} stroke="#4B6AE0" strokeWidth={2} style={{ transition: 'r 0.15s' }} />
+          <circle cx={p[0]} cy={p[1]} r={hov === i ? 5 : 3} fill={hov === i ? 'var(--accent)' : 'var(--surface)'} stroke="var(--accent)" strokeWidth={2} style={{ transition: 'r 0.15s' }} />
           {hov === i && (
             <g>
               {(() => {
                 const tipY = Math.max(4, p[1] - 30)
                 return (
                   <>
-                    <rect x={p[0] - 24} y={tipY} width={48} height={20} rx={5} fill="#18142E" opacity={0.9} />
+                    <rect x={p[0] - 24} y={tipY} width={48} height={20} rx={5} fill="var(--text)" opacity={0.9} />
                     <text x={p[0]} y={tipY + 13} textAnchor="middle" fontSize={9} fill="#fff" fontFamily="'Plus Jakarta Sans Variable',sans-serif">{tipFmt(data[i][valueKey])}</text>
                   </>
                 )
@@ -277,7 +294,7 @@ export function SavingsLine({ data, height, valueKey = 'rate', tickFormatter, to
         const show = i === data.length - 1 || i % xLabelStep === 0
         if (!show) return null
         return (
-          <text key={d.month ?? i} x={gx(i)} y={H - 6} textAnchor="middle" fontSize={9} fill="#8B82A8" fontFamily="'Plus Jakarta Sans Variable',sans-serif">{d.month ?? d.month_key}</text>
+          <text key={d.month ?? i} x={gx(i)} y={H - 6} textAnchor="middle" fontSize={9} fill="var(--text-2)" fontFamily="'Plus Jakarta Sans Variable',sans-serif">{d.month ?? d.month_key}</text>
         )
       })}
     </svg>
@@ -302,14 +319,14 @@ export function SpendHeatmap({ expenses, monthKey, mode = 'day', buckets = [] })
               style={{
                 minHeight: 52,
                 borderRadius: 10,
-                background: v ? `rgba(75,106,224,${alpha.toFixed(2)})` : '#f2eff0',
-                border: '1px solid #e2dce6',
+                background: v ? `rgba(219,154,110,${alpha.toFixed(2)})` : '#F1EDE4',
+                border: '1px solid var(--border)',
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'center',
                 alignItems: 'center',
                 padding: '6px 4px',
-                color: alpha > 0.5 ? '#fff' : '#8B82A8',
+                color: alpha > 0.5 ? 'var(--on-accent)' : 'var(--text-2)',
               }}
             >
               <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.04em' }}>{b.label}</div>
@@ -337,7 +354,7 @@ export function SpendHeatmap({ expenses, monthKey, mode = 'day', buckets = [] })
         const alpha = v ? 0.15 + (v / maxDay) * 0.8 : 0
         return (
           <div key={d} title={v ? `${d}: ${fmtINR(v)}` : `${d}: No spend`}
-            style={{ width: 32, height: 32, borderRadius: 7, background: v ? `rgba(75,106,224,${alpha.toFixed(2)})` : '#f2eff0', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 600, color: alpha > 0.5 ? '#fff' : '#8B82A8', cursor: 'default', transition: 'background 0.2s', border: '1px solid #e2dce6' }}>
+            style={{ width: 32, height: 32, borderRadius: 7, background: v ? `rgba(219,154,110,${alpha.toFixed(2)})` : '#F1EDE4', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 600, color: alpha > 0.5 ? 'var(--on-accent)' : 'var(--text-2)', cursor: 'default', transition: 'background 0.2s', border: '1px solid var(--border)' }}>
             {d}
           </div>
         )

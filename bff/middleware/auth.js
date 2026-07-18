@@ -15,6 +15,27 @@ import { makeUserCrypto, unwrapDek } from '../services/crypto.js'
 const SESSION_DAYS = parseInt(process.env.SESSION_DAYS ?? '30', 10)
 const COOKIE_NAME  = 'sid'
 
+/**
+ * LOCAL DEV ONLY — set AUTH_DISABLED=1 in .env to skip Google sign-in.
+ * Every request is then served as the first user in master.db.
+ *
+ * Refuses to start under NODE_ENV=production, so this can never ship enabled.
+ * `.env` is gitignored, so the flag itself cannot be committed.
+ * Remove the flag (or set it to 0) to restore normal auth.
+ */
+// Read at call time, not module load: this module is imported before
+// server.js runs dotenv's config(), so process.env is empty up here.
+export function authDisabled() {
+  if (process.env.AUTH_DISABLED !== '1') return false
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'AUTH_DISABLED=1 is a development-only switch and must never run in production. ' +
+      'Unset AUTH_DISABLED or set NODE_ENV to something other than "production".',
+    )
+  }
+  return true
+}
+
 function parseCookies(header) {
   if (!header) return {}
   const out = {}
@@ -96,7 +117,32 @@ function loadSession(sessionId) {
 // every request. Bounded by user count in the process; cleared on logout.
 const _dekCache = new Map()
 
+/** Dev bypass: serve every request as the first registered user. */
+function devUserAuth(req, res, next) {
+  const master = getMasterDb()
+  const row = master.prepare(`
+    SELECT id, email, name, picture_url, wrapped_dek
+    FROM users ORDER BY created_at LIMIT 1
+  `).get()
+  if (!row) {
+    return res.status(503).json({
+      error: 'AUTH_DISABLED is on but no user exists yet. Sign in once to create one, then re-enable.',
+    })
+  }
+  let dek = _dekCache.get(row.id)
+  if (!dek) {
+    dek = unwrapDek(row.wrapped_dek)
+    _dekCache.set(row.id, dek)
+  }
+  req.user = { id: row.id, email: row.email, name: row.name, picture_url: row.picture_url }
+  req.db = getUserDb(row.id)
+  req.crypto = makeUserCrypto(dek)
+  req.sessionId = 'dev-bypass'
+  next()
+}
+
 export function requireAuth(req, res, next) {
+  if (authDisabled()) return devUserAuth(req, res, next)
   const sid = readSessionCookie(req)
   const row = sid ? loadSession(sid) : null
   if (!row) {

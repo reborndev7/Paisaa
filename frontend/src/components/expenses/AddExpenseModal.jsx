@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useVocabulary, refreshVocabulary } from '../../hooks/useVocabulary.js'
 import { get, post } from '../../api/client.js'
 import { Modal, FormField, PInput, PSelect, Btn } from '../ui.jsx'
+import { AmountInput } from '../../components/AmountInput.jsx'
 import { AutocompleteInput } from '../AutocompleteInput.jsx'
 
 const ADD_NEW_SENTINEL = '__add_new__'
@@ -137,7 +138,7 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
         />
       </FormField>
 
-      <div style={{ display: 'grid', gridTemplateColumns: addingCat ? '1fr' : '1fr 1fr', gap: 14 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: addingCat ? '1fr' : 'minmax(0,1fr) minmax(0,1fr)', gap: 14 }}>
         <FormField label="Category">
           {addingCat ? (
             <div style={{ display: 'flex', gap: 6 }}>
@@ -169,7 +170,7 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
           )}
         </FormField>
         <FormField label="Amount (₹)">
-          <PInput type="number" value={form.amount} onChange={e => set('amount', e.target.value)} placeholder="0" />
+          <AmountInput value={form.amount} onChange={e => set('amount', e.target.value)} />
         </FormField>
       </div>
 
@@ -178,15 +179,15 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
       </FormField>
 
       <div style={{ display: 'flex', gap: 16, marginBottom: 16 }}>
-        <label style={{ fontSize: 13, display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer', color: '#18142E', fontWeight: 500 }}>
+        <label style={{ fontSize: 13, display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer', color: 'var(--text)', fontWeight: 500 }}>
           <input type="checkbox" checked={form.is_credit} onChange={e => set('is_credit', e.target.checked)} />
           Credit transaction
         </label>
-        <label style={{ fontSize: 13, display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer', color: '#18142E', fontWeight: 500 }}>
+        <label style={{ fontSize: 13, display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer', color: 'var(--text)', fontWeight: 500 }}>
           <input type="checkbox" checked={form.is_loan} onChange={e => set('is_loan', e.target.checked)} />
           Track as loan
         </label>
-        <label style={{ fontSize: 13, display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer', color: '#18142E', fontWeight: 500 }}>
+        <label style={{ fontSize: 13, display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer', color: 'var(--text)', fontWeight: 500 }}>
           <input type="checkbox" checked={splitWith} onChange={e => setSplitWith(e.target.checked)} />
           Split with people
         </label>
@@ -206,22 +207,22 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
 
       {splitWith && (
         <div style={{
-          background: 'rgba(75,106,224,0.05)', border: '1px solid rgba(75,106,224,0.18)',
+          background: 'rgba(125,149,133,0.05)', border: '1px solid rgba(125,149,133,0.18)',
           borderRadius: 12, padding: '14px 14px 10px', marginBottom: 14,
         }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-            <span style={{ fontSize: 12, fontWeight: 700, color: '#4B6AE0', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
               Split with
             </span>
             <div style={{ display: 'flex', gap: 6 }}>
               <button type="button" onClick={splitEvenly} style={{
                 fontSize: 11, fontWeight: 600, padding: '3px 9px', borderRadius: 6,
-                border: '1px solid rgba(75,106,224,0.35)', background: 'transparent',
-                color: '#4B6AE0', cursor: 'pointer',
+                border: '1px solid rgba(125,149,133,0.35)', background: 'transparent',
+                color: 'var(--accent)', cursor: 'pointer',
               }}>Split evenly</button>
               <button type="button" onClick={addParticipant} style={{
                 fontSize: 11, fontWeight: 600, padding: '3px 9px', borderRadius: 6,
-                border: 'none', background: '#4B6AE0', color: '#fff', cursor: 'pointer',
+                border: 'none', background: 'var(--accent)', color: 'var(--on-accent)', cursor: 'pointer',
               }}>+ Add</button>
             </div>
           </div>

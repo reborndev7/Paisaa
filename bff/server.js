@@ -12,7 +12,7 @@ import cron    from 'node-cron'
 import { getMasterDb }                              from './db/master.js'
 import { helmetConfig, apiLimiter, sanitizeBody }   from './middleware/security.js'
 import { errorHandler }                             from './middleware/errorHandler.js'
-import { requireAuth, purgeExpiredSessions }        from './middleware/auth.js'
+import { requireAuth, purgeExpiredSessions, authDisabled } from './middleware/auth.js'
 import { authRouter }                               from './routes/auth.js'
 import { expensesRouter }                           from './routes/expenses.js'
 import { incomeRouter }                             from './routes/income.js'
@@ -83,6 +83,34 @@ userArea.use('/import',         importRouter())
 userArea.use('/self-transfers', selfTransfersRouter())
 userArea.use('/splits',        splitsRouter())
 
+// ── User settings (key-value store) ────────────────────────────────────────
+userArea.get('/settings', (req, res) => {
+  const rows = req.db.prepare('SELECT key, value FROM user_settings').all()
+  const out = {}
+  for (const r of rows) {
+    try { out[r.key] = JSON.parse(r.value) } catch { out[r.key] = r.value }
+  }
+  res.json(out)
+})
+
+userArea.put('/settings', sanitizeBody, (req, res) => {
+  const allowed = ['banks', 'credit_groups']
+  const upsert = req.db.prepare(`
+    INSERT INTO user_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+  `)
+  const tx = req.db.transaction(() => {
+    for (const key of allowed) {
+      if (key in req.body) {
+        const val = typeof req.body[key] === 'string' ? req.body[key] : JSON.stringify(req.body[key])
+        upsert.run(key, val)
+      }
+    }
+  })
+  tx()
+  res.json({ ok: true })
+})
+
 userArea.get('/budgets', (req, res) => {
   res.json(req.db.prepare('SELECT * FROM budgets ORDER BY category').all())
 })
@@ -137,4 +165,16 @@ if (process.env.SERVE_FRONTEND !== '0' && existsSync(FRONTEND_DIST)) {
 
 app.use(errorHandler)
 
-app.listen(PORT, () => logger.info(`BFF running on http://localhost:${PORT}`))
+app.listen(PORT, () => {
+  logger.info(`BFF running on http://localhost:${PORT}`)
+  if (authDisabled()) {
+    console.warn(
+      '\n' +
+      '  ############################################################\n' +
+      '  #  AUTH IS DISABLED — every request runs as the first user #\n' +
+      '  #  Local development only. Unset AUTH_DISABLED in .env      #\n' +
+      '  #  before you push or deploy.                               #\n' +
+      '  ############################################################\n',
+    )
+  }
+})

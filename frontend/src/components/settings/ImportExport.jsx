@@ -118,7 +118,7 @@ export function ImportExport({ months = [], onImported }) {
           width: 56, height: 56, borderRadius: 17, background: 'var(--accent-light)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           margin: '0 auto 16px', color: 'var(--accent)',
-          boxShadow: 'inset 0 0 0 1.5px rgba(75,106,224,0.20)',
+          boxShadow: 'inset 0 0 0 1.5px rgba(125,149,133,0.20)',
         }}>
           <Icon.arrowUp size={26} strokeWidth={2.1} />
         </div>
@@ -143,7 +143,7 @@ export function ImportExport({ months = [], onImported }) {
         onDrop={onDrop}
         onClick={() => status.kind !== 'uploading' && fileRef.current?.click()}
         style={{
-          border: `2px dashed ${dragging ? 'var(--accent)' : status.kind === 'success' ? 'var(--success)' : status.kind === 'error' ? 'var(--danger)' : 'rgba(75,106,224,0.30)'}`,
+          border: `2px dashed ${dragging ? 'var(--accent)' : status.kind === 'success' ? 'var(--success)' : status.kind === 'error' ? 'var(--danger)' : 'rgba(125,149,133,0.30)'}`,
           borderRadius: 18, padding: '36px 24px', textAlign: 'center',
           cursor: status.kind === 'uploading' ? 'wait' : 'pointer',
           background: dragging

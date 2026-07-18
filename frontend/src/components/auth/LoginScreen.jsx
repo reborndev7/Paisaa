@@ -1,67 +1,85 @@
 import { googleLoginUrl } from '../../api/client.js'
-import { BrandMark } from '../icons.jsx'
+import { FloatingBadge } from '../paisaa.jsx'
+import { useBreakpoint } from '../ui.jsx'
+
+// Character illustration in a soft circle, ringed by floating badges.
+function Illustration({ size }) {
+  return (
+    <div style={{ position: 'relative', width: size, height: size, margin: '0 auto' }}>
+      <div style={{
+        position: 'absolute', inset: 0, borderRadius: '50%', overflow: 'hidden',
+        background: '#EFE9D8', boxShadow: '0 30px 70px -30px rgba(42,44,43,0.25)',
+      }}>
+        <img src="/welcome-illustration.png" alt="" aria-hidden
+          style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+      </div>
+      <FloatingBadge emoji="₹" label="Balance" style={{ position: 'absolute', top: '4%', left: '-6%' }} />
+      <FloatingBadge emoji="🌱" label="Savings" tint="sage" style={{ position: 'absolute', top: '-2%', right: '-8%' }} />
+      <FloatingBadge emoji="✨" label="Splurges" tint="lavender" style={{ position: 'absolute', bottom: '2%', left: '-8%' }} />
+      <FloatingBadge emoji="✈️" label="Travel" tint="peach" style={{ position: 'absolute', bottom: '6%', right: '-6%' }} />
+    </div>
+  )
+}
+
+function Cta() {
+  return (
+    <>
+      <a href={googleLoginUrl()} style={{
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 10,
+        width: '100%', padding: '16px 18px', background: 'var(--cta-bg)', color: 'var(--cta-fg)',
+        border: 'none', borderRadius: 999, fontSize: 15.5, fontWeight: 700,
+        letterSpacing: '-0.005em', textDecoration: 'none', cursor: 'pointer',
+        boxShadow: '0 12px 30px -12px rgba(42,44,43,0.5)',
+        transition: 'transform 0.2s var(--ease-out), opacity 0.2s',
+      }}
+        onMouseEnter={(e) => { e.currentTarget.style.opacity = '0.92' }}
+        onMouseLeave={(e) => { e.currentTarget.style.opacity = '1' }}>
+        <GoogleGlyph /> let's get started
+      </a>
+    </>
+  )
+}
 
 export function LoginScreen() {
+  const { isMobile } = useBreakpoint()
+
+  if (isMobile) {
+    return (
+      <div style={{
+        minHeight: '100vh', background: 'var(--bg)', display: 'flex', flexDirection: 'column',
+        padding: '32px 28px calc(28px + var(--safe-bottom))',
+        animation: 'paisaaFadeIn 0.5s var(--ease-out) both',
+      }}>
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 40 }}>
+          <Illustration size={230} />
+          <div style={{ textAlign: 'center' }}>
+            <div className="font-display" style={{ fontSize: 'clamp(46px, 15vw, 60px)', fontWeight: 700, color: 'var(--text)', letterSpacing: '-0.045em', lineHeight: 1 }}>paisaa</div>
+            <div style={{ marginTop: 14, fontSize: 16, color: 'var(--text-2)' }}>your money, on one page.</div>
+          </div>
+        </div>
+        <div style={{ textAlign: 'center' }}><Cta /></div>
+      </div>
+    )
+  }
+
   return (
     <div style={{
-      minHeight: '100vh',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      padding: 24,
-      background:
-        'radial-gradient(circle at 20% 20%, rgba(126,99,232,0.12), transparent 60%), ' +
-        'radial-gradient(circle at 80% 80%, rgba(75,106,224,0.10), transparent 60%), ' +
-        'var(--bg, #F4F2EE)',
+      minHeight: '100vh', background: 'var(--bg)', display: 'grid',
+      gridTemplateColumns: '1fr 1fr', alignItems: 'center', gap: 40,
+      padding: '48px clamp(48px, 7vw, 120px)',
+      animation: 'paisaaFadeIn 0.6s var(--ease-out) both',
     }}>
-      <div style={{
-        width: '100%', maxWidth: 420,
-        padding: '40px 32px',
-        background: 'rgba(255,255,255,0.78)',
-        backdropFilter: 'saturate(180%) blur(22px)',
-        WebkitBackdropFilter: 'saturate(180%) blur(22px)',
-        border: '1px solid rgba(255,255,255,0.65)',
-        borderRadius: 28,
-        boxShadow: '0 24px 60px -20px rgba(20,16,42,0.18), 0 8px 20px -8px rgba(20,16,42,0.08)',
-        textAlign: 'center',
-      }}>
-        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 18 }}>
-          <BrandMark size={56} />
-        </div>
-        <div className="font-display" style={{
-          fontWeight: 800, fontSize: 28, color: '#14102A',
-          letterSpacing: '-0.03em', marginBottom: 8,
-        }}>
-          Welcome
-        </div>
-        <p style={{
-          fontSize: 14, color: '#5B5375', margin: '0 0 28px',
-          lineHeight: 1.5,
-        }}>
-          Sign in to keep track of your money. Your data is encrypted on the
-          server and only you can see it.
+      <div style={{ maxWidth: 460 }}>
+        <h1 className="font-display" style={{ marginTop: 56, fontSize: 'clamp(64px, 7vw, 104px)', fontWeight: 700, color: 'var(--text)', letterSpacing: '-0.05em', lineHeight: 0.95 }}>paisaa</h1>
+        <div style={{ marginTop: 20, fontSize: 20, color: 'var(--text-2)', fontWeight: 500 }}>your money, on one page.</div>
+        <p style={{ marginTop: 22, fontSize: 15.5, color: 'var(--text-2)', lineHeight: 1.6, maxWidth: 420 }}>
+          The simple, mindful way to track your balance, organize your savings goals,
+          and manage your daily splurges without the complexity.
         </p>
-        <a
-          href={googleLoginUrl()}
-          style={{
-            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-            gap: 10, width: '100%',
-            padding: '13px 18px',
-            background: '#14102A', color: '#fff',
-            border: 'none', borderRadius: 14,
-            fontSize: 15, fontWeight: 600, letterSpacing: '-0.005em',
-            textDecoration: 'none', cursor: 'pointer',
-            transition: 'transform 0.25s var(--ease-spring), background 0.25s',
-          }}
-          onMouseEnter={(e) => { e.currentTarget.style.background = '#211B45' }}
-          onMouseLeave={(e) => { e.currentTarget.style.background = '#14102A' }}
-        >
-          <GoogleGlyph />
-          Continue with Google
-        </a>
-        <p style={{
-          fontSize: 11.5, color: '#8B82A8', marginTop: 22, lineHeight: 1.5,
-        }}>
-          By signing in you agree to a per-user database, AES-256 encrypted at rest.
-        </p>
+        <div style={{ marginTop: 36, maxWidth: 360 }}><Cta /></div>
+      </div>
+      <div style={{ display: 'grid', placeItems: 'center' }}>
+        <Illustration size={380} />
       </div>
     </div>
   )
