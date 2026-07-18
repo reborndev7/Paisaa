@@ -1,6 +1,7 @@
 import { fmtINR, fmtINRCompact } from '../utils/formatters.js'
 import { getCategoryColor } from '../utils/categoryColors.js'
 import { Sparkline } from './charts.jsx'
+import { getVocabCache } from '../hooks/useVocabulary.js'
 
 // ── Centralized category → emoji (used by cards, chips, badges) ───────────────
 export const CATEGORY_EMOJI = {
@@ -11,7 +12,18 @@ export const CATEGORY_EMOJI = {
   Misc: '💸', 'ATM Withdrawl': '🏧', 'House Building': '🧱', Salary: '💰',
   Paycheck: '💰', Refund: '↩️', Cashback: '💸', Dividend: '📈', 'From Friends': '🤝',
 }
-export const catEmoji = (cat) => CATEGORY_EMOJI[cat] ?? '💸'
+
+// Look up emoji from the live vocabulary cache (DB-stored), fall back to static map
+export function catEmoji(cat) {
+  if (!cat) return '💸'
+  const vocab = getVocabCache()
+  if (vocab) {
+    const all = [...(vocab.categoryObjects ?? []), ...(vocab.incomeCategoryObjects ?? [])]
+    const found = all.find(o => o.label === cat)
+    if (found?.emoji) return found.emoji
+  }
+  return CATEGORY_EMOJI[cat] ?? '💸'
+}
 
 const TINTS = {
   plain:    { bg: 'var(--surface-2)',    bd: 'var(--border)' },

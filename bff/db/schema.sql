@@ -178,6 +178,24 @@ CREATE TABLE IF NOT EXISTS account_balances (
   updated_at    TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS custom_categories (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  type       TEXT    NOT NULL CHECK(type IN ('expense','income')),
+  label      TEXT    NOT NULL,
+  emoji      TEXT    NOT NULL DEFAULT '📦',
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT    NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(type, label)
+);
+
+CREATE TABLE IF NOT EXISTS custom_payment_modes (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  label      TEXT    NOT NULL UNIQUE,
+  emoji      TEXT    NOT NULL DEFAULT '💳',
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE INDEX IF NOT EXISTS idx_exp_month     ON expenses(month_key);
 CREATE INDEX IF NOT EXISTS idx_exp_cat       ON expenses(category);
 CREATE INDEX IF NOT EXISTS idx_exp_date      ON expenses(date);

@@ -128,6 +128,62 @@ export function aiRouter() {
     }
   })
 
+  // Called after Excel import: takes {labels:[...], type:'expense'|'income'} and
+  // asks the AI to assign an emoji to each. Seeds results into custom_categories.
+  r.post('/suggest-category-emojis', strictLimiter, async (req, res) => {
+    const db = req.db
+    const { labels = [], type = 'expense' } = req.body
+    if (!Array.isArray(labels) || labels.length === 0) return res.status(400).json({ error: 'labels array required' })
+    if (!['expense','income'].includes(type)) return res.status(400).json({ error: 'type must be expense or income' })
+
+    let suggestions = []
+    try {
+      const resp = await fetch(`${PY()}/ai/suggest-emojis`, {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json', ...internalHeaders() },
+        body:    JSON.stringify({ labels, type }),
+        signal:  AbortSignal.timeout(30_000),
+      })
+      suggestions = await resp.json()  // [{label, emoji}, ...]
+    } catch {
+      // AI unavailable — assign generic emojis by keyword matching
+      const KEYWORD_MAP = [
+        [/food|eat|restaur|swiggy|zomato|lunch|dinner|breakfast/i,'🍔'],
+        [/grocer|kirana|vegeta|fruit|market/i,'🛒'],
+        [/travel|flight|hotel|trip|tour/i,'✈️'],
+        [/transport|cab|uber|ola|auto|metro|bus|fuel|petrol/i,'🚗'],
+        [/shop|cloth|fashion|amazon|flipkart/i,'🛍️'],
+        [/health|medic|doctor|pharma|hospital/i,'💊'],
+        [/bill|electric|water|gas|internet|mobile/i,'💡'],
+        [/rent|house|home/i,'🏠'],
+        [/invest|mutual|stock|sip/i,'📈'],
+        [/entertain|movie|netflix|stream|game/i,'🎬'],
+        [/salary|wage/i,'💼'],
+        [/freelance|consult/i,'💻'],
+        [/loan|emi|borrow/i,'🏦'],
+        [/credit card|cc bill/i,'💳'],
+        [/education|school|college|course/i,'📚'],
+      ]
+      suggestions = labels.map(label => {
+        const match = KEYWORD_MAP.find(([re]) => re.test(label))
+        return { label, emoji: match ? match[1] : '📦' }
+      })
+    }
+
+    // Seed into custom_categories (INSERT OR IGNORE — don't overwrite user edits)
+    const insert = db.prepare(`INSERT OR IGNORE INTO custom_categories (type, label, emoji, sort_order) VALUES (?,?,?,?)`)
+    const maxRow = db.prepare(`SELECT COALESCE(MAX(sort_order),0) as m FROM custom_categories WHERE type=?`).get(type)
+    let order = (maxRow?.m ?? 0)
+    const tx = db.transaction(() => {
+      for (const { label, emoji } of suggestions) {
+        insert.run(type, String(label).trim(), emoji ?? '📦', ++order)
+      }
+    })
+    tx()
+
+    res.json({ ok: true, seeded: suggestions })
+  })
+
   r.post('/investment-analysis', strictLimiter, async (req, res) => {
     try {
       const resp = await fetch(`${PY()}/ai/investment-analysis`, {
