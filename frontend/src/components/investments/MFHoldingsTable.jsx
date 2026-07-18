@@ -11,7 +11,7 @@ function safeNum(v, digits = 0) {
 export function MFHoldingsTable({ holdings = [] }) {
   const { isMobile } = useBreakpoint()
   if (!holdings.length) return (
-    <div style={{ borderRadius: 20, border: '1px solid var(--border)', background: '#fff', padding: '56px 20px', textAlign: 'center', color: 'var(--text-3)', fontSize: 14 }}>
+    <div style={{ borderRadius: 20, border: '1px solid var(--border)', background: 'var(--surface)', padding: '56px 20px', textAlign: 'center', color: 'var(--text-3)', fontSize: 14 }}>
       No MF holdings — Add fund manually or Import from Groww
     </div>
   )
@@ -25,7 +25,7 @@ export function MFHoldingsTable({ holdings = [] }) {
   }
 
   return (
-    <div style={{ borderRadius: 20, border: '1px solid var(--border)', background: '#fff', overflow: 'hidden', minWidth: 0 }}>
+    <div style={{ borderRadius: 20, border: '1px solid var(--border)', background: 'var(--surface)', overflow: 'hidden', minWidth: 0 }}>
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 920 }}>
           <thead>
@@ -58,7 +58,7 @@ function MFCard({ h }) {
   const isUp = pnl >= 0
   return (
     <div style={{
-      background: '#fff', border: '1px solid var(--border)', borderRadius: 16,
+      background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 16,
       boxShadow: 'var(--shadow-xs)', padding: '14px 16px',
       display: 'flex', flexDirection: 'column', gap: 10,
     }}>
@@ -106,7 +106,7 @@ function MFRow({ h }) {
   const isUp = pnl >= 0
   return (
     <tr onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
-      style={{ borderBottom: '1px solid var(--border-soft)', background: hov ? 'var(--surface-2)' : '#fff', transition: 'background 0.18s var(--ease-liquid)' }}>
+      style={{ borderBottom: '1px solid var(--border-soft)', background: hov ? 'var(--surface-2)' : 'transparent', transition: 'background 0.18s var(--ease-liquid)' }}>
       <td style={{ padding: '13px 16px', maxWidth: 280 }}>
         <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', letterSpacing: '-0.005em' }}>{h.fund_name || '—'}</div>
         {h.folio_no && (

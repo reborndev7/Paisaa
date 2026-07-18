@@ -2,10 +2,10 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useToastProvider } from '../../hooks/useToast.js'
 
 const TYPE_STYLES = {
-  success: { background: 'var(--success)', color: '#fff' },
-  error:   { background: 'var(--danger)',  color: '#fff' },
-  info:    { background: 'var(--accent)',  color: '#fff' },
-  warning: { background: 'var(--warning)', color: '#fff' },
+  success: { background: 'var(--success)', color: 'var(--on-accent)' },
+  error:   { background: 'var(--danger)',  color: 'var(--on-accent)' },
+  info:    { background: 'var(--accent)',  color: 'var(--on-accent)' },
+  warning: { background: 'var(--warning)', color: 'var(--on-accent)' },
 }
 
 export function ToastProvider({ children }) {

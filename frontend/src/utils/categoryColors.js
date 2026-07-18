@@ -1,11 +1,13 @@
 // Deterministic, category-agnostic color generator.
-// Hashes the category name into a hue and picks a saturation/lightness pair
-// that stays inside the app's pastel-on-light palette range.
+// Hashes the category name into a stable color. Vibrant-but-friendly palette —
+// sage / apricot / lavender / coral / gold family so charts and category cards
+// feel playful without clashing with the calm paisaa surfaces. Must be solid
+// hexes (never var()) because callers append alpha as `${color}24`.
 const PALETTE = [
-  '#3B82F6', '#10B981', '#F59E0B', '#8B5CF6', '#EF4444',
-  '#06B6D4', '#EC4899', '#22C55E', '#6366F1', '#F97316',
-  '#0EA5E9', '#FB7185', '#14B8A6', '#A855F7', '#84CC16',
-  '#DC2626', '#0D9488', '#E879F9', '#16A34A', '#2563EB',
+  '#6FB89A', '#F2A968', '#B291E6', '#6FA8E0', '#F0C04E',
+  '#4FA383', '#EE7A56', '#EC85A6', '#A6C24E', '#4FB8AE',
+  '#C77CDC', '#E8A24E', '#5E97DC', '#F09359', '#7FC266',
+  '#DE73B0', '#4F9C86', '#F2B44E', '#6E9AD8', '#E8825E',
 ]
 
 function hashString(s) {

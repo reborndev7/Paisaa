@@ -69,6 +69,37 @@ function initUserSchema(db) {
   ensure('income', 'account', "TEXT NOT NULL DEFAULT 'HDFC'")
   ensure('split_participants', 'amount_paid', 'REAL NOT NULL DEFAULT 0')
   ensure('loans', 'amount_paid', 'REAL NOT NULL DEFAULT 0')
+  // 'YYYY-MM' of the last month this recurring item was marked paid. Comparing
+  // it to the current month is what makes the reminder reappear each month.
+  ensure('recurring_templates', 'last_paid_month', 'TEXT')
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS user_settings (
+      key        TEXT PRIMARY KEY,
+      value      TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+  `)
+  // Seed defaults for first-time users (INSERT OR IGNORE so existing values are preserved).
+  const seedSetting = (k, v) => db.prepare(`INSERT OR IGNORE INTO user_settings (key, value) VALUES (?, ?)`).run(k, v)
+  // One-time migration: synthesise `banks` from legacy flat keys if needed.
+  const hasBanks = db.prepare(`SELECT 1 FROM user_settings WHERE key = 'banks'`).get()
+  if (!hasBanks) {
+    const priRow = db.prepare(`SELECT value FROM user_settings WHERE key = 'primary_bank'`).get()
+    const secRow = db.prepare(`SELECT value FROM user_settings WHERE key = 'secondary_bank'`).get()
+    const priName = priRow?.value || 'HDFC'
+    const secName = secRow?.value || 'SBI'
+    db.prepare(`INSERT OR IGNORE INTO user_settings (key, value) VALUES ('banks', ?)`).run(
+      JSON.stringify([
+        { id: priName.toLowerCase(), name: priName, role: 'primary' },
+        { id: secName.toLowerCase(), name: secName, role: 'secondary' },
+      ])
+    )
+  }
+  seedSetting('credit_groups', JSON.stringify([
+    { key: 'scapia',  label: 'Scapia',  pattern: 'scapia' },
+    { key: 'jupiter', label: 'Jupiter', pattern: 'jupiter' },
+    { key: 'hdfc',    label: 'HDFC CC', pattern: 'credit|rupay' },
+  ]))
 
   // One-time cleanup (v2 migration flag): delete the current month's
   // monthly_balance row if it was auto-written before self-transfers were
