@@ -86,14 +86,14 @@ export function expensesRouter() {
 
   r.post('/', sanitizeBody, validate(expenseSchema), (req, res) => {
     const db = req.db
-    const { date, amount, description, category, payment_mode, is_credit, is_loan, loan_person } = req.body
+    const { date, amount, description, category, payment_mode, is_credit, is_loan, loan_person, emoji } = req.body
     const month_key = date.slice(0, 7)
     const encDesc = req.crypto.encrypt(description)
     const stmt = db.prepare(`
-      INSERT INTO expenses (date, amount, description, category, payment_mode, is_credit, month_key, source)
-      VALUES (@date, @amount, @description, @category, @payment_mode, @is_credit, @month_key, 'manual')
+      INSERT INTO expenses (date, amount, description, category, payment_mode, is_credit, emoji, month_key, source)
+      VALUES (@date, @amount, @description, @category, @payment_mode, @is_credit, @emoji, @month_key, 'manual')
     `)
-    const info = stmt.run({ date, amount, description: encDesc, category, payment_mode, is_credit: is_credit ? 1 : 0, month_key })
+    const info = stmt.run({ date, amount, description: encDesc, category, payment_mode, is_credit: is_credit ? 1 : 0, emoji: emoji || null, month_key })
 
     if (is_loan && loan_person) {
       const encPerson = req.crypto.encrypt(loan_person)
@@ -106,17 +106,18 @@ export function expensesRouter() {
 
   r.put('/:id', sanitizeBody, validate(expenseSchema), (req, res) => {
     const db = req.db
-    const { date, amount, description, category, payment_mode, is_credit, is_loan, loan_person } = req.body
+    const { date, amount, description, category, payment_mode, is_credit, is_loan, loan_person, emoji } = req.body
     const month_key = date.slice(0, 7)
     const encDesc = req.crypto.encrypt(description)
     db.prepare(`UPDATE expenses SET date=@date, amount=@amount, description=@description,
-      category=@category, payment_mode=@payment_mode, is_credit=@is_credit,
+      category=@category, payment_mode=@payment_mode, is_credit=@is_credit, emoji=@emoji,
       month_key=@month_key, updated_at=datetime('now') WHERE id=@id`)
       .run({
         date, amount,
         description: encDesc,
         category, payment_mode,
         is_credit: is_credit ? 1 : 0,
+        emoji: emoji || null,
         month_key, id: req.params.id,
       })
     if (is_loan && loan_person) {

@@ -89,6 +89,8 @@ function initUserSchema(db) {
   ensure('stock_holdings', 'isin',           'TEXT')
   ensure('stock_holdings', 'prev_close',     'REAL')
   ensure('stock_holdings', 'day_change',     'REAL')
+  ensure('expenses',       'emoji',          'TEXT')  // per-transaction emoji override (falls back to category emoji)
+  ensure('income',         'emoji',          'TEXT')
   ensure('stock_holdings', 'day_change_pct', 'REAL')
   ensure('mf_holdings',    'source',         "TEXT DEFAULT 'manual'")
   db.exec(`DROP INDEX IF EXISTS uq_mf_folio`)
@@ -117,19 +119,34 @@ function initUserSchema(db) {
   if (!hasBanks) {
     const priRow = db.prepare(`SELECT value FROM user_settings WHERE key = 'primary_bank'`).get()
     const secRow = db.prepare(`SELECT value FROM user_settings WHERE key = 'secondary_bank'`).get()
-    // Use stored names if migrating from legacy; otherwise generic placeholders
-    const priName = priRow?.value || 'Primary Bank'
-    const secName = secRow?.value || 'Secondary Bank'
-    db.prepare(`INSERT OR IGNORE INTO user_settings (key, value) VALUES ('banks', ?)`).run(
-      JSON.stringify([
-        { id: 'primary', name: priName, role: 'primary' },
-        { id: 'secondary', name: secName, role: 'secondary' },
-      ])
-    )
+    // Only migrate if legacy flat keys existed — don't seed defaults for new users
+    if (priRow || secRow) {
+      const banks = []
+      if (priRow?.value) banks.push({ id: 'primary',   name: priRow.value, role: 'primary' })
+      if (secRow?.value) banks.push({ id: 'secondary', name: secRow.value, role: 'secondary' })
+      db.prepare(`INSERT OR IGNORE INTO user_settings (key, value) VALUES ('banks', ?)`).run(JSON.stringify(banks))
+    } else {
+      db.prepare(`INSERT OR IGNORE INTO user_settings (key, value) VALUES ('banks', ?)`).run(JSON.stringify([]))
+    }
   }
   seedSetting('credit_groups', JSON.stringify([]))
 
   db.exec(`CREATE TABLE IF NOT EXISTS _migrations (key TEXT PRIMARY KEY)`)
+
+  // Remove placeholder bank entries seeded by earlier versions (name was literally
+  // 'Primary Bank' or 'Secondary Bank'). Real user-configured banks are kept.
+  const bankPlaceholderCleaned = db.prepare(`SELECT 1 FROM _migrations WHERE key = 'clear_placeholder_banks_v1'`).get()
+  if (!bankPlaceholderCleaned) {
+    const row = db.prepare(`SELECT value FROM user_settings WHERE key = 'banks'`).get()
+    if (row) {
+      try {
+        const banks = JSON.parse(row.value)
+        const cleaned = banks.filter(b => b.name && b.name !== 'Primary Bank' && b.name !== 'Secondary Bank')
+        db.prepare(`UPDATE user_settings SET value=? WHERE key='banks'`).run(JSON.stringify(cleaned))
+      } catch {}
+    }
+    db.prepare(`INSERT OR IGNORE INTO _migrations (key) VALUES ('clear_placeholder_banks_v1')`).run()
+  }
 
   // Seed custom categories/modes from the user's own transaction data.
   // Also clears any old hardcoded defaults seeded by earlier versions.
@@ -185,6 +202,29 @@ function initUserSchema(db) {
     const currentMonth = new Date().toISOString().slice(0, 7)
     db.prepare(`DELETE FROM monthly_balance WHERE month_key = ?`).run(currentMonth)
     db.prepare(`INSERT OR IGNORE INTO _migrations (key) VALUES ('carryforward_v3')`).run()
+  }
+
+  // First-run defaults: a brand-new user (no transactions, no configured
+  // categories) gets a sensible, fully-editable starter set so the app is
+  // usable and the "add categories first" gate passes. Runs once.
+  const defaultsSeeded = db.prepare(`SELECT 1 FROM _migrations WHERE key = 'seed_default_cats_v1'`).get()
+  if (!defaultsSeeded) {
+    const catCount = db.prepare(`SELECT COUNT(*) c FROM custom_categories`).get().c
+    const expCount = db.prepare(`SELECT COUNT(*) c FROM expenses`).get().c
+    const incCount = db.prepare(`SELECT COUNT(*) c FROM income`).get().c
+    if (catCount === 0 && expCount === 0 && incCount === 0) {
+      const DEF_EXP  = ['Food', 'Groceries', 'Transport', 'Travel', 'Shopping', 'Bills', 'Health', 'Entertainment', 'Rent', 'Misc']
+      const DEF_INC  = ['Salary', 'Investment', 'Freelance', 'Gift', 'Refund', 'Other Income']
+      const DEF_MODE = ['UPI', 'Cash', 'Credit Card', 'Debit Card']
+      const iCat  = db.prepare(`INSERT OR IGNORE INTO custom_categories    (type, label, emoji, sort_order) VALUES (?, ?, ?, ?)`)
+      const iMode = db.prepare(`INSERT OR IGNORE INTO custom_payment_modes (label, emoji, sort_order) VALUES (?, ?, ?)`)
+      db.transaction(() => {
+        DEF_EXP.forEach((l, i)  => iCat.run('expense', l, guessEmoji(l, 'expense'), i))
+        DEF_INC.forEach((l, i)  => iCat.run('income',  l, guessEmoji(l, 'income'),  i))
+        DEF_MODE.forEach((l, i) => iMode.run(l, guessEmoji(l, 'mode'), i))
+      })()
+    }
+    db.prepare(`INSERT OR IGNORE INTO _migrations (key) VALUES ('seed_default_cats_v1')`).run()
   }
 
 }

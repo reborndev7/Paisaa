@@ -1,0 +1,71 @@
+# Production stack for a single Lightsail/EC2 host.
+# Standalone — run with `docker compose -f docker-compose.aws.yml up -d`,
+# NOT layered on docker-compose.yml (that one publishes 3001 to the host;
+# here only Caddy is public).
+#
+# Caddy terminates TLS and auto-provisions Let's Encrypt certs for the
+# domain in ./Caddyfile. caddy_data MUST persist or every restart re-issues
+# certs and you'll hit Let's Encrypt rate limits.
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - bff
+
+  bff:
+    build:
+      context: ./bff
+    image: expense-tracker-bff
+    restart: unless-stopped
+    # No `ports:` — reachable only from Caddy over the compose network.
+    environment:
+      - NODE_ENV=production
+      - PORT=3001
+      - DATA_DIR=/data
+      - PYTHON_BACKEND_URL=http://backend:8000
+      - INTERNAL_API_TOKEN=${INTERNAL_API_TOKEN}
+      - KEY_ENCRYPTION_KEY=${KEY_ENCRYPTION_KEY}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
+      - GOOGLE_REDIRECT_URI=${GOOGLE_REDIRECT_URI}
+      - FRONTEND_URL=${FRONTEND_URL}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS}
+      - EXTRA_CSP_CONNECT=${EXTRA_CSP_CONNECT}
+      # One proxy hop: Caddy. Keeps req.ip and express-rate-limit honest.
+      - TRUST_PROXY=1
+    volumes:
+      - bff_data:/data
+    depends_on:
+      - backend
+
+  backend:
+    build:
+      context: ./backend
+    image: expense-tracker-backend
+    restart: unless-stopped
+    environment:
+      - INTERNAL_API_TOKEN=${INTERNAL_API_TOKEN}
+      - BFF_ORIGINS=http://bff:3001
+      - GROK_API_KEY=${GROK_API_KEY}
+      - GROK_MODEL=${GROK_MODEL:-grok-3-mini}
+      - GROK_BASE_URL=${GROK_BASE_URL}
+      # MUST stay empty, not omitted. ollama_client.py defaults to
+      # localhost:11434 when this is UNSET, and the backend would then hang
+      # on every fallback attempt. No Ollama on a 2GB box — Grok only.
+      - OLLAMA_BASE_URL=
+    expose:
+      - "8000"
+
+volumes:
+  bff_data:
+  caddy_data:
+  caddy_config:

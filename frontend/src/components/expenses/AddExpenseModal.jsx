@@ -7,10 +7,6 @@ import { AutocompleteInput } from '../AutocompleteInput.jsx'
 
 const ADD_NEW_SENTINEL = '__add_new__'
 // Height of the fixed numpad (4×64 keys + 3×12 gaps + 12+12 padding) plus the
-// iOS home-indicator inset — the modal is lifted by exactly this so its fields
-// sit above the pad instead of behind it.
-const NUMPAD_H = 'calc(316px + var(--safe-bottom))'
-
 export function AddExpenseModal({ open, onClose, onSave, initial }) {
   const today = new Date().toISOString().slice(0, 10)
   const { categories, paymentModes, categoryObjects, paymentModeObjects } = useVocabulary()
@@ -28,7 +24,6 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
   const [participants, setParticipants] = useState([{ name: '', share: '' }])
   const [peopleNames, setPeopleNames] = useState([])
   const [descSuggestions, setDescSuggestions] = useState([])
-  const [numpadOpen, setNumpadOpen] = useState(false)
 
   useEffect(() => {
     if (initial) {
@@ -45,7 +40,6 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
     setNewCatInput('')
     setSplitWith(false)
     setParticipants([{ name: '', share: '' }])
-    setNumpadOpen(false)  // otherwise the modal reopens still lifted/cropped
   }, [initial, open])
 
   useEffect(() => {
@@ -130,9 +124,7 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
   const noModes = paymentModes.length === 0
 
   return (
-    <Modal open={open} onClose={onClose} title={initial ? 'Edit Expense' : 'Add Expense'}
-      maxHeight={numpadOpen ? 'calc(100vh - 316px - var(--safe-bottom) - 16px)' : undefined}
-      bottomOffset={numpadOpen ? NUMPAD_H : 0}>
+    <Modal open={open} onClose={onClose} title={initial ? 'Edit Expense' : 'Add Expense'}>
       {(noCategories || noModes) && !initial ? (
         <div style={{ padding: '24px 20px', textAlign: 'center' }}>
           <div style={{ fontSize: 36, marginBottom: 12 }}>⚙️</div>
@@ -194,7 +186,7 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
           )}
         </FormField>
         <FormField label="Amount (₹)">
-          <AmountInput value={form.amount} onChange={e => set('amount', e.target.value)} onNumpadToggle={setNumpadOpen} />
+          <AmountInput value={form.amount} onChange={e => set('amount', e.target.value)} />
         </FormField>
       </div>
 

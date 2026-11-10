@@ -95,7 +95,7 @@ export function ExpenseTable({ rows = [], onEdit, onDelete, loading, hasSbi: has
 
   return (
     <div style={{ minWidth: 0, overflowX: 'auto' }}>
-      <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: hasBalance ? (hasSbi ? 900 : 780) : 580 }}>
+      <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'auto' }}>
           <thead>
             <tr style={{ background: 'var(--surface-2)', borderBottom: '1px solid var(--border)' }}>
               {cols.map((h, i) => (
@@ -143,7 +143,7 @@ function ExpRow({ row, showBalance, showSbi, onEdit, onDelete, creditGroups = []
       <td className="mono" style={{ padding: '12px 14px', fontSize: 12, color: 'var(--text-2)', whiteSpace: 'nowrap', letterSpacing: '0.02em' }}>{fmtDate(row.date)}</td>
       <td style={{ padding: '12px 12px', maxWidth: 220 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ width: 26, height: 26, borderRadius: 8, background: `${getCategoryColor(row.category)}18`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, flexShrink: 0 }}>{catEmoji(row.category)}</span>
+          <span style={{ width: 26, height: 26, borderRadius: 8, background: `${getCategoryColor(row.category)}18`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, flexShrink: 0 }}>{row.emoji || catEmoji(row.category)}</span>
           <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', letterSpacing: '-0.005em' }}>{row.description}</span>
         </div>
       </td>

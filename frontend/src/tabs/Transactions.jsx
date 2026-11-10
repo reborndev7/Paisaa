@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react'
 import { useExpenses } from '../hooks/useExpenses.js'
 import { ExpenseTable } from '../components/expenses/ExpenseTable.jsx'
 import { AddExpenseModal } from '../components/expenses/AddExpenseModal.jsx'
+import { AmountInput } from '../components/AmountInput.jsx'
 import { get, post, put, del } from '../api/client.js'
 import { fmtINR, fmtINRCompact, fmtDate, fmtMonthKey, monthKeyNow } from '../utils/formatters.js'
 import {
@@ -64,7 +65,7 @@ function IncomeModal({ open, onClose, onSave, initial }) {
               <PSelect value={form.category} onChange={e => set('category', e.target.value)}
                 options={[{ value: '', label: 'Select…' }, ...incomeCategoryObjects.map(c => ({ value: c.label ?? c, label: `${c.emoji ?? ''} ${c.label ?? c}`.trim() }))]} />
             </FormField>
-            <FormField label="Amount (₹)"><PInput type="number" value={form.amount} onChange={e => set('amount', e.target.value)} placeholder="0" /></FormField>
+            <FormField label="Amount (₹)"><AmountInput value={form.amount} onChange={e => set('amount', e.target.value)} /></FormField>
           </div>
           <FormField label="Income Destination"><PSelect value={form.account} onChange={e => set('account', e.target.value)} options={ACCOUNTS} /></FormField>
           <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 6 }}>
@@ -229,49 +230,26 @@ function BankChip({ label, value }) {
 
 // ─── Inline filter bar (search + month + category + mode) ─────────────────
 function InlineFilters({ months, filters, onChange, categories, paymentModes }) {
-  const [open, setOpen] = useState(false)
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      {/* Search always visible */}
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        <div style={{ flex: 1, position: 'relative' }}>
-          <span style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-3)', pointerEvents: 'none', display: 'inline-flex' }}>
-            <Icon.search size={15} strokeWidth={2} />
-          </span>
-          <PInput value={filters.q ?? ''} onChange={e => onChange({ ...filters, q: e.target.value || undefined })}
-            placeholder="Search transactions…" style={{ paddingLeft: 36 }} />
-        </div>
-        <button onClick={() => setOpen(o => !o)} type="button"
-          style={{
-            padding: '0 14px', height: 38, borderRadius: 12, border: '1px solid var(--border)',
-            background: open ? 'var(--accent-light)' : 'var(--surface)',
-            color: open ? 'var(--accent-deep)' : 'var(--text-2)',
-            cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6,
-            fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', transition: 'all 0.2s',
-          }}>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/></svg> Filters
-          {(filters.month || filters.category || filters.mode) && (
-            <span style={{ width: 6, height: 6, borderRadius: 999, background: 'var(--accent-deep)', flexShrink: 0 }} />
-          )}
-        </button>
+      <div style={{ position: 'relative' }}>
+        <span style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-3)', pointerEvents: 'none', display: 'inline-flex' }}>
+          <Icon.search size={15} strokeWidth={2} />
+        </span>
+        <PInput value={filters.q ?? ''} onChange={e => onChange({ ...filters, q: e.target.value || undefined })}
+          placeholder="Search transactions…" style={{ paddingLeft: 36 }} />
       </div>
-      <AnimatePresence>
-        {open && (
-          <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.18 }}
-            style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <PSelect value={filters.month ?? ''} onChange={e => onChange({ ...filters, month: e.target.value || undefined })}
-              style={{ flex: '1 1 140px' }}
-              options={[{ value: '', label: 'All months' }, ...months.map(m => ({ value: m, label: fmtMonthKey(m) }))]} />
-            <PSelect value={filters.category ?? ''} onChange={e => onChange({ ...filters, category: e.target.value || undefined })}
-              style={{ flex: '1 1 140px' }}
-              options={[{ value: '', label: 'All categories' }, ...categories.map(c => ({ value: c, label: c }))]} />
-            <PSelect value={filters.mode ?? ''} onChange={e => onChange({ ...filters, mode: e.target.value || undefined })}
-              style={{ flex: '1 1 130px' }}
-              options={[{ value: '', label: 'All modes' }, ...paymentModes.map(m => ({ value: m, label: m }))]} />
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <PSelect value={filters.month ?? ''} onChange={e => onChange({ ...filters, month: e.target.value || undefined })}
+          style={{ flex: '1 1 140px' }}
+          options={[{ value: '', label: 'All months' }, ...months.map(m => ({ value: m, label: fmtMonthKey(m) }))]} />
+        <PSelect value={filters.category ?? ''} onChange={e => onChange({ ...filters, category: e.target.value || undefined })}
+          style={{ flex: '1 1 140px' }}
+          options={[{ value: '', label: 'All categories' }, ...categories.map(c => ({ value: c, label: c }))]} />
+        <PSelect value={filters.mode ?? ''} onChange={e => onChange({ ...filters, mode: e.target.value || undefined })}
+          style={{ flex: '1 1 130px' }}
+          options={[{ value: '', label: 'All modes' }, ...paymentModes.map(m => ({ value: m, label: m }))]} />
+      </div>
     </div>
   )
 }

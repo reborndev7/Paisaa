@@ -186,11 +186,11 @@ export function FormField({ label, children }) {
   )
 }
 
-export function PInput({ value, onChange, placeholder, type, style, onKeyDown, onFocus, disabled }) {
+export function PInput({ value, onChange, placeholder, type, style, onKeyDown, onFocus, disabled, autoFocus }) {
   const [focus, setFocus] = useState(false)
   return (
     <input type={type ?? 'text'} value={value} onChange={onChange} placeholder={placeholder}
-      onKeyDown={onKeyDown}
+      onKeyDown={onKeyDown} autoFocus={autoFocus}
       onFocus={e => { setFocus(true); onFocus?.(e) }} onBlur={() => setFocus(false)}
       disabled={disabled}
       style={{ width: '100%', padding: '9px 13px', fontSize: 14, border: `1.5px solid ${focus ? 'var(--accent)' : 'var(--border)'}`, borderRadius: 10, outline: 'none', color: 'var(--text)', background: 'var(--surface)', boxSizing: 'border-box', boxShadow: focus ? '0 0 0 3px rgba(125,149,133,0.10)' : 'none', transition: 'border 0.15s,box-shadow 0.15s', ...style }} />

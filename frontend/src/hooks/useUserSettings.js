@@ -1,20 +1,11 @@
 import { useState, useEffect, useCallback } from 'react'
 import { get, put } from '../api/client.js'
 
-const DEFAULT_BANKS = [
-  { id: 'hdfc', name: 'HDFC', role: 'primary' },
-  { id: 'sbi',  name: 'SBI',  role: 'secondary' },
-]
-
-const DEFAULT_CREDIT_GROUPS = [
-  { key: 'scapia',  label: 'Scapia',  pattern: 'scapia' },
-  { key: 'jupiter', label: 'Jupiter', pattern: 'jupiter' },
-  { key: 'hdfc',    label: 'HDFC CC', pattern: 'credit|rupay' },
-]
-
+// Empty by default — banks & credit-card groups are per-user config.
+// New users see nothing personal; they add their own in Settings.
 const DEFAULT_SETTINGS = {
-  banks: DEFAULT_BANKS,
-  credit_groups: DEFAULT_CREDIT_GROUPS,
+  banks: [],
+  credit_groups: [],
 }
 
 /** Derive display name of the primary-role bank (used for column headers). */
