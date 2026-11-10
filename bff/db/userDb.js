@@ -32,35 +32,58 @@ try {
 } catch { /* malformed env — skip aliasing */ }
 const _aliasMigrated = new Set() // userIds we've already applied aliases to in this process
 
+// First match wins, so specific rules sit above broad ones
+// (e.g. "Credit Card Bill" before "bill", "House Building" before "house").
+const MODE_EMOJI_MAP = [
+  [/\bupi\b|gpay|phonepe|paytm/i, '📱'],
+  [/atm|withdraw/i, '🏧'],
+  [/cash/i, '💵'],
+  [/net.?bank|neft|rtgs|imps/i, '🌐'],
+  [/wallet/i, '👛'],
+  [/credit|debit|card|\bcc\b|visa|rupay|master|amex/i, '💳'],
+]
+
 const EMOJI_KEYWORD_MAP = [
-  [/food|eat|restaur|swiggy|zomato|lunch|dinner|breakfast|cafe|snack/i, '🍔'],
-  [/grocer|kirana|vegeta|fruit|market|supermarket/i, '🛒'],
-  [/travel|flight|hotel|trip|tour|vacation|holiday/i, '✈️'],
-  [/transport|cab|uber|ola|auto|metro|bus|fuel|petrol|diesel|commute/i, '🚗'],
-  [/shop|cloth|fashion|amazon|flipkart|mall|apparel/i, '🛍️'],
-  [/health|medic|doctor|pharma|hospital|clinic|medicine/i, '💊'],
-  [/bill|electric|water|gas|internet|mobile|recharge|utility/i, '💡'],
-  [/rent|house|home|pg|flat|apartment/i, '🏠'],
+  [/atm|withdraw/i, '🏧'],
+  [/credit.?card|cc.?bill/i, '💳'],
+  [/transfer/i, '🔁'],
+  [/loan|emi|borrow|repay|lend/i, '🤝'],
   [/invest|mutual|stock|sip|equity|fund/i, '📈'],
+  [/lunch|dinner|breakfast|meal/i, '🍱'],
+  [/snack/i, '🍿'],
+  [/cafe|coffee|\btea\b|chai/i, '☕'],
+  [/food|eat|restaur|swiggy|zomato/i, '🍔'],
+  [/grocer|kirana|vegeta|fruit|supermarket/i, '🛒'],
+  [/petrol|diesel|fuel|cng/i, '⛽'],
+  [/bike|scooter/i, '🏍️'],
+  [/trip|flight|vacation|holiday/i, '✈️'],
+  [/travel|hotel|tour/i, '🧳'],
+  [/transport|cab|uber|ola|auto|metro|bus|commute|train/i, '🚌'],
+  [/house.?build|construct|renovat/i, '🏗️'],
+  [/rent|\bpg\b|flat|apartment|house|home/i, '🏠'],
+  [/bill|electric|water|gas|internet|mobile|recharge|utility/i, '🧾'],
+  [/\bdate\b|partner|romance/i, '💑'],
+  [/family|parent|kids|child/i, '👨\u200d👩\u200d👧'],
+  [/for.?others|gift|present|donation|charity/i, '🎁'],
+  [/for.?me|self.?care|personal|grooming|salon|spa/i, '🧘'],
+  [/shop|cloth|fashion|amazon|flipkart|mall|apparel/i, '🛍️'],
+  [/health|medic|doctor|pharma|hospital|clinic/i, '💊'],
   [/entertain|movie|netflix|stream|game|sport|ott|concert/i, '🎬'],
   [/salary|wage|payroll/i, '💼'],
   [/freelance|consult|gig|contract/i, '💻'],
-  [/loan|emi|borrow|repay/i, '🏦'],
-  [/credit.?card|cc.?bill/i, '💳'],
   [/education|school|college|course|tuition|book/i, '📚'],
-  [/personal.?care|grooming|salon|spa|hygiene/i, '🪥'],
-  [/gift|present|donation/i, '🎁'],
+  [/refund|cashback/i, '↩️'],
   [/income|earning|revenue|return|dividend|interest/i, '💰'],
-  [/upi|gpay|phonepe|paytm/i, '📱'],
-  [/debit/i, '🏧'],
-  [/cash/i, '💵'],
-  [/net.?bank|neft|rtgs|imps/i, '🌐'],
   [/misc|other|general|uncategori/i, '📦'],
 ]
 
-function guessEmoji(label, _type) {
-  const match = EMOJI_KEYWORD_MAP.find(([re]) => re.test(label))
-  return match ? match[1] : '📦'
+export function guessEmoji(label, type) {
+  const maps = type === 'mode' ? [MODE_EMOJI_MAP, EMOJI_KEYWORD_MAP] : [EMOJI_KEYWORD_MAP, MODE_EMOJI_MAP]
+  for (const map of maps) {
+    const match = map.find(([re]) => re.test(label))
+    if (match) return match[1]
+  }
+  return '📦'
 }
 
 function evictIfNeeded() {
@@ -225,6 +248,26 @@ function initUserSchema(db) {
       })()
     }
     db.prepare(`INSERT OR IGNORE INTO _migrations (key) VALUES ('seed_default_cats_v1')`).run()
+  }
+
+  // Re-apply the improved emoji map once. Labels the map doesn't recognise
+  // keep whatever emoji they already have (likely a manual pick).
+  if (!db.prepare(`SELECT 1 FROM _migrations WHERE key = 'emoji_refresh_v2'`).get()) {
+    const recognised = (label, type) => {
+      const e = guessEmoji(label, type)
+      return e !== '📦' || /misc|other|general|uncategori/i.test(label) ? e : null
+    }
+    const updCat  = db.prepare(`UPDATE custom_categories    SET emoji=? WHERE id=?`)
+    const updMode = db.prepare(`UPDATE custom_payment_modes SET emoji=? WHERE id=?`)
+    db.transaction(() => {
+      for (const r of db.prepare(`SELECT id, label, type FROM custom_categories`).all()) {
+        const e = recognised(r.label, r.type); if (e) updCat.run(e, r.id)
+      }
+      for (const r of db.prepare(`SELECT id, label FROM custom_payment_modes`).all()) {
+        const e = recognised(r.label, 'mode'); if (e) updMode.run(e, r.id)
+      }
+      db.prepare(`INSERT OR IGNORE INTO _migrations (key) VALUES ('emoji_refresh_v2')`).run()
+    })()
   }
 
 }
