@@ -356,10 +356,11 @@ export default function Transactions() {
     get('/income').then(setIncome).catch(() => {}).finally(() => setIncLoading(false))
   }
 
+  useEffect(() => { loadIncome() }, [])
+  // Re-fetch when transactions change, so a newly used month shows up in the filter.
   useEffect(() => {
     get('/analytics/available-months').then(setMonths).catch(() => {})
-    loadIncome()
-  }, [])
+  }, [rows, income])
 
   // Refresh bank balances whenever the expense set changes (add / edit / delete
   // / income change all reload `rows`), so the figures stay live.
