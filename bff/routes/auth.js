@@ -125,20 +125,27 @@ export function authRouter() {
       return res.status(403).send('Google email is not verified')
     }
 
+    // Fallback to verified email: the OAuth client was recreated in a new GCP
+    // project (old one purged 2026-10-09), which may issue a different `sub`
+    // for the same person. Relinking keeps their row, DEK and data.
     const existing = master.prepare(
       'SELECT id FROM users WHERE google_sub = ?',
-    ).get(payload.sub)
+    ).get(payload.sub) ?? master.prepare(`
+      SELECT id FROM users
+      WHERE lower(email) = lower(?) AND email_verified = 1
+      ORDER BY last_login_at DESC LIMIT 1
+    `).get(payload.email)
 
     let userId
     if (existing) {
       userId = existing.id
       master.prepare(`
         UPDATE users SET
-          email = ?, name = ?, picture_url = ?, email_verified = ?,
+          google_sub = ?, email = ?, name = ?, picture_url = ?, email_verified = ?,
           last_login_at = datetime('now')
         WHERE id = ?
       `).run(
-        payload.email, payload.name ?? null, payload.picture ?? null,
+        payload.sub, payload.email, payload.name ?? null, payload.picture ?? null,
         payload.email_verified ? 1 : 0, userId,
       )
     } else {
