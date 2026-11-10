@@ -1,0 +1,7 @@
+# TLS + reverse proxy for the BFF. Caddy fetches and renews Let's Encrypt
+# certs automatically — it needs ports 80 and 443 reachable from the
+# internet and the domain's A record already pointing at this host.
+
+paisaa-api.duckdns.org {
+	reverse_proxy bff:3001
+}

@@ -3,6 +3,7 @@ import { get, post, del } from '../api/client.js'
 import { fmtINR, fmtINRCompact } from '../utils/formatters.js'
 import { useToast } from '../hooks/useToast.js'
 import { AutocompleteInput } from '../components/AutocompleteInput.jsx'
+import { AmountInput } from '../components/AmountInput.jsx'
 import { PageHero, StatCards } from '../components/PageHero.jsx'
 import { SubTabs } from '../components/ui.jsx'
 import { PeopleSkeleton } from '../components/Skeletons.jsx'
@@ -206,10 +207,7 @@ function PartialSettleLoanModal({ loan, onClose, onDone }) {
         )}
         <div>
           <label style={labelStyle}>Amount received now (₹)</label>
-          <input
-            style={inputStyle}
-            type="number"
-            placeholder="0"
+          <AmountInput
             value={amount}
             onChange={e => setAmount(e.target.value)}
             autoFocus
@@ -265,7 +263,7 @@ function AddLoanModal({ onClose, onAdded, peopleNames = [] }) {
           </div>
           <div>
             <label style={labelStyle}>Amount (₹)</label>
-            <input style={inputStyle} type="number" placeholder="0" value={form.amount} onChange={e => set('amount', e.target.value)} />
+            <AmountInput value={form.amount} onChange={e => set('amount', e.target.value)} />
           </div>
         </div>
         <div>
@@ -450,7 +448,7 @@ function AddSplitModal({ onClose, onAdded, peopleNames = [] }) {
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
           <div>
             <label style={labelStyle}>Total Amount (₹)</label>
-            <input style={inputStyle} type="number" placeholder="0" value={form.total_amount} onChange={e => set('total_amount', e.target.value)} />
+            <AmountInput value={form.total_amount} onChange={e => set('total_amount', e.target.value)} />
           </div>
           <div>
             <label style={labelStyle}>Date</label>
@@ -555,9 +553,7 @@ function PersonSettleModal({ name, totalDue, onClose, onSettled }) {
         </div>
         <div>
           <label style={labelStyle}>Amount received (₹)</label>
-          <input
-            style={inputStyle}
-            type="number"
+          <AmountInput
             value={amount}
             onChange={e => setAmount(e.target.value)}
             autoFocus

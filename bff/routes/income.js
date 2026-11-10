@@ -17,29 +17,29 @@ export function incomeRouter() {
   })
 
   r.post('/', sanitizeBody, validate(incomeSchema), (req, res) => {
-    const { date, amount, description, category, account = 'HDFC' } = req.body
+    const { date, amount, description, category, account = 'HDFC', emoji } = req.body
     const month_key = date.slice(0, 7)
     const info = req.db.prepare(
-      `INSERT INTO income (date, amount, description, category, month_key, source, account)
-       VALUES (@date, @amount, @description, @category, @month_key, 'manual', @account)`,
+      `INSERT INTO income (date, amount, description, category, month_key, source, account, emoji)
+       VALUES (@date, @amount, @description, @category, @month_key, 'manual', @account, @emoji)`,
     ).run({
       date, amount,
       description: req.crypto.encrypt(description),
-      category, month_key, account,
+      category, month_key, account, emoji: emoji || null,
     })
     res.status(201).json({ id: info.lastInsertRowid })
   })
 
   r.put('/:id', sanitizeBody, validate(incomeSchema), (req, res) => {
-    const { date, amount, description, category, account = 'HDFC' } = req.body
+    const { date, amount, description, category, account = 'HDFC', emoji } = req.body
     const month_key = date.slice(0, 7)
     req.db.prepare(
       `UPDATE income SET date=@date, amount=@amount, description=@description,
-       category=@category, month_key=@month_key, account=@account WHERE id=@id`,
+       category=@category, month_key=@month_key, account=@account, emoji=@emoji WHERE id=@id`,
     ).run({
       date, amount,
       description: req.crypto.encrypt(description),
-      category, month_key, account, id: req.params.id,
+      category, month_key, account, emoji: emoji || null, id: req.params.id,
     })
     res.json({ ok: true })
   })
