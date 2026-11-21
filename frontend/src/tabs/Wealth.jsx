@@ -6,7 +6,8 @@ import { Icon } from '../components/icons.jsx'
 import { InvestmentsSkeleton } from '../components/Skeletons.jsx'
 import { AssetModal } from '../components/wealth/AssetModal.jsx'
 import { PlanModal } from '../components/wealth/PlanModal.jsx'
-import { fmtINR, fmtINRCompact, fmtPct } from '../utils/formatters.js'
+import { DebtHoldingModal } from '../components/wealth/DebtHoldingModal.jsx'
+import { fmtINR, fmtINRCompact, fmtPct, fmtDate } from '../utils/formatters.js'
 import {
   GOAL_BUCKETS, ALL_BUCKETS, BUCKET_META, KIND_META, bucketOf, countsToGoal,
   maturityStatus, INSTRUMENTS, DEBT_PLAN, ACTION_PLAN,
@@ -18,11 +19,12 @@ export default function Wealth() {
   const bp = useBreakpoint()
   const {
     assets, plan, loading, seeding, totals, roadmap, standings, allocation,
-    addAsset, editAsset, deleteAsset, savePlan, saveSnapshot,
+    addAsset, editAsset, deleteAsset, savePlan, saveSnapshot, prefillDebt,
   } = useWealth()
 
   const [sub, setSub]       = useState('Overview')
   const [assetModal, setAssetModal] = useState(null)   // null | {} (new) | asset (edit)
+  const [debtModal, setDebtModal]   = useState(null)   // null | {} (new) | asset (edit)
   const [planOpen, setPlanOpen]     = useState(false)
 
   if (loading || !plan || !standings) return <InvestmentsSkeleton />
@@ -58,7 +60,7 @@ export default function Wealth() {
       {sub === 'Overview'    && <Overview s={s} plan={plan} roadmap={roadmap} allocation={allocation} />}
       {sub === 'Roadmap'     && <RoadmapTab roadmap={roadmap} plan={plan} isMobile={bp.isMobile} />}
       {sub === 'Holdings'    && <Holdings assets={assets} totals={totals} onAdd={() => setAssetModal({})} onEdit={setAssetModal} onDelete={deleteAsset} seeding={seeding} />}
-      {sub === 'Debt & FDs'  && <DebtFds assets={assets} onEdit={setAssetModal} onDelete={deleteAsset} />}
+      {sub === 'Debt & FDs'  && <DebtFds assets={assets} onAdd={() => setDebtModal({})} onEdit={setDebtModal} onDelete={deleteAsset} onPrefill={prefillDebt} />}
       {sub === 'Instruments' && <Instruments plan={plan} />}
 
       <AssetModal
@@ -66,6 +68,12 @@ export default function Wealth() {
         asset={assetModal && assetModal.id ? assetModal : null}
         onClose={() => setAssetModal(null)}
         onSave={(body) => (assetModal && assetModal.id ? editAsset(assetModal.id, body) : addAsset(body))}
+      />
+      <DebtHoldingModal
+        open={debtModal != null}
+        asset={debtModal && debtModal.id ? debtModal : null}
+        onClose={() => setDebtModal(null)}
+        onSave={(body) => (debtModal && debtModal.id ? editAsset(debtModal.id, body) : addAsset(body))}
       />
       <PlanModal open={planOpen} plan={plan} onClose={() => setPlanOpen(false)} onSave={savePlan} />
     </div>
@@ -255,37 +263,93 @@ function Holdings({ assets, totals, onAdd, onEdit, onDelete, seeding }) {
 }
 
 // ── Debt & FDs ───────────────────────────────────────────────────────────────
-function DebtFds({ assets, onEdit, onDelete }) {
-  const fds = assets.filter(a => a.kind === 'fd' || a.maturity_date)
-  const dated = fds.filter(a => a.maturity_date).sort((x, y) => x.maturity_date.localeCompare(y.maturity_date))
-  const cols = [
-    { key: 'name', label: 'FD / deposit' }, { key: 'val', label: 'Value', align: 'right' },
-    { key: 'mat', label: 'Matures', align: 'right' }, { key: 'days', label: 'Status', align: 'right' },
-    { key: 'act', label: '', align: 'right' },
-  ]
+const DField = ({ label, value }) => (
+  <div style={{ minWidth: 0 }}>
+    <div style={{ fontSize: 11.5, color: 'var(--text-2)', marginBottom: 3 }}>{label}</div>
+    <div style={{ fontWeight: 700, color: 'var(--text)', fontSize: 14 }}>{value}</div>
+  </div>
+)
+
+function DebtCard({ a, onEdit, onDelete }) {
+  const inv    = a.invested ?? a.current_value ?? 0
+  const ret    = (a.current_value ?? 0) - inv
+  const retPct = inv > 0 ? (ret / inv) * 100 : 0
+  const m      = maturityStatus(a.maturity_date)
+  const auto   = !!a.meta?.auto
+  return (
+    <Card>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+        <span style={{ width: 34, height: 34, borderRadius: 10, background: 'var(--tint-sage)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 17, flexShrink: 0 }}>🏦</span>
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div style={{ fontWeight: 700, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.meta?.bank || a.name}</div>
+          <span style={{ display: 'inline-block', marginTop: 3, fontSize: 10.5, fontWeight: 700, color: 'var(--accent-deep)', background: 'var(--accent-light)', borderRadius: 6, padding: '2px 7px' }}>{a.meta?.instrument || 'FD'}</span>
+        </div>
+        {!auto && (
+          <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+            <Btn size="sm" variant="ghost" onClick={() => onEdit(a)}>Edit</Btn>
+            <Btn size="sm" variant="danger" onClick={() => onDelete(a.id)}>Del</Btn>
+          </div>
+        )}
+      </div>
+      <div style={{ height: 1, background: 'var(--border-soft)', margin: '0 0 12px' }} />
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px 16px' }}>
+        <DField label="Current value" value={fmtINR(a.current_value)} />
+        <DField label="Returns" value={<span style={{ color: ret >= 0 ? 'var(--success)' : 'var(--danger)' }}>{ret >= 0 ? '+' : ''}{fmtINRCompact(ret)} [{fmtPct(retPct)}]</span>} />
+        <DField label="Invested" value={fmtINR(inv)} />
+        <DField label="Maturity" value={a.maturity_date
+          ? <>{fmtDate(a.maturity_date)}{m && <span style={{ marginLeft: 6, fontSize: 11, fontWeight: 700, color: TONE[m.tone] }}>{m.days < 0 ? `${-m.days}d over` : `${m.days}d`}</span>}</>
+          : '—'} />
+        {a.expected_return != null && <DField label="Interest rate" value={`${a.expected_return}%`} />}
+      </div>
+    </Card>
+  )
+}
+
+function DebtFds({ assets, onAdd, onEdit, onDelete, onPrefill }) {
+  const debt   = assets.filter(a => bucketOf(a) === 'debt')
+    .sort((x, y) => (y.current_value ?? 0) - (x.current_value ?? 0))
+  const totCur = debt.reduce((s, a) => s + (a.current_value ?? 0), 0)
+  const totInv = debt.reduce((s, a) => s + (a.invested ?? a.current_value ?? 0), 0)
+  const ret    = totCur - totInv
+  const retPct = totInv > 0 ? (ret / totInv) * 100 : 0
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 34 }}>
       <section>
-        <SectionHeader eyebrow="Maturity tracker" title="Your FDs" action={<span style={{ fontSize: 12.5, color: 'var(--text-2)' }}>Amber ≤ 30 days · red once overdue</span>} />
-        {dated.length ? (
-          <DataTable columns={cols} minWidth={560}>
-            {dated.map(a => {
-              const m = maturityStatus(a.maturity_date)
-              return (
-                <TableRow key={a.id} onEdit={() => onEdit(a)} onDelete={() => onDelete(a.id)}>
-                  <td style={{ padding: '11px 16px', fontWeight: 600, color: 'var(--text)' }}>🏦 {a.name}</td>
-                  <td style={{ padding: '11px 16px', textAlign: 'right', fontWeight: 700 }}>{fmtINR(a.current_value)}</td>
-                  <td style={{ padding: '11px 16px', textAlign: 'right', color: 'var(--text-2)', fontSize: 13 }}>{a.maturity_date}</td>
-                  <td style={{ padding: '11px 16px', textAlign: 'right' }}>
-                    <span style={{ fontSize: 12.5, fontWeight: 700, color: TONE[m.tone] }}>
-                      {m.days < 0 ? `${-m.days}d overdue` : `${m.days}d left`}
-                    </span>
-                  </td>
-                </TableRow>
-              )
-            })}
-          </DataTable>
-        ) : <EmptyState msg="No dated FDs yet. Add one with a maturity date to get alerts." />}
+        <SectionHeader eyebrow="Debt holdings" title="Your debt, by location"
+          action={<Btn size="sm" onClick={onAdd}><Icon.plus size={13} /> Add</Btn>} />
+        {debt.length ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <Card>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 24, alignItems: 'flex-end', justifyContent: 'space-between' }}>
+                <div>
+                  <div style={{ fontSize: 13, color: 'var(--text-2)' }}>Current value</div>
+                  <div className="font-display" style={{ fontSize: 30, fontWeight: 800, letterSpacing: '-0.03em', color: 'var(--text)' }}>
+                    {fmtINR(totCur)}
+                    <span style={{ fontSize: 14, marginLeft: 10, color: ret >= 0 ? 'var(--success)' : 'var(--danger)', fontWeight: 700 }}>{ret >= 0 ? '▲' : '▼'} {fmtPct(Math.abs(retPct))}</span>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 28 }}>
+                  <DField label="Invested" value={fmtINR(totInv)} />
+                  <DField label="Total returns" value={<span style={{ color: ret >= 0 ? 'var(--success)' : 'var(--danger)' }}>{ret >= 0 ? '+' : ''}{fmtINRCompact(ret)}</span>} />
+                  <DField label="Locations" value={debt.length} />
+                </div>
+              </div>
+            </Card>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 16 }}>
+              {debt.map(a => <DebtCard key={a.id} a={a} onEdit={onEdit} onDelete={onDelete} />)}
+            </div>
+          </div>
+        ) : (
+          <Card>
+            <div style={{ textAlign: 'center', padding: '14px 0' }}>
+              <div style={{ fontSize: 14, color: 'var(--text-2)', marginBottom: 16 }}>No debt holdings yet. Add your FDs & bonds, or pre-fill from your records.</div>
+              <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
+                <Btn variant="ghost" onClick={onPrefill}>Pre-fill my FDs</Btn>
+                <Btn onClick={onAdd}><Icon.plus size={13} /> Add holding</Btn>
+              </div>
+            </div>
+          </Card>
+        )}
       </section>
 
       <section>
