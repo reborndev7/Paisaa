@@ -51,13 +51,38 @@ export function DebtCard({ a, onEdit, onDelete }) {
   )
 }
 
+// Summary strip shared by every Holdings subtab: value, return %, invested,
+// absolute return and a count. Hidden when there's nothing in the tab.
+export function HoldingSummary({ current, invested, count, countLabel = 'Holdings' }) {
+  if (!count) return null
+  const ret    = current - invested
+  const retPct = invested > 0 ? (ret / invested) * 100 : 0
+  const tone   = ret >= 0 ? 'var(--success)' : 'var(--danger)'
+  return (
+    <Card>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 24, alignItems: 'flex-end', justifyContent: 'space-between' }}>
+        <div>
+          <div style={{ fontSize: 13, color: 'var(--text-2)' }}>Current value</div>
+          <div className="font-display" style={{ fontSize: 30, fontWeight: 800, letterSpacing: '-0.03em', color: 'var(--text)' }}>
+            {fmtINR(current)}
+            {invested > 0 && <span style={{ fontSize: 14, marginLeft: 10, color: tone, fontWeight: 700 }}>{ret >= 0 ? '▲' : '▼'} {fmtPct(Math.abs(retPct))}</span>}
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 28, flexWrap: 'wrap' }}>
+          <DField label="Invested" value={invested > 0 ? fmtINR(invested) : '—'} />
+          <DField label="Total returns" value={invested > 0 ? <span style={{ color: tone }}>{ret >= 0 ? '+' : '−'}{fmtINRCompact(Math.abs(ret))}</span> : '—'} />
+          <DField label={countLabel} value={count} />
+        </div>
+      </div>
+    </Card>
+  )
+}
+
 export function DebtFds({ assets, onAdd, onEdit, onDelete, onPrefill }) {
   const debt   = assets.filter(a => bucketOf(a) === 'debt')
     .sort((x, y) => fdCurrentValue(y) - fdCurrentValue(x))
   const totCur = debt.reduce((s, a) => s + fdCurrentValue(a), 0)
   const totInv = debt.reduce((s, a) => s + (a.invested ?? fdCurrentValue(a)), 0)
-  const ret    = totCur - totInv
-  const retPct = totInv > 0 ? (ret / totInv) * 100 : 0
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 34 }}>
       <section>
@@ -65,22 +90,7 @@ export function DebtFds({ assets, onAdd, onEdit, onDelete, onPrefill }) {
           action={<Btn size="sm" onClick={onAdd}><Icon.plus size={13} /> Add</Btn>} />
         {debt.length ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <Card>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 24, alignItems: 'flex-end', justifyContent: 'space-between' }}>
-                <div>
-                  <div style={{ fontSize: 13, color: 'var(--text-2)' }}>Current value</div>
-                  <div className="font-display" style={{ fontSize: 30, fontWeight: 800, letterSpacing: '-0.03em', color: 'var(--text)' }}>
-                    {fmtINR(totCur)}
-                    <span style={{ fontSize: 14, marginLeft: 10, color: ret >= 0 ? 'var(--success)' : 'var(--danger)', fontWeight: 700 }}>{ret >= 0 ? '▲' : '▼'} {fmtPct(Math.abs(retPct))}</span>
-                  </div>
-                </div>
-                <div style={{ display: 'flex', gap: 28 }}>
-                  <DField label="Invested" value={fmtINR(totInv)} />
-                  <DField label="Total returns" value={<span style={{ color: ret >= 0 ? 'var(--success)' : 'var(--danger)' }}>{ret >= 0 ? '+' : ''}{fmtINRCompact(ret)}</span>} />
-                  <DField label="Locations" value={debt.length} />
-                </div>
-              </div>
-            </Card>
+            <HoldingSummary current={totCur} invested={totInv} count={debt.length} countLabel="Locations" />
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 16 }}>
               {debt.map(a => <DebtCard key={a.id} a={a} onEdit={onEdit} onDelete={onDelete} />)}
             </div>

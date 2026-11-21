@@ -8,7 +8,7 @@ import { AddMfModal } from '../components/investments/AddMfModal.jsx'
 import { GrowwImportModal } from '../components/investments/GrowwImportModal.jsx'
 import { AssetModal } from '../components/wealth/AssetModal.jsx'
 import { DebtHoldingModal } from '../components/wealth/DebtHoldingModal.jsx'
-import { DebtFds } from '../components/wealth/DebtView.jsx'
+import { DebtFds, HoldingSummary } from '../components/wealth/DebtView.jsx'
 import { SubTabs, Btn, Card, EmptyState, PInput } from '../components/ui.jsx'
 import { fmtINR, fmtINRCompact, fmtPct, fmtDate } from '../utils/formatters.js'
 import { Icon } from '../components/icons.jsx'
@@ -135,6 +135,13 @@ export default function Investments() {
     : s === 'Debt & FDs' ? `${other.filter(a => bucketOf(a) === 'debt').length} holdings`
     : `${other.filter(ASSET_SUBS[s].filter).length} holdings`
 
+  // Summary strip for the active subtab (Debt & FDs renders its own).
+  const sumOf = (rows, cur, inv) => ({ current: rows.reduce((s, r) => s + (cur(r) || 0), 0), invested: rows.reduce((s, r) => s + (inv(r) || 0), 0), count: rows.length })
+  const summary = sub === 'Mutual Funds' ? { ...sumOf(mf, r => r.current_value, r => r.invested_amt), countLabel: 'Funds' }
+    : sub === 'Stocks' ? { ...sumOf(stocks, r => r.current_value, r => r.invested_amt), countLabel: 'Stocks' }
+    : ASSET_SUBS[sub] ? { ...sumOf(other.filter(ASSET_SUBS[sub].filter), fdCurrentValue, a => a.invested ?? fdCurrentValue(a)), countLabel: 'Holdings' }
+    : null
+
   const saveAsset = (body) => (assetModal?.id ? w.editAsset(assetModal.id, body) : w.addAsset(body))
   const saveDebt  = (body) => (debtModal?.id ? w.editAsset(debtModal.id, body) : w.addAsset(body))
 
@@ -176,6 +183,7 @@ export default function Investments() {
           <span style={{ fontSize: 13, color: 'var(--text-2)' }}>{countFor(sub)}</span>
         </div>
 
+        {summary && <div style={{ marginBottom: 16 }}><HoldingSummary {...summary} /></div>}
         {sub === 'Mutual Funds' && (loading ? <InvestmentsSkeleton rows={5} /> : <MFHoldingsTable holdings={mf} />)}
         {sub === 'Stocks'       && (loading ? <InvestmentsSkeleton rows={5} /> : <StocksTable stocks={stocks} />)}
         {sub === 'Debt & FDs'   && <DebtFds assets={other} onAdd={() => setDebtModal({})} onEdit={setDebtModal} onDelete={w.deleteAsset} onPrefill={w.prefillDebt} />}
