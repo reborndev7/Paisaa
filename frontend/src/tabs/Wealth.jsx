@@ -6,6 +6,7 @@ import { Icon } from '../components/icons.jsx'
 import { InvestmentsSkeleton } from '../components/Skeletons.jsx'
 import { PlanModal } from '../components/wealth/PlanModal.jsx'
 import { TrackerView } from '../components/wealth/TrackerView.jsx'
+import { DebtPlanTable } from '../components/wealth/DebtView.jsx'
 import { InsightsPanel } from '../components/insights/InsightsPanel.jsx'
 import { useInsights } from '../hooks/useInsights.js'
 import { fmtINR, fmtINRCompact, fmtPct } from '../utils/formatters.js'
@@ -228,6 +229,7 @@ function Instruments({ plan }) {
           ))}
         </DataTable>
       </section>
+      <DebtPlanTable />
     </div>
   )
 }

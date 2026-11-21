@@ -79,57 +79,49 @@ export function HoldingSummary({ current, invested, count, countLabel = 'Holding
 }
 
 export function DebtFds({ assets, onAdd, onEdit, onDelete, onPrefill }) {
-  const debt   = assets.filter(a => bucketOf(a) === 'debt')
+  const debt = assets.filter(a => bucketOf(a) === 'debt')
     .sort((x, y) => fdCurrentValue(y) - fdCurrentValue(x))
-  const totCur = debt.reduce((s, a) => s + fdCurrentValue(a), 0)
-  const totInv = debt.reduce((s, a) => s + (a.invested ?? fdCurrentValue(a)), 0)
+  if (!debt.length) return (
+    <Card>
+      <div style={{ textAlign: 'center', padding: '14px 0' }}>
+        <div style={{ fontSize: 14, color: 'var(--text-2)', marginBottom: 16 }}>No debt holdings yet. Add your FDs & bonds, or pre-fill from your records.</div>
+        <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
+          <Btn variant="ghost" onClick={onPrefill}>Pre-fill my FDs</Btn>
+          <Btn onClick={onAdd}><Icon.plus size={13} /> Add FD / bond</Btn>
+        </div>
+      </div>
+    </Card>
+  )
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 34 }}>
-      <section>
-        <SectionHeader eyebrow="Debt holdings" title="Your debt, by location"
-          action={<Btn size="sm" onClick={onAdd}><Icon.plus size={13} /> Add</Btn>} />
-        {debt.length ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <HoldingSummary current={totCur} invested={totInv} count={debt.length} countLabel="Locations" />
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 16 }}>
-              {debt.map(a => <DebtCard key={a.id} a={a} onEdit={onEdit} onDelete={onDelete} />)}
-            </div>
-          </div>
-        ) : (
-          <Card>
-            <div style={{ textAlign: 'center', padding: '14px 0' }}>
-              <div style={{ fontSize: 14, color: 'var(--text-2)', marginBottom: 16 }}>No debt holdings yet. Add your FDs & bonds, or pre-fill from your records.</div>
-              <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
-                <Btn variant="ghost" onClick={onPrefill}>Pre-fill my FDs</Btn>
-                <Btn onClick={onAdd}><Icon.plus size={13} /> Add holding</Btn>
-              </div>
-            </div>
-          </Card>
-        )}
-      </section>
-
-      <section>
-        <SectionHeader eyebrow="Debt plan" title="Restructure as FDs mature" action={<span style={{ fontSize: 12.5, color: 'var(--text-2)' }}>Move money only at maturity — never break early</span>} />
-        <DataTable columns={[
-          { key: 'n', label: 'Instrument' }, { key: 'a', label: 'Amount', align: 'right' },
-          { key: 'r', label: 'Rate', align: 'right' }, { key: 'm', label: 'Matures', align: 'right' },
-          { key: 'p', label: 'At maturity', align: 'right' },
-        ]} minWidth={620}>
-          {DEBT_PLAN.map((d, i) => (
-            <tr key={i} style={{ borderBottom: '1px solid var(--border-soft)' }}>
-              <td style={{ padding: '11px 16px' }}>
-                <div style={{ fontWeight: 600, color: 'var(--text)' }}>{d.name}</div>
-                <div style={{ fontSize: 12, color: 'var(--text-3)', marginTop: 2 }}>{d.notes}</div>
-              </td>
-              <td style={{ padding: '11px 16px', textAlign: 'right', fontWeight: 700 }}>{fmtINR(d.amount)}</td>
-              <td style={{ padding: '11px 16px', textAlign: 'right', color: 'var(--text-2)' }}>{d.rate}%</td>
-              <td style={{ padding: '11px 16px', textAlign: 'right', color: 'var(--text-2)', fontSize: 13 }}>{d.matures}</td>
-              <td style={{ padding: '11px 16px', textAlign: 'right', color: 'var(--success)', fontWeight: 600 }}>{fmtINRCompact(d.projected)}</td>
-            </tr>
-          ))}
-        </DataTable>
-      </section>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 16 }}>
+      {debt.map(a => <DebtCard key={a.id} a={a} onEdit={onEdit} onDelete={onDelete} />)}
     </div>
   )
 }
 
+// Plan guidance for the debt pool — shown in Wealth Plan → Instruments.
+export function DebtPlanTable() {
+  return (
+    <section>
+      <SectionHeader eyebrow="Debt plan" title="Restructure as FDs mature" action={<span style={{ fontSize: 12.5, color: 'var(--text-2)' }}>Move money only at maturity — never break early</span>} />
+      <DataTable columns={[
+        { key: 'n', label: 'Instrument' }, { key: 'a', label: 'Amount', align: 'right' },
+        { key: 'r', label: 'Rate', align: 'right' }, { key: 'm', label: 'Matures', align: 'right' },
+        { key: 'p', label: 'At maturity', align: 'right' },
+      ]} minWidth={620}>
+        {DEBT_PLAN.map((d, i) => (
+          <tr key={i} style={{ borderBottom: '1px solid var(--border-soft)' }}>
+            <td style={{ padding: '11px 16px' }}>
+              <div style={{ fontWeight: 600, color: 'var(--text)' }}>{d.name}</div>
+              <div style={{ fontSize: 12, color: 'var(--text-3)', marginTop: 2 }}>{d.notes}</div>
+            </td>
+            <td style={{ padding: '11px 16px', textAlign: 'right', fontWeight: 700 }}>{fmtINR(d.amount)}</td>
+            <td style={{ padding: '11px 16px', textAlign: 'right', color: 'var(--text-2)' }}>{d.rate}%</td>
+            <td style={{ padding: '11px 16px', textAlign: 'right', color: 'var(--text-2)', fontSize: 13 }}>{d.matures}</td>
+            <td style={{ padding: '11px 16px', textAlign: 'right', color: 'var(--success)', fontWeight: 600 }}>{fmtINRCompact(d.projected)}</td>
+          </tr>
+        ))}
+      </DataTable>
+    </section>
+  )
+}
