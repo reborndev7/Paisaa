@@ -203,6 +203,16 @@ export const DEBT_PLAN = [
   { name: 'Small finance bank FD (ladder)', amount: 94810, rate: 8.00, matures: '1–3 years', projected: 175487, notes: 'Keep under ₹5L per bank (deposit insurance limit).' },
 ]
 
+// Debt instrument types for the per-location holdings.
+export const DEBT_TYPES = ['FD', 'RBI Bond', 'Govt / SDL', 'AAA / PSU Bond', 'NSC', 'Arbitrage', 'Other']
+
+// Actual debt holdings, pre-fillable from the Debt & FDs section.
+export const DEBT_SEED = [
+  { kind: 'fd', name: 'PNB Fixed Deposit',           invested: 250000, current_value: 265082.54, maturity_date: '2027-02-03', meta: { bucket: 'debt', counts: true, bank: 'Punjab National Bank', instrument: 'FD' } },
+  { kind: 'fd', name: 'Bandhan Fixed Deposit',       invested: 150000, current_value: 155118.23, maturity_date: '2028-06-15', meta: { bucket: 'debt', counts: true, bank: 'Bandhan Bank',        instrument: 'FD' } },
+  { kind: 'fd', name: 'India Post Fixed Deposit',    invested: 700000, current_value: 703049.74, maturity_date: '2028-10-30', meta: { bucket: 'debt', counts: true, bank: 'India Post',          instrument: 'FD' } },
+]
+
 // Action items (Start here tab).
 export const ACTION_PLAN = [
   'Now: move ₹3,00,000 from FDs into a liquid fund or sweep-in FD as your emergency fund. Not part of the ₹1 Cr.',
@@ -219,7 +229,7 @@ export const ACTION_PLAN = [
 // side. meta.bucket / meta.counts mirror the sheet's bucket + "counts?" columns.
 export const SEED_ASSETS = [
   { kind: 'other', name: 'Equity: mutual funds + stocks', current_value: 630707, monthly_contribution: 27000, expected_return: 11, meta: { bucket: 'equity', counts: true, note: '₹22k SIP + direct stocks' } },
-  { kind: 'fd',    name: 'Debt: FDs (after emergency carve-out)', current_value: 1144810, monthly_contribution: 12000, expected_return: 6.5, meta: { bucket: 'debt', counts: true, note: 'Minus ₹3L emergency fund. See Debt plan.' } },
+  ...DEBT_SEED,
   { kind: 'gold',  name: 'Gold: ETF / gold fund', current_value: 12000, monthly_contribution: 6000, expected_return: 8, meta: { bucket: 'gold', counts: true } },
   { kind: 'cash',  name: 'Emergency fund: liquid / sweep FD', current_value: 0, meta: { bucket: 'emergency', counts: false, note: '6 months of expenses. Do not invest.' } },
   { kind: 'cash',  name: 'Bank balance', current_value: 66176, meta: { bucket: 'cash', counts: false, note: 'Day-to-day buffer' } },
