@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { validate, expenseSchema } from '../middleware/validate.js'
 import { sanitizeBody } from '../middleware/security.js'
 import { fetchExpensesWithBalance, fetchAllWithBalance } from '../services/runningBalance.js'
+import { applyInvest, reverseInvest } from '../services/investRouting.js'
 
 const ENCRYPTED_FIELDS = ['description']
 
@@ -10,7 +11,8 @@ export function expensesRouter() {
 
   r.get('/', (req, res) => {
     const db = req.db
-    const { month, category, mode, q, page = 1, limit = 50, with_balance } = req.query
+    const { month, category, mode, q, page = 1, limit = 50, with_balance, include_income } = req.query
+    const includeIncome = include_income === '1'
 
     if (with_balance === '1' && month) {
       try {
@@ -20,6 +22,7 @@ export function expensesRouter() {
           page: parseInt(page),
           limit: parseInt(limit),
           crypto: req.crypto,
+          includeIncome,
         })
         return res.json(data)
       } catch (e) {
@@ -34,6 +37,7 @@ export function expensesRouter() {
           page: parseInt(page),
           limit: parseInt(limit),
           crypto: req.crypto,
+          includeIncome,
         })
         return res.json(data)
       } catch (e) {
@@ -84,16 +88,29 @@ export function expensesRouter() {
     res.json({ rows, total, page: parseInt(page), limit: parseInt(limit) })
   })
 
-  r.post('/', sanitizeBody, validate(expenseSchema), (req, res) => {
+  r.post('/', sanitizeBody, validate(expenseSchema), async (req, res) => {
     const db = req.db
-    const { date, amount, description, category, payment_mode, is_credit, is_loan, loan_person, emoji } = req.body
+    const { date, amount, description, category, payment_mode, is_credit, is_loan, loan_person, emoji, invest_target } = req.body
     const month_key = date.slice(0, 7)
     const encDesc = req.crypto.encrypt(description)
+
+    // Book the investment into its holding first: if the NAV can't be found
+    // nothing is written. The returned record is stored so it can be reversed.
+    let applied = null
+    try { applied = await applyInvest(db, req.crypto, invest_target, amount, date) }
+    catch (e) { return res.status(400).json({ error: e.message }) }
+
     const stmt = db.prepare(`
-      INSERT INTO expenses (date, amount, description, category, payment_mode, is_credit, emoji, month_key, source)
-      VALUES (@date, @amount, @description, @category, @payment_mode, @is_credit, @emoji, @month_key, 'manual')
+      INSERT INTO expenses (date, amount, description, category, payment_mode, is_credit, emoji, month_key, source, invest_target)
+      VALUES (@date, @amount, @description, @category, @payment_mode, @is_credit, @emoji, @month_key, 'manual', @invest_target)
     `)
-    const info = stmt.run({ date, amount, description: encDesc, category, payment_mode, is_credit: is_credit ? 1 : 0, emoji: emoji || null, month_key })
+    let info
+    try {
+      info = stmt.run({ date, amount, description: encDesc, category, payment_mode, is_credit: is_credit ? 1 : 0, emoji: emoji || null, month_key, invest_target: applied ? JSON.stringify(applied) : null })
+    } catch (e) {
+      reverseInvest(db, applied)
+      return res.status(500).json({ error: e.message })
+    }
 
     if (is_loan && loan_person) {
       const encPerson = req.crypto.encrypt(loan_person)
@@ -104,14 +121,27 @@ export function expensesRouter() {
     res.status(201).json({ id: info.lastInsertRowid })
   })
 
-  r.put('/:id', sanitizeBody, validate(expenseSchema), (req, res) => {
+  r.put('/:id', sanitizeBody, validate(expenseSchema), async (req, res) => {
     const db = req.db
-    const { date, amount, description, category, payment_mode, is_credit, is_loan, loan_person, emoji } = req.body
+    const { date, amount, description, category, payment_mode, is_credit, is_loan, loan_person, emoji, invest_target } = req.body
     const month_key = date.slice(0, 7)
     const encDesc = req.crypto.encrypt(description)
+
+    // Re-book the investment. Every booking is an additive delta, so apply the
+    // new one first (a failure leaves everything untouched), then undo the old.
+    // `invest_target` undefined = client didn't touch it → keep the old booking.
+    const prev = db.prepare('SELECT invest_target FROM expenses WHERE id = ?').get(req.params.id)
+    const prevApplied = prev?.invest_target ? JSON.parse(prev.invest_target) : null
+    let applied = prevApplied
+    if (invest_target !== undefined) {
+      try { applied = await applyInvest(db, req.crypto, invest_target, amount, date) }
+      catch (e) { return res.status(400).json({ error: e.message }) }
+      reverseInvest(db, prevApplied)
+    }
+
     db.prepare(`UPDATE expenses SET date=@date, amount=@amount, description=@description,
       category=@category, payment_mode=@payment_mode, is_credit=@is_credit, emoji=@emoji,
-      month_key=@month_key, updated_at=datetime('now') WHERE id=@id`)
+      month_key=@month_key, invest_target=@invest_target, updated_at=datetime('now') WHERE id=@id`)
       .run({
         date, amount,
         description: encDesc,
@@ -119,6 +149,7 @@ export function expensesRouter() {
         is_credit: is_credit ? 1 : 0,
         emoji: emoji || null,
         month_key, id: req.params.id,
+        invest_target: applied ? JSON.stringify(applied) : null,
       })
     if (is_loan && loan_person) {
       const existing = db.prepare(`SELECT id FROM loans WHERE linked_expense_id = ?`).get(req.params.id)
@@ -136,7 +167,12 @@ export function expensesRouter() {
   })
 
   r.delete('/:id', (req, res) => {
-    req.db.prepare('DELETE FROM expenses WHERE id = ?').run(req.params.id)
+    const db = req.db
+    const row = db.prepare('SELECT invest_target FROM expenses WHERE id = ?').get(req.params.id)
+    db.transaction(() => {
+      if (row?.invest_target) reverseInvest(db, JSON.parse(row.invest_target))
+      db.prepare('DELETE FROM expenses WHERE id = ?').run(req.params.id)
+    })()
     res.json({ ok: true })
   })
 

@@ -7,7 +7,7 @@ const BUCKET_OPTS = ALL_BUCKETS.map(b => ({ value: b, label: `${BUCKET_META[b].e
 
 const blank = { kind: 'fd', name: '', current_value: '', invested: '', monthly_contribution: '', expected_return: '', maturity_date: '', bucket: 'debt', counts: true, note: '' }
 
-export function AssetModal({ open, onClose, onSave, asset }) {
+export function AssetModal({ open, onClose, onSave, asset, preset }) {
   const [form, setForm] = useState(blank)
   const [pending, setPending] = useState(false)
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
@@ -21,8 +21,8 @@ export function AssetModal({ open, onClose, onSave, asset }) {
       maturity_date: asset.maturity_date ?? '',
       bucket: bucketOf(asset), counts: countsToGoal(asset), note: asset.meta?.note ?? '',
     })
-    else setForm(blank)
-  }, [open, asset])
+    else setForm({ ...blank, ...(preset || {}) })
+  }, [open, asset])  // eslint-disable-line react-hooks/exhaustive-deps
 
   // When kind changes, follow its default bucket + counts (unless editing).
   const onKind = (k) => setForm(f => ({ ...f, kind: k, bucket: KIND_META[k].bucket, counts: KIND_META[k].counts }))

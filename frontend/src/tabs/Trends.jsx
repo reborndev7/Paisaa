@@ -1,4 +1,6 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
+import { useWealth } from '../hooks/useWealth.js'
+import { NOT_SPEND } from '../utils/insights.js'
 import { get, post } from '../api/client.js'
 import { monthKeyNow, fmtMonthKey, fmtINRCompact, fmtINR } from '../utils/formatters.js'
 import { Card, CardTitle, PSelect, useBreakpoint } from '../components/ui.jsx'
@@ -45,17 +47,41 @@ const longDate = (isoDate) => {
   return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
+
 // ── Month-over-Month table ────────────────────────────────────────────────────
+// Last complete month vs the category's monthly run-rate. ±15% = steady.
+function TrendChip({ last, avg }) {
+  if (!avg) return <span style={{ color: 'var(--text-3)' }}>—</span>
+  const d = (last - avg) / avg
+  if (Math.abs(d) < 0.15) return <span style={{ fontSize: 11.5, color: 'var(--text-3)' }}>steady</span>
+  return (
+    <span style={{ fontSize: 11.5, fontWeight: 700, color: d > 0 ? 'var(--danger)' : 'var(--success)' }}>
+      {d > 0 ? '▲' : '▼'} {Math.round(Math.abs(d) * 100)}%
+    </span>
+  )
+}
+
 function MoMTable({ months, categories, matrix }) {
   const [hov, setHov] = useState(null)
   if (!months.length) return null
   const allVals = Object.values(matrix).flatMap(r => Object.values(r)).filter(Boolean)
   const maxVal = Math.max(...allVals, 1)
+  // Run-rate average per category over *complete* months (the current month
+  // is partial and would drag every average down). No-spend months count as ₹0.
+  const full = months.filter(m => m !== monthKeyNow())
+  const base = full.length ? full : months
+  const avg = Object.fromEntries(categories.map(c => [c, base.reduce((s, m) => s + (matrix[c]?.[m] ?? 0), 0) / base.length]))
+  // The current month is partial, so trend compares the last complete month.
+  const trendMonth = months.length > 1 && months[months.length - 1] === monthKeyNow()
+    ? months[months.length - 2] : months[months.length - 1]
+  const rows = [...categories].sort((a, b) => avg[b] - avg[a])
+  const headCell = { padding: '11px 12px', textAlign: 'right', fontSize: 11, fontWeight: 700, color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.06em', whiteSpace: 'nowrap' }
 
   return (
     <Card noPad>
-      <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border)' }}>
+      <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
         <CardTitle>Month-over-month breakdown</CardTitle>
+        <span style={{ fontSize: 11.5, color: 'var(--text-2)' }}>Sorted by monthly average · trend = {fmtMonthKey(trendMonth)} vs average</span>
       </div>
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -63,12 +89,14 @@ function MoMTable({ months, categories, matrix }) {
             <tr style={{ background: 'var(--surface-2)', borderBottom: '1px solid var(--border)' }}>
               <th style={{ padding: '11px 16px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.06em', minWidth: 130 }}>Category</th>
               {months.map(m => (
-                <th key={m} style={{ padding: '11px 12px', textAlign: 'right', fontSize: 11, fontWeight: 700, color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{fmtMonthKey(m)}</th>
+                <th key={m} style={headCell}>{fmtMonthKey(m)}</th>
               ))}
+              <th style={{ ...headCell, color: 'var(--text)', borderLeft: '1px solid var(--border)' }}>Avg / mo</th>
+              <th style={headCell}>Trend</th>
             </tr>
           </thead>
           <tbody>
-            {categories.map(cat => {
+            {rows.map(cat => {
               const row = matrix[cat] ?? {}
               return (
                 <tr key={cat} onMouseEnter={() => setHov(cat)} onMouseLeave={() => setHov(null)}
@@ -99,6 +127,12 @@ function MoMTable({ months, categories, matrix }) {
                       </td>
                     )
                   })}
+                  <td style={{ padding: '11px 12px', textAlign: 'right', borderLeft: '1px solid var(--border)', fontSize: 13, fontWeight: 800, fontFamily: "'Bricolage Grotesque Variable',sans-serif", color: 'var(--text)' }}>
+                    {fmtMoMAmount(avg[cat])}
+                  </td>
+                  <td style={{ padding: '11px 12px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    <TrendChip last={row[trendMonth] ?? 0} avg={avg[cat]} />
+                  </td>
                 </tr>
               )
             })}
@@ -140,7 +174,20 @@ export default function Trends() {
   const [catTrendLabels, setCatTrendLabels] = useState([])
   const [catTrendGranularity, setCatTrendGranularity] = useState('month')
   const [catTrend, setCatTrend]   = useState([])
-  const [investRate, setInvestRate] = useState([])
+  const [flows, setFlows]         = useState([])   // per month: income, spend, net saved
+  const { totals: wealthTotals }  = useWealth()
+  const netWorthNow = wealthTotals?.netWorth ?? null
+
+  // Net-worth trajectory: anchored at today's real net worth (all holdings +
+  // cash), stepping back one month at a time by what was actually saved that
+  // month. Market moves aren't backfilled — this is savings-driven history.
+  const trajectory = useMemo(() => {
+    if (netWorthNow == null || !flows.length) return []
+    const end = new Array(flows.length)
+    end[flows.length - 1] = netWorthNow
+    for (let i = flows.length - 1; i > 0; i--) end[i - 1] = end[i] - flows[i].net
+    return flows.map((f, i) => ({ monthKey: f.monthKey, month: f.month, amount: Math.round(end[i]), net: f.net }))
+  }, [flows, netWorthNow])
   const [expenses, setExpenses]   = useState([])
   const [heatBuckets, setHeatBuckets] = useState([])
   const [heatMonth, setHeatMonth] = useState(monthKeyNow())
@@ -186,18 +233,16 @@ export default function Trends() {
         savingsRate: r.rate ?? r.savings_rate ?? 0,
         income: r.income ?? 0,
       }))
-      const investByMonth = m?.matrix?.Investments ?? {}
-      const investSeries = savingsRows.map((r) => {
-        const invAmt = Number(investByMonth[r.monthKey] ?? 0)
-        const rate = r.income > 0 ? (invAmt / r.income) * 100 : 0
-        return {
-          monthKey: r.monthKey,
-          month: r.month,
-          rate: Number(rate.toFixed(1)),
-          amount: invAmt,
-        }
-      })
-      setInvestRate(investSeries)
+      const matrix = m?.matrix ?? {}
+      setFlows(savingsRows
+        .filter(r => r.monthKey)
+        .sort((a, b) => a.monthKey.localeCompare(b.monthKey))
+        .map(r => {
+          const spend = Object.entries(matrix)
+            .filter(([cat]) => !NOT_SPEND.has(cat))
+            .reduce((t, [, row]) => t + Number(row?.[r.monthKey] ?? 0), 0)
+          return { monthKey: r.monthKey, month: r.month, income: r.income, spend, net: r.income - spend }
+        }))
     }).catch(err => console.error('Trends load failed:', err))
   }, [range, trendGranularity])
 
@@ -265,9 +310,10 @@ export default function Trends() {
     )
   }
 
-  const bestSaving = investRate.reduce((best, d) => d.amount > (best?.amount ?? -Infinity) ? d : best, null)
-  const avgSaving = investRate.length ? (investRate.reduce((s, d) => s + (d.amount ?? 0), 0) / investRate.length) : null
-  const worstSaving = investRate.reduce((worst, d) => d.amount < (worst?.amount ?? Infinity) ? d : worst, null)
+  // Stats are about monthly savings (the flow), not the net-worth level.
+  const bestSaving = flows.reduce((best, d) => d.net > (best?.net ?? -Infinity) ? d : best, null)
+  const avgSaving = flows.length ? flows.reduce((s, d) => s + d.net, 0) / flows.length : null
+  const worstSaving = flows.reduce((worst, d) => d.net < (worst?.net ?? Infinity) ? d : worst, null)
 
   const bp = useBreakpoint()
   const twoCol = bp.w >= 1100
@@ -344,13 +390,16 @@ export default function Trends() {
 
       {/* Savings + Heatmap */}
       <section>
-        <SectionHeader eyebrow="Discipline & rhythm" title={`Investments trend, ${heatMode} heat`} />
+        <SectionHeader eyebrow="Discipline & rhythm" title={`Net worth & savings, ${heatMode} heat`} />
         <div style={{ display: 'grid', gridTemplateColumns: twoCol ? '1fr 1fr' : '1fr', gap: 20, minWidth: 0 }}>
         <Card style={{ minWidth: 0, overflow: 'hidden' }}>
-          <CardTitle>Wealth Growth Trajectory</CardTitle>
+          <CardTitle>Net worth trajectory</CardTitle>
+          <div style={{ fontSize: 12, color: 'var(--text-2)', margin: '-6px 0 12px', lineHeight: 1.5 }}>
+            Ends at today's net worth{netWorthNow != null ? ` (${fmtINRCompact(netWorthNow)})` : ''}; earlier months back out what you saved each month. Market gains aren't backfilled.
+          </div>
           <div style={{ width: '100%', minWidth: 0, overflow: 'hidden' }}>
             <SavingsLine
-              data={investRate}
+              data={trajectory}
               height={180}
               valueKey="amount"
               tickFormatter={fmtINRCompact}
@@ -360,18 +409,18 @@ export default function Trends() {
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 16 }}>
             <div style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: 11, color: 'var(--text-2)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Best</div>
-              <div style={{ fontSize: 18, fontWeight: 800, fontFamily: "'Bricolage Grotesque Variable',sans-serif", color: 'var(--success)' }}>{bestSaving ? fmtINRCompact(bestSaving.amount) : '—'}</div>
+              <div style={{ fontSize: 11, color: 'var(--text-2)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Best month saved</div>
+              <div style={{ fontSize: 18, fontWeight: 800, fontFamily: "'Bricolage Grotesque Variable',sans-serif", color: 'var(--success)' }}>{bestSaving ? fmtINRCompact(bestSaving.net) : '—'}</div>
               <div style={{ fontSize: 11, color: 'var(--text-2)' }}>{bestSaving?.month ?? ''}</div>
             </div>
             <div style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: 11, color: 'var(--text-2)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Average</div>
+              <div style={{ fontSize: 11, color: 'var(--text-2)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Avg saved / mo</div>
               <div style={{ fontSize: 18, fontWeight: 800, fontFamily: "'Bricolage Grotesque Variable',sans-serif", color: 'var(--accent)' }}>{avgSaving != null ? fmtINRCompact(avgSaving) : '—'}</div>
               <div style={{ fontSize: 11, color: 'var(--text-2)' }}>Last {range}m</div>
             </div>
             <div style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: 11, color: 'var(--text-2)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Worst</div>
-              <div style={{ fontSize: 18, fontWeight: 800, fontFamily: "'Bricolage Grotesque Variable',sans-serif", color: 'var(--danger)' }}>{worstSaving ? fmtINRCompact(worstSaving.amount) : '—'}</div>
+              <div style={{ fontSize: 11, color: 'var(--text-2)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Worst month</div>
+              <div style={{ fontSize: 18, fontWeight: 800, fontFamily: "'Bricolage Grotesque Variable',sans-serif", color: (worstSaving?.net ?? 0) < 0 ? 'var(--danger)' : 'var(--text)' }}>{worstSaving ? fmtINRCompact(worstSaving.net) : '—'}</div>
               <div style={{ fontSize: 11, color: 'var(--text-2)' }}>{worstSaving?.month ?? ''}</div>
             </div>
           </div>

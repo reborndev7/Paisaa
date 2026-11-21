@@ -118,23 +118,32 @@ export function analyticsRouter() {
     res.json({ months: labels, labels, granularity, series })
   })
 
+  // Months come from the ledger itself (not monthly_balance, which only has
+  // rows for months where an opening balance was set — any other month used
+  // to vanish from every chart built on this).
   r.get('/savings-rate', (req, res) => {
     const n = parseInt(req.query.months ?? 12)
-    const rows = req.db.prepare(`
-      SELECT mb.month_key,
-        COALESCE(mb.total_income,  (SELECT SUM(amount) FROM income   WHERE month_key = mb.month_key)) as income,
-        COALESCE(mb.total_expense, (SELECT SUM(amount) FROM expenses WHERE month_key = mb.month_key)) as expenses
-      FROM monthly_balance mb
-      ORDER BY mb.month_key DESC
-      LIMIT ?
-    `).all(n).reverse()
-    const result = rows.map(r => ({
-      month_key: r.month_key,
-      savings_rate: r.income > 0 ? Math.round((1 - r.expenses / r.income) * 1000) / 10 : 0,
-      income: r.income,
-      expenses: r.expenses,
+    const months = req.db.prepare(`
+      SELECT month_key FROM (SELECT month_key FROM expenses UNION SELECT month_key FROM income)
+      ORDER BY month_key DESC LIMIT ?
+    `).all(n).map(r => r.month_key).reverse()
+    if (!months.length) return res.json([])
+    const ph = months.map(() => '?').join(',')
+
+    // Descriptions are encrypted, so the synthetic carry-forward row is
+    // filtered after decrypting — it isn't real income.
+    const inc = req.db.prepare(`SELECT month_key, amount, description FROM income WHERE month_key IN (${ph})`).all(...months)
+    req.crypto.decryptRows(inc, ['description'])
+    const incBy = {}
+    for (const r of inc) if (r.description !== 'Last Month Rollover') incBy[r.month_key] = (incBy[r.month_key] ?? 0) + r.amount
+    const expBy = Object.fromEntries(
+      req.db.prepare(`SELECT month_key, SUM(amount) AS t FROM expenses WHERE month_key IN (${ph}) GROUP BY month_key`).all(...months)
+        .map(r => [r.month_key, r.t]))
+
+    res.json(months.map(mk => {
+      const income = incBy[mk] ?? 0, expenses = expBy[mk] ?? 0
+      return { month_key: mk, savings_rate: income > 0 ? Math.round((1 - expenses / income) * 1000) / 10 : 0, income, expenses }
     }))
-    res.json(result)
   })
 
   r.get('/heatmap/:month', (req, res) => {

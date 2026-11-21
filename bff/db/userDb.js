@@ -123,6 +123,11 @@ function initUserSchema(db) {
     INSERT OR IGNORE INTO account_balances (account, initial_bal) VALUES ('SBI', 5065)
   `).run()
   ensure('income', 'account', "TEXT NOT NULL DEFAULT 'HDFC'")
+  // Investment routing: JSON of what an investment expense bought (fund/stock/
+  // asset + units/qty applied) so edits/deletes can reverse it exactly.
+  ensure('expenses', 'invest_target', 'TEXT')
+  // NPS amount auto-added to the NPS holding when this salary row was logged.
+  ensure('income', 'nps_added', 'REAL')
   ensure('split_participants', 'amount_paid', 'REAL NOT NULL DEFAULT 0')
   ensure('loans', 'amount_paid', 'REAL NOT NULL DEFAULT 0')
   // 'YYYY-MM' of the last month this recurring item was marked paid. Comparing

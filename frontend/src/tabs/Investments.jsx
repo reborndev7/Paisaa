@@ -1,30 +1,41 @@
 import { useState, useEffect } from 'react'
 import { useInvestments } from '../hooks/useInvestments.js'
-import { get } from '../api/client.js'
+import { useWealth } from '../hooks/useWealth.js'
 import { MFHoldingsTable } from '../components/investments/MFHoldingsTable.jsx'
 import { StocksTable } from '../components/investments/StocksTable.jsx'
 import { AddStockModal } from '../components/investments/AddStockModal.jsx'
 import { AddMfModal } from '../components/investments/AddMfModal.jsx'
 import { GrowwImportModal } from '../components/investments/GrowwImportModal.jsx'
-import { SubTabs, Btn, Card, EmptyState } from '../components/ui.jsx'
+import { AssetModal } from '../components/wealth/AssetModal.jsx'
+import { DebtHoldingModal } from '../components/wealth/DebtHoldingModal.jsx'
+import { DebtFds } from '../components/wealth/DebtView.jsx'
+import { SubTabs, Btn, Card, EmptyState, PInput } from '../components/ui.jsx'
 import { fmtINR, fmtINRCompact, fmtPct, fmtDate } from '../utils/formatters.js'
 import { Icon } from '../components/icons.jsx'
-import { PageHero, StatCards } from '../components/PageHero.jsx'
+import { PageHero, StatCards, SectionHeader } from '../components/PageHero.jsx'
 import { InvestmentsSkeleton } from '../components/Skeletons.jsx'
 import { bucketOf, BUCKET_META, KIND_META, maturityStatus, fdCurrentValue, fdMaturityValue } from '../utils/wealth.js'
 
 const TONE = { green: 'var(--success)', amber: 'var(--dot-peach)', red: 'var(--danger)' }
 
-// Generic card for a wealth "other asset" (FD, gold, NPS, EPF, RSU, cash…).
-function AssetCard({ a }) {
+const Fld = ({ label, value }) => (
+  <div style={{ minWidth: 0 }}>
+    <div style={{ fontSize: 11.5, color: 'var(--text-2)', marginBottom: 3 }}>{label}</div>
+    <div style={{ fontWeight: 700, color: 'var(--text)', fontSize: 14 }}>{value}</div>
+  </div>
+)
+
+// Card for a non-MF/stock holding. Auto rows (bank balance) are read-only.
+function AssetCard({ a, onEdit, onDelete }) {
   const cur    = fdCurrentValue(a)
   const mat    = fdMaturityValue(a)
   const inv    = a.invested ?? null
-  const ret    = inv != null ? cur - inv : null
+  const ret    = inv ? cur - inv : null
   const retPct = inv ? (ret / inv) * 100 : null
   const m      = maturityStatus(a.maturity_date)
-  const emoji  = a.meta?.auto ? '⟳' : (KIND_META[a.kind]?.emoji ?? BUCKET_META[bucketOf(a)]?.emoji ?? '📊')
-  const tag    = a.meta?.instrument || a.meta?.bank || KIND_META[a.kind]?.label || BUCKET_META[bucketOf(a)]?.label
+  const auto   = !!a.meta?.auto
+  const emoji  = KIND_META[a.kind]?.emoji ?? BUCKET_META[bucketOf(a)]?.emoji ?? '📊'
+  const tag    = auto ? '⟳ Synced from ledger' : (a.meta?.instrument || a.meta?.bank || KIND_META[a.kind]?.label)
   return (
     <Card>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
@@ -33,6 +44,12 @@ function AssetCard({ a }) {
           <div style={{ fontWeight: 700, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.name}</div>
           {tag && <span style={{ display: 'inline-block', marginTop: 3, fontSize: 10.5, fontWeight: 700, color: 'var(--accent-deep)', background: 'var(--accent-light)', borderRadius: 6, padding: '2px 7px' }}>{tag}</span>}
         </div>
+        {!auto && (
+          <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+            <Btn size="sm" variant="ghost" onClick={() => onEdit(a)}>Edit</Btn>
+            <Btn size="sm" variant="danger" onClick={() => onDelete(a.id)}>Del</Btn>
+          </div>
+        )}
       </div>
       <div style={{ height: 1, background: 'var(--border-soft)', margin: '0 0 12px' }} />
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px 16px' }}>
@@ -43,34 +60,49 @@ function AssetCard({ a }) {
         {inv != null && <Fld label="Invested" value={fmtINR(inv)} />}
         {mat != null && <Fld label="Value at maturity" value={fmtINR(mat)} />}
         {a.maturity_date && <Fld label="Maturity" value={<>{fmtDate(a.maturity_date)}{m && <span style={{ marginLeft: 6, fontSize: 11, fontWeight: 700, color: TONE[m.tone] }}>{m.days < 0 ? `${-m.days}d over` : `${m.days}d`}</span>}</>} />}
-        {a.expected_return != null && <Fld label="Rate / return" value={`${a.expected_return}%`} />}
       </div>
     </Card>
   )
 }
-const Fld = ({ label, value }) => (
-  <div style={{ minWidth: 0 }}>
-    <div style={{ fontSize: 11.5, color: 'var(--text-2)', marginBottom: 3 }}>{label}</div>
-    <div style={{ fontWeight: 700, color: 'var(--text)', fontSize: 14 }}>{value}</div>
-  </div>
-)
 
-function AssetGrid({ items }) {
-  if (!items.length) return <EmptyState msg="Nothing here yet. Add it in the Wealth Plan tab." />
+function AssetGrid({ items, onEdit, onDelete }) {
+  if (!items.length) return <EmptyState msg="Nothing here yet — add your first one." />
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 16 }}>
-      {items.map(a => <AssetCard key={a.id} a={a} />)}
+      {items.map(a => <AssetCard key={a.id} a={a} onEdit={onEdit} onDelete={onDelete} />)}
     </div>
   )
 }
 
-const OTHER_SUBS = ['Fixed Deposits', 'Gold', 'Retirement', 'Other']
-const SUB_FILTER = {
-  'Fixed Deposits': a => bucketOf(a) === 'debt',
-  'Gold':           a => bucketOf(a) === 'gold',
-  'Retirement':     a => bucketOf(a) === 'retirement',
-  'Other':          a => !['debt', 'gold', 'retirement'].includes(bucketOf(a)),
+// NPS is deducted from salary, so it accrues automatically on each Salary income.
+function NpsSetting({ value, onSave }) {
+  const [v, setV] = useState(value || '')
+  useEffect(() => { setV(value || '') }, [value])
+  return (
+    <Card>
+      <div style={{ display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+        <div style={{ flex: 1, minWidth: 220 }}>
+          <div style={{ fontWeight: 700, color: 'var(--text)' }}>NPS monthly contribution</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-2)', marginTop: 3 }}>Auto-added to your NPS holding every time you log a Salary income.</div>
+        </div>
+        <div style={{ width: 160 }}><PInput type="number" value={v} onChange={e => setV(e.target.value)} placeholder="₹ / month" /></div>
+        <Btn onClick={() => onSave(v)} disabled={String(v) === String(value || '')}>Save</Btn>
+      </div>
+    </Card>
+  )
 }
+
+// Asset subtabs → which wealth holdings they show + how "Add" is preset.
+const ASSET_SUBS = {
+  'Commodities': { filter: a => bucketOf(a) === 'gold',       preset: { kind: 'gold', bucket: 'gold', counts: true } },
+  'Retirement':  { filter: a => bucketOf(a) === 'retirement', preset: { kind: 'epf',  bucket: 'retirement', counts: false } },
+  'Other':       {
+    // Equity lives in the MF / Stocks tabs; synthetic MF/stock rows are skipped.
+    filter: a => !['debt', 'gold', 'retirement'].includes(bucketOf(a)) && !['mf', 'stocks'].includes(a.meta?.auto),
+    preset: { kind: 'cash', bucket: 'cash', counts: false },
+  },
+}
+const SUBS = ['Mutual Funds', 'Stocks', 'Debt & FDs', ...Object.keys(ASSET_SUBS)]
 
 export default function Investments() {
   const [sub, setSub]               = useState('Mutual Funds')
@@ -79,7 +111,8 @@ export default function Investments() {
   const [growwOpen, setGrowwOpen]   = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [navRefreshing, setNavRefreshing] = useState(false)
-  const [other, setOther]           = useState([])   // wealth other_assets
+  const [assetModal, setAssetModal] = useState(null)   // null | {} new | asset edit
+  const [debtModal, setDebtModal]   = useState(null)
 
   const {
     mf, stocks, loading, reload,
@@ -87,25 +120,30 @@ export default function Investments() {
     addMf: saveMf, refreshNavs,
     portfolioTotals,
   } = useInvestments()
+  const w = useWealth()
 
-  // Pull the wealth holdings so this tab shows everything the user owns.
-  // Direct fetch (not useWealth) to avoid that hook's auto-seed side-effect.
-  useEffect(() => { get('/wealth/assets').then(setOther).catch(() => {}) }, [])
-
+  // Wealth holdings minus the synthetic MF/stock rows (shown in their own tabs).
+  const other = w.assets.filter(a => !['mf', 'stocks'].includes(a.meta?.auto))
   const totals = portfolioTotals()
   const totalPnl = totals.total - totals.invested
   const pnlPct = totals.invested > 0 ? ((totalPnl / totals.invested) * 100) : 0
   const otherTotal = other.reduce((s, a) => s + fdCurrentValue(a), 0)
   const grandTotal = totals.total + otherTotal
 
-  const isMfStock = sub === 'Mutual Funds' || sub === 'Stocks'
+  const countFor = (s) => s === 'Mutual Funds' ? `${mf.length} funds`
+    : s === 'Stocks' ? `${stocks.length} stocks`
+    : s === 'Debt & FDs' ? `${other.filter(a => bucketOf(a) === 'debt').length} holdings`
+    : `${other.filter(ASSET_SUBS[s].filter).length} holdings`
+
+  const saveAsset = (body) => (assetModal?.id ? w.editAsset(assetModal.id, body) : w.addAsset(body))
+  const saveDebt  = (body) => (debtModal?.id ? w.editAsset(debtModal.id, body) : w.addAsset(body))
 
   return (
     <div className="page-stagger" style={{ display: 'flex', flexDirection: 'column', gap: 40, minWidth: 0 }}>
 
       <PageHero
         title={<>Everything you hold.</>}
-        subtitle="Mutual funds, stocks, deposits, gold and retirement — all your holdings in one place."
+        subtitle="Mutual funds, stocks, deposits, commodities and retirement — all your holdings, editable in one place."
         pod={
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             {sub === 'Mutual Funds' && <>
@@ -117,39 +155,57 @@ export default function Investments() {
               <Btn variant="ghost" onClick={async () => { setRefreshing(true); await refreshPrices(); setRefreshing(false) }} disabled={refreshing}>{refreshing ? 'Refreshing…' : 'Live prices'}</Btn>
               <Btn onClick={() => setAddStock(true)}><Icon.plus size={14} strokeWidth={2.4} /> Add Stock</Btn>
             </>}
+            {sub === 'Debt & FDs' && <Btn onClick={() => setDebtModal({})}><Icon.plus size={14} strokeWidth={2.4} /> Add FD / bond</Btn>}
+            {ASSET_SUBS[sub] && <Btn onClick={() => setAssetModal({})}><Icon.plus size={14} strokeWidth={2.4} /> Add {sub === 'Other' ? 'holding' : sub.replace(/s$/, '')}</Btn>}
           </div>
         }
       />
 
       <StatCards minCol={240} items={[
         { label: 'Total Holdings', value: fmtINRCompact(grandTotal), tint: 'lavender', sub: `${mf.length + stocks.length + other.length} holdings` },
-        { label: 'Market Investments', value: fmtINRCompact(totals.total), tint: 'sage', sub: 'MF + stocks',
-          accent: totalPnl >= 0 ? 'var(--accent-deep)' : 'var(--danger)' },
+        { label: 'Market Investments', value: fmtINRCompact(totals.total), tint: 'sage', sub: 'MF + stocks' },
         { label: 'MF + Stocks Return',
           value: `${totalPnl >= 0 ? '+' : ''}${fmtINRCompact(totalPnl)} (${pnlPct >= 0 ? '+' : ''}${pnlPct.toFixed(1)}%)`,
           tint: 'peach', accent: totalPnl >= 0 ? 'var(--accent-deep)' : 'var(--danger)' },
-        { label: 'Other Assets', value: fmtINRCompact(otherTotal), tint: 'blue', sub: 'FDs, gold, retirement…' },
+        { label: 'Other Assets', value: fmtINRCompact(otherTotal), tint: 'blue', sub: 'FDs, commodities, retirement…' },
       ]} />
 
       <section>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, marginBottom: 18, flexWrap: 'wrap' }}>
-          <SubTabs tabs={['Mutual Funds', 'Stocks', ...OTHER_SUBS]} active={sub} onChange={setSub} />
-          <span style={{ fontSize: 13, color: 'var(--text-2)' }}>
-            {sub === 'Mutual Funds' ? `${mf.length} funds`
-              : sub === 'Stocks' ? `${stocks.length} stocks`
-              : `${other.filter(SUB_FILTER[sub]).length} holdings`}
-          </span>
+          <SubTabs tabs={SUBS} active={sub} onChange={setSub} />
+          <span style={{ fontSize: 13, color: 'var(--text-2)' }}>{countFor(sub)}</span>
         </div>
-        {loading && isMfStock ? <InvestmentsSkeleton rows={5} /> : (
-          sub === 'Mutual Funds' ? <MFHoldingsTable holdings={mf} />
-          : sub === 'Stocks'     ? <StocksTable stocks={stocks} />
-          : <AssetGrid items={other.filter(SUB_FILTER[sub])} />
+
+        {sub === 'Mutual Funds' && (loading ? <InvestmentsSkeleton rows={5} /> : <MFHoldingsTable holdings={mf} />)}
+        {sub === 'Stocks'       && (loading ? <InvestmentsSkeleton rows={5} /> : <StocksTable stocks={stocks} />)}
+        {sub === 'Debt & FDs'   && <DebtFds assets={other} onAdd={() => setDebtModal({})} onEdit={setDebtModal} onDelete={w.deleteAsset} onPrefill={w.prefillDebt} />}
+        {sub === 'Retirement'   && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <NpsSetting value={w.npsMonthly} onSave={w.saveNpsMonthly} />
+            <AssetGrid items={other.filter(ASSET_SUBS.Retirement.filter)} onEdit={setAssetModal} onDelete={w.deleteAsset} />
+          </div>
+        )}
+        {(sub === 'Commodities' || sub === 'Other') && (
+          <AssetGrid items={other.filter(ASSET_SUBS[sub].filter)} onEdit={setAssetModal} onDelete={w.deleteAsset} />
         )}
       </section>
 
       <AddStockModal open={addStock} onClose={() => setAddStock(false)} onSave={saveStock} />
       <AddMfModal    open={addMf}    onClose={() => setAddMf(false)}    onSave={saveMf} />
       <GrowwImportModal open={growwOpen} onClose={() => setGrowwOpen(false)} onSync={reload} />
+      <AssetModal
+        open={assetModal != null}
+        asset={assetModal?.id ? assetModal : null}
+        preset={ASSET_SUBS[sub]?.preset}
+        onClose={() => setAssetModal(null)}
+        onSave={saveAsset}
+      />
+      <DebtHoldingModal
+        open={debtModal != null}
+        asset={debtModal?.id ? debtModal : null}
+        onClose={() => setDebtModal(null)}
+        onSave={saveDebt}
+      />
     </div>
   )
 }

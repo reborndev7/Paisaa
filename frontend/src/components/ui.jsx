@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { CATEGORY_COLORS } from '../utils/categoryColors.js'
 import { Icon } from './icons.jsx'
 
@@ -203,16 +204,38 @@ export function PSelect({ value, onChange, options, style, placeholder, bare, al
   const [open, setOpen]   = useState(false)
   const [focus, setFocus] = useState(false)
   const [hov, setHov]     = useState(-1)
+  const [pos, setPos]     = useState(null)
   const ref = useRef(null)
+  const listRef = useRef(null)
 
   const norm = (options ?? []).map(o => typeof o === 'string' ? { value: o, label: o } : o)
   const selected = norm.find(o => String(o.value) === String(value))
 
+  // The list is portalled to <body> with fixed positioning so a modal's scroll
+  // container can't clip it; it flips upward when there's no room below.
+  const openList = () => {
+    const r = ref.current?.getBoundingClientRect()
+    if (r) {
+      const below = window.innerHeight - r.bottom
+      const up = below < 280 && r.top > below
+      setPos({ left: r.left, width: r.width, ...(up ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }), maxHeight: Math.max(160, Math.min(320, (up ? r.top : below) - 16)) })
+    }
+    setOpen(true)
+  }
+
   useEffect(() => {
     if (!open) return
-    const onDoc = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false) }
+    const inside = (t) => ref.current?.contains(t) || listRef.current?.contains(t)
+    const onDoc = (e) => { if (!inside(e.target)) setOpen(false) }
+    const onScroll = (e) => { if (!listRef.current?.contains(e.target)) setOpen(false) }
     document.addEventListener('mousedown', onDoc)
-    return () => document.removeEventListener('mousedown', onDoc)
+    window.addEventListener('scroll', onScroll, true)
+    window.addEventListener('resize', onScroll)
+    return () => {
+      document.removeEventListener('mousedown', onDoc)
+      window.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('resize', onScroll)
+    }
   }, [open])
 
   const pick = (opt) => {
@@ -221,17 +244,17 @@ export function PSelect({ value, onChange, options, style, placeholder, bare, al
   }
 
   const onKey = (e) => {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(o => !o) }
+    if ((e.key === 'Enter' || e.key === ' ') && open && hov >= 0) { e.preventDefault(); pick(norm[hov]) }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open ? setOpen(false) : openList() }
     else if (e.key === 'Escape') setOpen(false)
-    else if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setHov(h => Math.min(h + 1, norm.length - 1)) }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); if (!open) openList(); setHov(h => Math.min(h + 1, norm.length - 1)) }
     else if (e.key === 'ArrowUp')   { e.preventDefault(); setHov(h => Math.max(h - 1, 0)) }
-    else if (e.key === 'Enter' && open && hov >= 0) pick(norm[hov])
   }
 
   return (
     <div ref={ref} style={{ position: 'relative', width: '100%', ...style }}>
       <button type="button"
-        onClick={() => setOpen(o => !o)}
+        onClick={() => (open ? setOpen(false) : openList())}
         onFocus={() => setFocus(true)} onBlur={() => setFocus(false)}
         onKeyDown={onKey}
         style={{
@@ -259,12 +282,12 @@ export function PSelect({ value, onChange, options, style, placeholder, bare, al
           <path d="M3 4.5L6 7.5L9 4.5" stroke="var(--text-2)" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
-      {open && (
-        <div style={{
-          position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, zIndex: 1000,
+      {open && pos && createPortal(
+        <div ref={listRef} style={{
+          position: 'fixed', left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom, zIndex: 20000,
           background: 'var(--surface)', borderRadius: 12, border: '1px solid var(--border)',
-          boxShadow: '0 14px 40px rgba(24,20,48,0.14), 0 2px 6px rgba(0,0,0,0.04)',
-          maxHeight: 260, overflowY: 'auto', padding: 4,
+          boxShadow: 'var(--shadow-lg)',
+          maxHeight: pos.maxHeight, overflowY: 'auto', padding: 4,
           animation: 'paisaaSlideUp 0.15s ease-out',
         }}>
           {norm.map((opt, i) => {
@@ -292,7 +315,8 @@ export function PSelect({ value, onChange, options, style, placeholder, bare, al
               </button>
             )
           })}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   )

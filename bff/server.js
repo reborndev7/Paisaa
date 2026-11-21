@@ -96,7 +96,7 @@ userArea.get('/settings', (req, res) => {
 })
 
 userArea.put('/settings', sanitizeBody, (req, res) => {
-  const allowed = ['banks', 'credit_groups']
+  const allowed = ['banks', 'credit_groups', 'nps_monthly']
   const upsert = req.db.prepare(`
     INSERT INTO user_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))
     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at

@@ -13,7 +13,7 @@ export const ALL_BUCKETS  = ['equity', 'debt', 'gold', 'emergency', 'cash', 'ret
 export const BUCKET_META = {
   equity:     { label: 'Equity',     color: '#4F7A5B', emoji: '📈' },
   debt:       { label: 'Debt',       color: '#C08A3E', emoji: '🏦' },
-  gold:       { label: 'Gold',       color: '#C9A227', emoji: '🪙' },
+  gold:       { label: 'Commodities', color: '#C9A227', emoji: '🪙' },
   emergency:  { label: 'Emergency',  color: '#6B8CAE', emoji: '🛟' },
   cash:       { label: 'Cash',       color: '#8A8F98', emoji: '💵' },
   retirement: { label: 'Retirement', color: '#7A6BAE', emoji: '🪺' },
@@ -261,8 +261,11 @@ export const ACTION_PLAN = [
 // ── Seed from the sheet (Holdings tab) ───────────────────────────────────────
 // Posted through the normal API on first load so encryption is handled server
 // side. meta.bucket / meta.counts mirror the sheet's bucket + "counts?" columns.
+// Pre-P1 seeds created a manual "Equity" lump that duplicated the real MF +
+// Stocks holdings. Equity now comes from those tables; the lump is removed.
+export const LEGACY_EQUITY_NAME = 'Equity: mutual funds + stocks'
+
 export const SEED_ASSETS = [
-  { kind: 'other', name: 'Equity: mutual funds + stocks', current_value: 630707, monthly_contribution: 27000, expected_return: 11, meta: { bucket: 'equity', counts: true, note: '₹22k SIP + direct stocks' } },
   ...DEBT_SEED,
   { kind: 'gold',  name: 'Gold: ETF / gold fund', current_value: 12000, monthly_contribution: 6000, expected_return: 8, meta: { bucket: 'gold', counts: true } },
   { kind: 'cash',  name: 'Emergency fund: liquid / sweep FD', current_value: 0, meta: { bucket: 'emergency', counts: false, note: '6 months of expenses. Do not invest.' } },
@@ -272,3 +275,52 @@ export const SEED_ASSETS = [
   { kind: 'nps',   name: 'NPS', current_value: 37217, meta: { bucket: 'retirement', counts: false } },
   { kind: 'rsu',   name: 'Vested RSUs not yet sold', current_value: 240000, meta: { bucket: 'equity', counts: false, note: 'Sell on vest, then add proceeds to Equity' } },
 ]
+
+// ── Plan vs actual tracking ──────────────────────────────────────────────────
+// Month arithmetic on YYYY-MM keys.
+export const monthDiff = (a, b) => {
+  const [ay, am] = a.split('-').map(Number), [by, bm] = b.split('-').map(Number)
+  return (by - ay) * 12 + (bm - am)
+}
+export const addMonthKey = (mk, n) => {
+  const [y, m] = mk.split('-').map(Number)
+  const d = new Date(y, m - 1 + n, 1)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
+
+// Planned SIP for a month: year-1 amounts stepped up every 12 months from the
+// plan start (each November). null outside the plan window.
+export function plannedForMonth(plan, mk) {
+  const idx = monthDiff(plan.start_month, mk)
+  if (idx < 0 || idx >= plan.months) return null
+  const f = Math.pow(1 + plan.stepup_pct / 100, Math.floor(idx / 12))
+  const equity = plan.sip_equity * f, debt = plan.sip_debt * f, gold = plan.sip_gold * f
+  return { equity, debt, gold, total: equity + debt + gold }
+}
+
+// Buckets that count toward the goal plan. EPF/PPF top-ups (retirement) are
+// tracked but, like the sheet, not counted against the ₹1 Cr SIP plan.
+const PLAN_COUNTED = ['equity', 'debt', 'gold', 'unassigned']
+
+// One row per month (last `span` months up to now): planned vs actually
+// invested, per bucket, with a status and the running gap since plan start.
+export function trackerRows(plan, actuals, nowMk, span = 12) {
+  const byMonth = Object.fromEntries((actuals || []).map(a => [a.month_key, a]))
+  const rows = []
+  let cumGap = 0
+  for (let i = span - 1; i >= 0; i--) {
+    const mk = addMonthKey(nowMk, -i)
+    const a = byMonth[mk]?.buckets ?? {}
+    const goalActual = PLAN_COUNTED.reduce((s, b) => s + (a[b] ?? 0), 0)
+    const planned = plannedForMonth(plan, mk)
+    let status
+    if (!planned) status = 'pre-plan'
+    else if (mk === nowMk) status = 'in-progress'
+    else if (goalActual >= planned.total * 0.95) status = 'on-track'
+    else if (goalActual > 0) status = 'short'
+    else status = 'missed'
+    if (planned && mk !== nowMk) cumGap += goalActual - planned.total
+    rows.push({ mk, planned, actual: a, goalActual, status, gap: planned ? goalActual - planned.total : null, cumGap: planned ? cumGap : null })
+  }
+  return rows
+}

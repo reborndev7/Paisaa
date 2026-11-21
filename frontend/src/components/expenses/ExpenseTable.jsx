@@ -68,7 +68,7 @@ export function ExpenseTable({ rows = [], onEdit, onDelete, loading, hasSbi: has
         <div style={{
           borderRadius: 18, border: '1px solid var(--border)', background: 'var(--surface)',
           padding: '48px 20px', textAlign: 'center', color: 'var(--text-3)', fontSize: 14,
-        }}>No expenses match these filters</div>
+        }}>No transactions match these filters</div>
       )
     }
     return (
@@ -78,8 +78,8 @@ export function ExpenseTable({ rows = [], onEdit, onDelete, loading, hasSbi: has
             <DateGroupHeader label={group.label} />
             <div className="stagger-list" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {group.rows.map(row => (
-                <ExpCard key={row.id} row={row} showBalance={hasBalance}
-                  onEdit={() => onEdit(row)} onDelete={() => onDelete(row.id)} />
+                <ExpCard key={`${row.row_type ?? 'expense'}-${row.id}`} row={row} showBalance={hasBalance}
+                  onEdit={() => onEdit(row)} onDelete={() => onDelete(row.id, row)} />
               ))}
             </div>
           </div>
@@ -111,11 +111,11 @@ export function ExpenseTable({ rows = [], onEdit, onDelete, loading, hasSbi: has
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td colSpan={cols.length} style={{ padding: '56px', textAlign: 'center', color: 'var(--text-3)', fontSize: 14 }}>No expenses match these filters</td></tr>
+              <tr><td colSpan={cols.length} style={{ padding: '56px', textAlign: 'center', color: 'var(--text-3)', fontSize: 14 }}>No transactions match these filters</td></tr>
             ) : (
               rows.map(row => (
-                <ExpRow key={row.id} row={row} showBalance={hasBalance} showSbi={hasSbi} creditGroups={creditGroups}
-                  onEdit={() => onEdit(row)} onDelete={() => onDelete(row.id)} />
+                <ExpRow key={`${row.row_type ?? 'expense'}-${row.id}`} row={row} showBalance={hasBalance} showSbi={hasSbi} creditGroups={creditGroups}
+                  onEdit={() => onEdit(row)} onDelete={() => onDelete(row.id, row)} />
               ))
             )}
           </tbody>
@@ -127,6 +127,7 @@ export function ExpenseTable({ rows = [], onEdit, onDelete, loading, hasSbi: has
 function ExpRow({ row, showBalance, showSbi, onEdit, onDelete, creditGroups = [] }) {
   const [hov, setHov] = useState(false)
   const isSelfTransfer = row.row_type === 'self_transfer'
+  const isIncome = row.row_type === 'income'
   const accountColor = row.account_bal == null ? 'var(--text-3)'
     : isSelfTransfer ? 'var(--dot-blue)'
     : row.account_bal < 0 ? 'var(--danger)' : 'var(--text)'
@@ -153,8 +154,8 @@ function ExpRow({ row, showBalance, showSbi, onEdit, onDelete, creditGroups = []
           ? <span className="mode-pill pill-upi" style={{ whiteSpace: 'nowrap' }}>HDFC → SBI</span>
           : <FigmaModePill mode={row.payment_mode} />}
       </td>
-      <td className="mono" style={{ padding: '12px 14px', textAlign: 'right', fontSize: 13, fontWeight: 700, color: isSelfTransfer ? 'var(--dot-blue)' : 'var(--text)', whiteSpace: 'nowrap', letterSpacing: '-0.005em', fontVariantNumeric: 'tabular-nums' }}>
-        {fmtINR2(row.amount)}
+      <td className="mono" style={{ padding: '12px 14px', textAlign: 'right', fontSize: 13, fontWeight: 700, color: isSelfTransfer ? 'var(--dot-blue)' : isIncome ? 'var(--success)' : 'var(--text)', whiteSpace: 'nowrap', letterSpacing: '-0.005em', fontVariantNumeric: 'tabular-nums' }}>
+        {isIncome ? '+' : ''}{fmtINR2(row.amount)}
       </td>
 
       {showBalance && (
@@ -199,6 +200,7 @@ function ExpRow({ row, showBalance, showSbi, onEdit, onDelete, creditGroups = []
 // Mobile card equivalent of one ledger row.
 function ExpCard({ row, showBalance, onEdit, onDelete }) {
   const isSelfTransfer = row.row_type === 'self_transfer'
+  const isIncome = row.row_type === 'income'
   const creditDues = row.credit_dues_total ?? 0
   const showBalStrip = showBalance && (row.account_bal != null || row.sbi_bal != null || creditDues > 0)
 
@@ -217,9 +219,9 @@ function ExpCard({ row, showBalance, onEdit, onDelete }) {
         }}>{row.description}</span>
         <span className="mono" style={{
           fontSize: 16, fontWeight: 700, whiteSpace: 'nowrap', flexShrink: 0,
-          color: isSelfTransfer ? '#1a7bbf' : 'var(--text)',
+          color: isSelfTransfer ? '#1a7bbf' : isIncome ? 'var(--success)' : 'var(--text)',
           fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.01em',
-        }}>{fmtINR2(row.amount)}</span>
+        }}>{isIncome ? '+' : ''}{fmtINR2(row.amount)}</span>
       </div>
 
       {/* Meta: date · category · mode */}

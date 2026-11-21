@@ -1,32 +1,24 @@
 import { useState } from 'react'
 import { useWealth } from '../hooks/useWealth.js'
 import { PageHero, StatCards, HeroStatStrip, SectionHeader } from '../components/PageHero.jsx'
-import { Card, Btn, SubTabs, DataTable, TableRow, ProgressBar, EmptyState, useBreakpoint } from '../components/ui.jsx'
+import { Card, Btn, SubTabs, DataTable, ProgressBar, useBreakpoint } from '../components/ui.jsx'
 import { Icon } from '../components/icons.jsx'
 import { InvestmentsSkeleton } from '../components/Skeletons.jsx'
-import { AssetModal } from '../components/wealth/AssetModal.jsx'
 import { PlanModal } from '../components/wealth/PlanModal.jsx'
-import { DebtHoldingModal } from '../components/wealth/DebtHoldingModal.jsx'
-import { fmtINR, fmtINRCompact, fmtPct, fmtDate } from '../utils/formatters.js'
-import {
-  GOAL_BUCKETS, ALL_BUCKETS, BUCKET_META, KIND_META, bucketOf, countsToGoal,
-  maturityStatus, INSTRUMENTS, DEBT_PLAN, ACTION_PLAN,
-  fdCurrentValue, fdMaturityValue,
-} from '../utils/wealth.js'
+import { TrackerView } from '../components/wealth/TrackerView.jsx'
+import { InsightsPanel } from '../components/insights/InsightsPanel.jsx'
+import { useInsights } from '../hooks/useInsights.js'
+import { fmtINR, fmtINRCompact, fmtPct } from '../utils/formatters.js'
+import { BUCKET_META, INSTRUMENTS, ACTION_PLAN } from '../utils/wealth.js'
 
-const TONE = { green: 'var(--success)', amber: 'var(--dot-peach)', red: 'var(--danger)' }
-
-export default function Wealth() {
+export default function Wealth({ setPage }) {
   const bp = useBreakpoint()
-  const {
-    assets, plan, loading, seeding, totals, roadmap, standings, allocation,
-    addAsset, editAsset, deleteAsset, savePlan, saveSnapshot, prefillDebt,
-  } = useWealth()
+  const w = useWealth()
+  const { plan, loading, totals, roadmap, standings, allocation, savePlan, saveSnapshot } = w
+  const { tracker, insights } = useInsights(w)
 
-  const [sub, setSub]       = useState('Overview')
-  const [assetModal, setAssetModal] = useState(null)   // null | {} (new) | asset (edit)
-  const [debtModal, setDebtModal]   = useState(null)   // null | {} (new) | asset (edit)
-  const [planOpen, setPlanOpen]     = useState(false)
+  const [sub, setSub]           = useState('Overview')
+  const [planOpen, setPlanOpen] = useState(false)
 
   if (loading || !plan || !standings) return <InvestmentsSkeleton />
 
@@ -51,31 +43,18 @@ export default function Wealth() {
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <Btn variant="ghost" onClick={() => setPlanOpen(true)}><Icon.edit size={13} /> Edit plan</Btn>
             <Btn variant="ghost" onClick={saveSnapshot}><Icon.history size={13} /> Snapshot net worth</Btn>
-            <Btn onClick={() => setAssetModal({})}><Icon.plus size={14} strokeWidth={2.4} /> Add holding</Btn>
+            <Btn onClick={() => setPage?.('investments')}>Manage holdings <Icon.arrowRight size={14} /></Btn>
           </div>
         }
       />
 
-      <SubTabs tabs={['Overview', 'Roadmap', 'Holdings', 'Debt & FDs', 'Instruments']} active={sub} onChange={setSub} />
+      <SubTabs tabs={['Overview', 'Tracker', 'Roadmap', 'Instruments']} active={sub} onChange={setSub} />
 
-      {sub === 'Overview'    && <Overview s={s} plan={plan} roadmap={roadmap} allocation={allocation} />}
+      {sub === 'Overview'    && <><InsightsPanel insights={insights} setPage={(p) => (p === 'wealth' ? setSub('Tracker') : setPage?.(p))} limit={4} /><Overview s={s} plan={plan} roadmap={roadmap} allocation={allocation} /></>}
+      {sub === 'Tracker'     && <TrackerView tracker={tracker} />}
       {sub === 'Roadmap'     && <RoadmapTab roadmap={roadmap} plan={plan} isMobile={bp.isMobile} />}
-      {sub === 'Holdings'    && <Holdings assets={assets} totals={totals} onAdd={() => setAssetModal({})} onEdit={setAssetModal} onDelete={deleteAsset} seeding={seeding} />}
-      {sub === 'Debt & FDs'  && <DebtFds assets={assets} onAdd={() => setDebtModal({})} onEdit={setDebtModal} onDelete={deleteAsset} onPrefill={prefillDebt} />}
       {sub === 'Instruments' && <Instruments plan={plan} />}
 
-      <AssetModal
-        open={assetModal != null}
-        asset={assetModal && assetModal.id ? assetModal : null}
-        onClose={() => setAssetModal(null)}
-        onSave={(body) => (assetModal && assetModal.id ? editAsset(assetModal.id, body) : addAsset(body))}
-      />
-      <DebtHoldingModal
-        open={debtModal != null}
-        asset={debtModal && debtModal.id ? debtModal : null}
-        onClose={() => setDebtModal(null)}
-        onSave={(body) => (debtModal && debtModal.id ? editAsset(debtModal.id, body) : addAsset(body))}
-      />
       <PlanModal open={planOpen} plan={plan} onClose={() => setPlanOpen(false)} onSave={savePlan} />
     </div>
   )
@@ -210,174 +189,6 @@ function RoadmapTab({ roadmap, plan, isMobile }) {
         })}
       </DataTable>
     </section>
-  )
-}
-
-// ── Holdings ─────────────────────────────────────────────────────────────────
-function Holdings({ assets, totals, onAdd, onEdit, onDelete, seeding }) {
-  if (seeding) return <InvestmentsSkeleton />
-  if (!assets.length) return <EmptyState msg="No holdings yet. Add your first." />
-  const grouped = ALL_BUCKETS.map(b => ({ b, items: assets.filter(a => bucketOf(a) === b) })).filter(g => g.items.length)
-  const cols = [
-    { key: 'name', label: 'Holding' }, { key: 'val', label: 'Value', align: 'right' },
-    { key: 'ret', label: 'Return', align: 'right' }, { key: 'goal', label: 'Goal?', align: 'center' },
-    { key: 'act', label: '', align: 'right' },
-  ]
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
-      <StatCards items={[
-        { label: 'Goal corpus', value: fmtINR(totals.goalCorpus), tint: 'sage' },
-        { label: 'Retirement (EPF/PPF/NPS)', value: fmtINR(totals.byBucket.retirement ?? 0), tint: 'lavender' },
-        { label: 'Emergency + cash', value: fmtINR((totals.byBucket.emergency ?? 0) + (totals.byBucket.cash ?? 0)), tint: 'peach' },
-        { label: 'Total net worth', value: fmtINR(totals.netWorth), tint: 'blue' },
-      ]} />
-      {grouped.map(({ b, items }) => (
-        <section key={b}>
-          <SectionHeader
-            eyebrow={BUCKET_META[b].emoji + ' ' + BUCKET_META[b].label}
-            title={fmtINR(items.reduce((x, a) => x + (a.current_value ?? 0), 0))}
-            action={b === grouped[0].b ? <Btn size="sm" onClick={onAdd}><Icon.plus size={13} /> Add</Btn> : null}
-          />
-          <DataTable columns={cols} minWidth={560}>
-            {items.map(a => {
-              const auto = !!a.meta?.auto
-              return (
-              <TableRow key={a.id} onEdit={auto ? undefined : () => onEdit(a)} onDelete={auto ? undefined : () => onDelete(a.id)}>
-                <td style={{ padding: '11px 16px' }}>
-                  <div style={{ fontWeight: 600, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 8 }}>
-                    {KIND_META[a.kind]?.emoji} {a.name}
-                    {auto && <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--accent-deep)', background: 'var(--accent-light)', borderRadius: 999, padding: '2px 7px' }}>⟳ Ledger</span>}
-                  </div>
-                  {a.meta?.note && <div style={{ fontSize: 12, color: 'var(--text-3)', marginTop: 2 }}>{a.meta.note}</div>}
-                </td>
-                <td style={{ padding: '11px 16px', textAlign: 'right', fontWeight: 700, color: 'var(--text)' }}>{fmtINR(a.current_value)}</td>
-                <td style={{ padding: '11px 16px', textAlign: 'right', color: 'var(--text-2)', fontSize: 13 }}>{a.expected_return != null ? fmtPct(a.expected_return) : '—'}</td>
-                <td style={{ padding: '11px 16px', textAlign: 'center' }}>{countsToGoal(a) ? '✅' : '—'}</td>
-              </TableRow>
-              )
-            })}
-          </DataTable>
-        </section>
-      ))}
-    </div>
-  )
-}
-
-// ── Debt & FDs ───────────────────────────────────────────────────────────────
-const DField = ({ label, value }) => (
-  <div style={{ minWidth: 0 }}>
-    <div style={{ fontSize: 11.5, color: 'var(--text-2)', marginBottom: 3 }}>{label}</div>
-    <div style={{ fontWeight: 700, color: 'var(--text)', fontSize: 14 }}>{value}</div>
-  </div>
-)
-
-function DebtCard({ a, onEdit, onDelete }) {
-  const cur    = fdCurrentValue(a)
-  const mat    = fdMaturityValue(a)
-  const inv    = a.invested ?? cur ?? 0
-  const ret    = cur - inv
-  const retPct = inv > 0 ? (ret / inv) * 100 : 0
-  const m      = maturityStatus(a.maturity_date)
-  const auto   = !!a.meta?.auto
-  return (
-    <Card>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-        <span style={{ width: 34, height: 34, borderRadius: 10, background: 'var(--tint-sage)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 17, flexShrink: 0 }}>🏦</span>
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <div style={{ fontWeight: 700, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.meta?.bank || a.name}</div>
-          <span style={{ display: 'inline-block', marginTop: 3, fontSize: 10.5, fontWeight: 700, color: 'var(--accent-deep)', background: 'var(--accent-light)', borderRadius: 6, padding: '2px 7px' }}>{a.meta?.instrument || 'FD'}</span>
-        </div>
-        {!auto && (
-          <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-            <Btn size="sm" variant="ghost" onClick={() => onEdit(a)}>Edit</Btn>
-            <Btn size="sm" variant="danger" onClick={() => onDelete(a.id)}>Del</Btn>
-          </div>
-        )}
-      </div>
-      <div style={{ height: 1, background: 'var(--border-soft)', margin: '0 0 12px' }} />
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px 16px' }}>
-        <DField label="Current value" value={fmtINR(cur)} />
-        <DField label="Returns" value={<span style={{ color: ret >= 0 ? 'var(--success)' : 'var(--danger)' }}>{ret >= 0 ? '+' : ''}{fmtINRCompact(ret)} [{fmtPct(retPct)}]</span>} />
-        <DField label="Invested" value={fmtINR(inv)} />
-        {mat != null && <DField label="Value at maturity" value={fmtINR(mat)} />}
-        <DField label="Maturity" value={a.maturity_date
-          ? <>{fmtDate(a.maturity_date)}{m && <span style={{ marginLeft: 6, fontSize: 11, fontWeight: 700, color: TONE[m.tone] }}>{m.days < 0 ? `${-m.days}d over` : `${m.days}d`}</span>}</>
-          : '—'} />
-        {a.expected_return != null && <DField label={a.meta?.compounding ? `Rate · ${a.meta.compounding}` : 'Interest rate'} value={`${a.expected_return}%`} />}
-      </div>
-    </Card>
-  )
-}
-
-function DebtFds({ assets, onAdd, onEdit, onDelete, onPrefill }) {
-  const debt   = assets.filter(a => bucketOf(a) === 'debt')
-    .sort((x, y) => fdCurrentValue(y) - fdCurrentValue(x))
-  const totCur = debt.reduce((s, a) => s + fdCurrentValue(a), 0)
-  const totInv = debt.reduce((s, a) => s + (a.invested ?? fdCurrentValue(a)), 0)
-  const ret    = totCur - totInv
-  const retPct = totInv > 0 ? (ret / totInv) * 100 : 0
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 34 }}>
-      <section>
-        <SectionHeader eyebrow="Debt holdings" title="Your debt, by location"
-          action={<Btn size="sm" onClick={onAdd}><Icon.plus size={13} /> Add</Btn>} />
-        {debt.length ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <Card>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 24, alignItems: 'flex-end', justifyContent: 'space-between' }}>
-                <div>
-                  <div style={{ fontSize: 13, color: 'var(--text-2)' }}>Current value</div>
-                  <div className="font-display" style={{ fontSize: 30, fontWeight: 800, letterSpacing: '-0.03em', color: 'var(--text)' }}>
-                    {fmtINR(totCur)}
-                    <span style={{ fontSize: 14, marginLeft: 10, color: ret >= 0 ? 'var(--success)' : 'var(--danger)', fontWeight: 700 }}>{ret >= 0 ? '▲' : '▼'} {fmtPct(Math.abs(retPct))}</span>
-                  </div>
-                </div>
-                <div style={{ display: 'flex', gap: 28 }}>
-                  <DField label="Invested" value={fmtINR(totInv)} />
-                  <DField label="Total returns" value={<span style={{ color: ret >= 0 ? 'var(--success)' : 'var(--danger)' }}>{ret >= 0 ? '+' : ''}{fmtINRCompact(ret)}</span>} />
-                  <DField label="Locations" value={debt.length} />
-                </div>
-              </div>
-            </Card>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 16 }}>
-              {debt.map(a => <DebtCard key={a.id} a={a} onEdit={onEdit} onDelete={onDelete} />)}
-            </div>
-          </div>
-        ) : (
-          <Card>
-            <div style={{ textAlign: 'center', padding: '14px 0' }}>
-              <div style={{ fontSize: 14, color: 'var(--text-2)', marginBottom: 16 }}>No debt holdings yet. Add your FDs & bonds, or pre-fill from your records.</div>
-              <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
-                <Btn variant="ghost" onClick={onPrefill}>Pre-fill my FDs</Btn>
-                <Btn onClick={onAdd}><Icon.plus size={13} /> Add holding</Btn>
-              </div>
-            </div>
-          </Card>
-        )}
-      </section>
-
-      <section>
-        <SectionHeader eyebrow="Debt plan" title="Restructure as FDs mature" action={<span style={{ fontSize: 12.5, color: 'var(--text-2)' }}>Move money only at maturity — never break early</span>} />
-        <DataTable columns={[
-          { key: 'n', label: 'Instrument' }, { key: 'a', label: 'Amount', align: 'right' },
-          { key: 'r', label: 'Rate', align: 'right' }, { key: 'm', label: 'Matures', align: 'right' },
-          { key: 'p', label: 'At maturity', align: 'right' },
-        ]} minWidth={620}>
-          {DEBT_PLAN.map((d, i) => (
-            <tr key={i} style={{ borderBottom: '1px solid var(--border-soft)' }}>
-              <td style={{ padding: '11px 16px' }}>
-                <div style={{ fontWeight: 600, color: 'var(--text)' }}>{d.name}</div>
-                <div style={{ fontSize: 12, color: 'var(--text-3)', marginTop: 2 }}>{d.notes}</div>
-              </td>
-              <td style={{ padding: '11px 16px', textAlign: 'right', fontWeight: 700 }}>{fmtINR(d.amount)}</td>
-              <td style={{ padding: '11px 16px', textAlign: 'right', color: 'var(--text-2)' }}>{d.rate}%</td>
-              <td style={{ padding: '11px 16px', textAlign: 'right', color: 'var(--text-2)', fontSize: 13 }}>{d.matures}</td>
-              <td style={{ padding: '11px 16px', textAlign: 'right', color: 'var(--success)', fontWeight: 600 }}>{fmtINRCompact(d.projected)}</td>
-            </tr>
-          ))}
-        </DataTable>
-      </section>
-    </div>
   )
 }
 
