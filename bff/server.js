@@ -25,6 +25,7 @@ import { exportRouter }                             from './routes/export.js'
 import { importRouter }                             from './routes/import.js'
 import { selfTransfersRouter }                      from './routes/selfTransfers.js'
 import { splitsRouter }                             from './routes/splits.js'
+import { wealthRouter } from './routes/wealth.js'
 
 const logger = pino({ transport: { target: 'pino-pretty' } })
 
@@ -82,6 +83,7 @@ userArea.use('/export',         exportRouter())
 userArea.use('/import',         importRouter())
 userArea.use('/self-transfers', selfTransfersRouter())
 userArea.use('/splits',        splitsRouter())
+userArea.use('/wealth',        wealthRouter())
 
 // ── User settings (key-value store) ────────────────────────────────────────
 userArea.get('/settings', (req, res) => {

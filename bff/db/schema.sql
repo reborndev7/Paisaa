@@ -196,6 +196,29 @@ CREATE TABLE IF NOT EXISTS custom_payment_modes (
   created_at TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Assets outside MF/stocks: NPS, FDs, EPF/PF/PPF, ESOPs/RSUs, gold/silver, etc.
+-- `name` is encrypted at rest. `meta` is free-form JSON per kind
+-- (e.g. FD rate + maturity, ESOP vesting, grams of gold).
+CREATE TABLE IF NOT EXISTS other_assets (
+  id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind                 TEXT    NOT NULL CHECK(kind IN ('nps','fd','epf','ppf','esop','rsu','gold','silver','commodity','real_estate','cash','other')),
+  name                 TEXT    NOT NULL,
+  invested             REAL    CHECK(invested >= 0),
+  current_value        REAL    NOT NULL CHECK(current_value >= 0),
+  monthly_contribution REAL    CHECK(monthly_contribution >= 0),
+  expected_return      REAL,
+  maturity_date        TEXT,
+  meta                 TEXT,
+  updated_at           TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+
+-- One row per day: net worth total + per-class breakdown, for the history chart.
+CREATE TABLE IF NOT EXISTS networth_snapshots (
+  date       TEXT PRIMARY KEY,
+  total      REAL NOT NULL,
+  breakdown  TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_exp_month     ON expenses(month_key);
 CREATE INDEX IF NOT EXISTS idx_exp_cat       ON expenses(category);
 CREATE INDEX IF NOT EXISTS idx_exp_date      ON expenses(date);
