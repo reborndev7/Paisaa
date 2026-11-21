@@ -37,7 +37,7 @@ function AIStatus() {
           {online === false && (
             <span style={{ fontSize: 12, color: 'var(--text-2)' }}>Run: <code style={{ background: 'var(--surface-2)', padding: '2px 6px', borderRadius: 5, fontSize: 11 }}>ollama serve</code></span>
           )}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: online ? 'rgba(143,168,155,0.15)' : 'rgba(216,80,112,0.1)', border: `1px solid ${online ? 'var(--accent)' : 'var(--danger)'}`, borderRadius: 999, padding: '5px 14px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: online ? 'rgba(26,58,58,0.15)' : 'rgba(216,80,112,0.1)', border: `1px solid ${online ? 'var(--accent)' : 'var(--danger)'}`, borderRadius: 999, padding: '5px 14px' }}>
             <div style={{ width: 7, height: 7, borderRadius: '50%', background: online ? 'var(--accent)' : 'var(--danger)', animation: online ? 'paisaaPulse 2s infinite' : 'none' }} />
             <span style={{ fontSize: 12, fontWeight: 600, color: online ? 'var(--accent)' : 'var(--danger)' }}>
               {online === null ? 'Checking…' : online ? 'Online' : 'Offline'}

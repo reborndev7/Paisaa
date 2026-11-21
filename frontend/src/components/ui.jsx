@@ -47,7 +47,7 @@ export function TiltCard({ gradient, label, value, sub, subColor, icon, children
   return (
     <div ref={ref} style={{
       ...tiltStyle, ...style,
-      background: gradient ?? 'linear-gradient(135deg,#7D9585 0%,#8BA8FA 100%)',
+      background: gradient ?? 'linear-gradient(135deg,var(--accent) 0%,#8BA8FA 100%)',
       borderRadius: 20, padding: '22px 20px', color: 'var(--on-accent)',
       position: 'relative', overflow: 'hidden', cursor: 'default',
       boxShadow: '0 10px 36px rgba(0,0,0,0.14)',
@@ -193,7 +193,7 @@ export function PInput({ value, onChange, placeholder, type, style, onKeyDown, o
       onKeyDown={onKeyDown} autoFocus={autoFocus}
       onFocus={e => { setFocus(true); onFocus?.(e) }} onBlur={() => setFocus(false)}
       disabled={disabled}
-      style={{ width: '100%', padding: '9px 13px', fontSize: 14, border: `1.5px solid ${focus ? 'var(--accent)' : 'var(--border)'}`, borderRadius: 10, outline: 'none', color: 'var(--text)', background: 'var(--surface)', boxSizing: 'border-box', boxShadow: focus ? '0 0 0 3px rgba(125,149,133,0.10)' : 'none', transition: 'border 0.15s,box-shadow 0.15s', ...style }} />
+      style={{ width: '100%', padding: '9px 13px', fontSize: 14, border: `1.5px solid ${focus ? 'var(--accent)' : 'var(--border)'}`, borderRadius: 10, outline: 'none', color: 'var(--text)', background: 'var(--surface)', boxSizing: 'border-box', boxShadow: focus ? '0 0 0 3px rgba(26,58,58,0.10)' : 'none', transition: 'border 0.15s,box-shadow 0.15s', ...style }} />
   )
 }
 
@@ -250,7 +250,7 @@ export function PSelect({ value, onChange, options, style, placeholder, bare, al
             padding: '9px 36px 9px 13px', borderRadius: 10,
             border: `1.5px solid ${focus || open ? 'var(--accent)' : 'var(--border)'}`,
             background: 'var(--surface)',
-            boxShadow: focus || open ? '0 0 0 3px rgba(125,149,133,0.10)' : 'none',
+            boxShadow: focus || open ? '0 0 0 3px rgba(26,58,58,0.10)' : 'none',
             transition: 'border 0.15s, box-shadow 0.15s',
           }),
         }}>
@@ -317,7 +317,7 @@ export function Btn({ children, onClick, variant, size, disabled, style }) {
   }
   const variants = {
     primary: {
-      background: hov ? '#7C917F' : 'var(--accent-solid)',
+      background: hov ? 'var(--accent-2)' : 'var(--accent-solid)',
       color: 'var(--on-accent)',
       boxShadow: hov
         ? '0 8px 20px -8px rgba(96,116,105,0.40)'
@@ -437,7 +437,7 @@ export function TableRow({ children, onEdit, onDelete }) {
   const { isMobile } = useBreakpoint()
   return (
     <tr onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
-      style={{ borderBottom: '1px solid #F2EDE4', background: hov ? '#FBF9F5' : 'var(--on-accent)', transition: 'background 0.12s' }}>
+      style={{ borderBottom: '1px solid var(--border-soft)', background: hov ? 'var(--surface-2)' : 'var(--surface)', transition: 'background 0.12s' }}>
       {children}
       {(onEdit || onDelete) && (
         <td style={{ padding: '10px 14px', textAlign: 'right' }}>

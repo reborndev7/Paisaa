@@ -165,7 +165,7 @@ function AnnualView({ income, fy, setFy }) {
                 <span style={{ width: 32, height: 32, borderRadius: 10, background: `${color}18`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 16 }}>{catEmoji(c.cat)}</span>
                 <div>
                   <div style={{ fontSize: 11, color: '#6c6e6d', fontWeight: 500, whiteSpace: 'nowrap' }}>{c.cat}</div>
-                  <div className="mono" style={{ fontSize: 13.5, fontWeight: 700, color: '#607469', whiteSpace: 'nowrap' }}>{fmtINR(c.total)}</div>
+                  <div className="mono" style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--accent-deep)', whiteSpace: 'nowrap' }}>{fmtINR(c.total)}</div>
                 </div>
               </div>
             )
@@ -451,7 +451,7 @@ export default function Transactions() {
                 padding: '9px 18px', borderRadius: 12, border: 'none', cursor: 'pointer',
                 background: 'var(--accent)', color: '#fff',
                 fontSize: 13.5, fontWeight: 700, letterSpacing: '-0.01em',
-                boxShadow: '0 2px 8px rgba(125,149,133,0.25)',
+                boxShadow: '0 2px 8px rgba(26,58,58,0.25)',
                 transition: 'opacity 0.15s',
               }}
               onMouseEnter={e => e.currentTarget.style.opacity = '0.88'}
@@ -585,7 +585,7 @@ export default function Transactions() {
                           </span>
                           <div style={{ textAlign: 'left' }}>
                             <div style={{ fontSize: 11, color: 'var(--text-2)', fontWeight: 500, whiteSpace: 'nowrap' }}>{c.cat}</div>
-                            <div className="mono" style={{ fontSize: 13.5, fontWeight: 700, color: '#607469', whiteSpace: 'nowrap' }}>{fmtINR(c.total)}</div>
+                            <div className="mono" style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--accent-deep)', whiteSpace: 'nowrap' }}>{fmtINR(c.total)}</div>
                           </div>
                         </button>
                       )
@@ -598,7 +598,7 @@ export default function Transactions() {
                   <div style={{ padding: bp.isMobile ? '16px 16px 12px' : '18px 24px 14px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, borderBottom: '1px solid var(--border)' }}>
                     <span className="font-display" style={{ fontSize: 18, fontWeight: 700, color: 'var(--text)', letterSpacing: '-0.02em' }}>Income Entries</span>
                     <span style={{ fontSize: 12.5, color: 'var(--text-2)' }}>
-                      Total: <strong style={{ color: '#607469' }}>{fmtINR(filteredTotal)}</strong>
+                      Total: <strong style={{ color: 'var(--accent-deep)' }}>{fmtINR(filteredTotal)}</strong>
                     </span>
                   </div>
 
@@ -652,7 +652,7 @@ export default function Transactions() {
             padding: '13px 24px', borderRadius: 999, border: 'none', cursor: 'pointer',
             background: '#8fa89b', color: '#fff',
             fontSize: 14, fontWeight: 700, letterSpacing: '-0.01em',
-            boxShadow: '0 8px 24px rgba(143,168,155,0.45)',
+            boxShadow: '0 8px 24px rgba(26,58,58,0.45)',
             zIndex: 150, whiteSpace: 'nowrap',
           }}>
           <Icon.plus size={15} strokeWidth={2.5} />

@@ -4,41 +4,41 @@
 @import "@fontsource/jetbrains-mono/400.css";
 
 :root {
-  /* ── Surfaces ───────────────────────────────────────────── */
-  --bg:           #FAF7F2;
-  --bg-2:         #F3EFE8;
-  --surface:      #ffffff;
-  --surface-2:    #F6F3ED;
-  --surface-3:    #EFEBE3;
-  --border:       #ECE6DC;
-  --border-soft:  #F2EDE4;
-  --border-focus: #8FA89B;
+  /* ── Surfaces (warm cream palette) ──────────────────────── */
+  --bg:           #FFFAF0;   /* canvas — cream, never cool grey */
+  --bg-2:         #FAF5E8;   /* surface-soft */
+  --surface:      #ffffff;   /* white cards */
+  --surface-2:    #F5F0E0;   /* surface-card */
+  --surface-3:    #EBE6D6;   /* surface-strong / emphasised bands */
+  --border:       #E5E5E5;   /* hairline */
+  --border-soft:  #EDE7D9;
+  --border-focus: #1A3A3A;
 
   /* ── Text ───────────────────────────────────────────────── */
-  --text:         #2A2C2B;
-  --text-2:       #74736E;
-  --text-3:       #A7A59D;
+  --text:         #0A0A0A;   /* ink */
+  --text-2:       #5E5E5E;   /* muted (AA) */
+  --text-3:       #8F8A7E;
 
-  /* ── Accents (sage / warm editorial) ───────────────────── */
-  --accent:       #7D9585;   /* primary sage — buttons, active */
-  --accent-2:     #9DB4A6;
-  --accent-solid: #8FA89B;   /* lighter fill sage (bars, chips) */
-  --accent-deep:  #607469;   /* deep sage — strong text, gains */
-  --accent-light: #E8EFEA;   /* sage tint */
-  --success:      #607469;
-  --success-light:#E8EFEA;
-  --danger:       #D9694C;   /* terracotta — overspend / loss */
-  --danger-light: #FBEDE4;
-  --warning:      #D99A5B;
-  --warning-light:#FBF1E4;
-  --gold:         #C08A4E;
-  --violet:       #8E7FB0;
+  /* ── Accents (teal / mint brand system) ────────────────── */
+  --accent:       #1A3A3A;   /* primary teal — buttons, active */
+  --accent-2:     #2B5250;
+  --accent-solid: #1A3A3A;   /* teal fill (bars, chips, active tab) */
+  --accent-deep:  #14302F;   /* deep teal — strong text, gains */
+  --accent-light: #E4F1EA;   /* mint tint */
+  --success:      #1E6A55;   /* mint-teal — gains */
+  --success-light:#E4F1EA;
+  --danger:       #FF6B5A;   /* coral — overspend / loss */
+  --danger-light: #FFEAE6;
+  --warning:      #D99A3B;   /* ochre */
+  --warning-light:#FBF1E0;
+  --gold:         #E8B94A;   /* ochre */
+  --violet:       #B8A4ED;   /* lavender */
 
   /* ── Stat-card tints (solid dot + tinted surface) ───────── */
-  --tint-sage:    #E8EFEA;  --dot-sage:    #8FA89B;
-  --tint-peach:   #FCF5EE;  --dot-peach:   #E9C5B2;
-  --tint-lavender:#F0EBF7;  --dot-lavender:#C0B2D6;
-  --tint-blue:    #EEF5FC;  --dot-blue:    #9DBBD6;
+  --tint-sage:    #E4F1EA;  --dot-sage:    #1A3A3A;
+  --tint-peach:   #FFF0E4;  --dot-peach:   #FFB084;
+  --tint-lavender:#F1ECFB;  --dot-lavender:#B8A4ED;
+  --tint-blue:    #E4EEEC;  --dot-blue:    #1F4A49;
 
   /* ── Shadows (premium soft) ────────────────────────────── */
   --shadow-xs: 0 1px 2px rgba(20,16,42,0.04);
@@ -61,16 +61,16 @@
   --ease-out:    cubic-bezier(0.16, 1, 0.3, 1);
 
   /* ── AI launcher FAB — white icon on sage/dark bg in both themes. ── */
-  --fab-bg: #7D9585;
+  --fab-bg: #1A3A3A;
   --fab-fg: #ffffff;
   --on-accent: #ffffff;
-  --bg-blur: rgba(250,247,242,0.85);
+  --bg-blur: rgba(255,250,240,0.85);
   --glass-bg: rgba(255,255,255,0.72);
   --glass-border: rgba(255,255,255,0.55);
-  --scrollbar: #D8D2C6;
-  --scrollbar-hover: #BDB6A8;
-  --cta-bg: #2A2C2B;
-  --cta-fg: #FAF7F2;
+  --scrollbar: #DED7C4;
+  --scrollbar-hover: #C4BCA4;
+  --cta-bg: #0A0A0A;
+  --cta-fg: #FFFAF0;
 }
 
 /* ── Dark theme ───────────────────────────────────────────────
@@ -80,37 +80,37 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --bg:           #121212;
-  --bg-2:         #171717;
-  --surface:      #1E1E1E;
-  --surface-2:    #1A1A1A;
-  --surface-3:    #232323;
-  --border:       #2A2A2A;
-  --border-soft:  #232323;
-  --border-focus: #8FA89B;
+  --bg:           #15130F;   /* canvas — warm near-black */
+  --bg-2:         #1B1914;   /* surface-soft */
+  --surface:      #1D1B16;   /* cards */
+  --surface-2:    #221F18;   /* surface-card */
+  --surface-3:    #302B22;   /* surface-strong */
+  --border:       #3A352B;   /* hairline */
+  --border-soft:  #2B271F;
+  --border-focus: #A4D4C5;
 
-  --text:         #F4F2EE;
-  --text-2:       #9C9E9D;
-  --text-3:       #6C6E6D;
+  --text:         #F6F0E2;   /* ink */
+  --text-2:       #A8A090;   /* muted */
+  --text-3:       #7C7667;
 
-  --accent:       #8FA89B;
-  --accent-2:     #A6BCB0;
-  --accent-solid: #8FA89B;
-  --accent-deep:  #A6BCB0;
-  --accent-light: #1B2621;
-  --success:      #8FA89B;
-  --success-light:#1B2621;
-  --danger:       #E88164;
-  --danger-light: #2A1815;
-  --warning:      #E0A868;
-  --warning-light:#281D15;
-  --gold:         #D9A45F;
-  --violet:       #A594C7;
+  --accent:       #A4D4C5;   /* mint — buttons, active */
+  --accent-2:     #B8E0D3;
+  --accent-solid: #A4D4C5;
+  --accent-deep:  #C3E3D7;   /* light mint — strong text, gains */
+  --accent-light: #223029;   /* dark mint tint */
+  --success:      #A4D4C5;
+  --success-light:#1E2B25;
+  --danger:       #FF8A7A;   /* coral */
+  --danger-light: #2E1A17;
+  --warning:      #E8B94A;   /* ochre */
+  --warning-light:#2A2113;
+  --gold:         #E8B94A;
+  --violet:       #B8A4ED;   /* lavender */
 
-  --tint-sage:    #1B2621;  --dot-sage:    #8FA89B;
-  --tint-peach:   #281D15;  --dot-peach:   #C08A4E;
-  --tint-lavender:#20182B;  --dot-lavender:#A594C7;
-  --tint-blue:    #16202B;  --dot-blue:    #7FA3C4;
+  --tint-sage:    #1E2B25;  --dot-sage:    #A4D4C5;
+  --tint-peach:   #2E2016;  --dot-peach:   #FFB084;
+  --tint-lavender:#241D33;  --dot-lavender:#B8A4ED;
+  --tint-blue:    #16241F;  --dot-blue:    #6FB3A0;
 
   /* Shadows read as depth on dark only when they go darker, not softer. */
   --shadow-xs: 0 1px 2px rgba(0,0,0,0.40);
@@ -119,16 +119,16 @@
   --shadow-lg: 0 24px 60px -16px rgba(0,0,0,0.75), 0 8px 18px -8px rgba(0,0,0,0.50);
   --shadow-glow: 0 0 0 6px rgba(143,168,155,0.16);
 
-  --fab-bg: #2a3d35;
-  --fab-fg: #e8f0ec;
-  --on-accent: #121212;
-  --bg-blur: rgba(18,18,18,0.85);
-  --glass-bg: rgba(30,30,30,0.72);
+  --fab-bg: #223029;
+  --fab-fg: #F6F0E2;
+  --on-accent: #15130F;
+  --bg-blur: rgba(21,19,15,0.85);
+  --glass-bg: rgba(29,27,22,0.72);
   --glass-border: rgba(255,255,255,0.08);
-  --scrollbar: #333333;
-  --scrollbar-hover: #454545;
-  --cta-bg: #8FA89B;
-  --cta-fg: #121212;
+  --scrollbar: #3A352B;
+  --scrollbar-hover: #4A4336;
+  --cta-bg: #A4D4C5;
+  --cta-fg: #15130F;
 }
 
 /* ── Mode pills — work in light + dark ─────────────────────── */

@@ -40,11 +40,11 @@ export function AIInsightPanel({ monthKey }) {
   }
 
   return (
-    <div style={{ background: 'var(--surface)', borderRadius: 16, border: '1px solid #e2dce6', borderLeft: '3px solid #7D9585', overflow: 'hidden', boxShadow: '0 2px 8px rgba(125,149,133,0.06)' }}>
+    <div style={{ background: 'var(--surface)', borderRadius: 16, border: '1px solid #e2dce6', borderLeft: '3px solid var(--accent)', overflow: 'hidden', boxShadow: '0 2px 8px rgba(26,58,58,0.06)' }}>
       {/* Header */}
       <div style={{ padding: '14px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #e2dce6' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <div style={{ width: 28, height: 28, borderRadius: 8, background: 'linear-gradient(135deg,#7D9585,#8BA8FA)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ width: 28, height: 28, borderRadius: 8, background: 'linear-gradient(135deg,var(--accent),#8BA8FA)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1C3.686 1 1 3.239 1 6c0 1.5.716 2.843 1.857 3.786L2.5 12l2.5-1.25A7.2 7.2 0 0 0 7 11c3.314 0 6-2.239 6-5s-2.686-5-6-5Z" fill="#fff"/></svg>
           </div>
           <span style={{ fontFamily: "'Bricolage Grotesque Variable','Bricolage Grotesque',sans-serif", fontWeight: 700, fontSize: 15, color: 'var(--text)' }}>PAISAA Bolega</span>

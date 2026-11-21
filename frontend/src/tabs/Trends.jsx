@@ -400,7 +400,7 @@ export default function Trends() {
           <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 12, justifyContent: 'flex-end' }}>
             <span style={{ fontSize: 11, color: 'var(--text-2)' }}>Low</span>
             {[0.1, 0.3, 0.55, 0.75, 0.95].map(a => (
-              <div key={a} style={{ width: 16, height: 16, borderRadius: 4, background: `rgba(125,149,133,${a})` }} />
+              <div key={a} style={{ width: 16, height: 16, borderRadius: 4, background: `rgba(26,58,58,${a})` }} />
             ))}
             <span style={{ fontSize: 11, color: 'var(--text-2)' }}>High</span>
           </div>
