@@ -47,7 +47,7 @@ export function bucketTotals(assets = []) {
   const byBucket = {}
   let goalCorpus = 0, netWorth = 0
   for (const a of assets) {
-    const v = a.current_value ?? 0
+    const v = fdCurrentValue(a)
     const b = bucketOf(a)
     byBucket[b] = (byBucket[b] ?? 0) + v
     netWorth += v
@@ -57,7 +57,7 @@ export function bucketTotals(assets = []) {
   for (const a of assets) {
     if (!countsToGoal(a)) continue
     const b = bucketOf(a)
-    if (b in goal) goal[b] += a.current_value ?? 0
+    if (b in goal) goal[b] += fdCurrentValue(a)
   }
   return { byBucket, goal, goalCorpus, netWorth }
 }
@@ -206,11 +206,45 @@ export const DEBT_PLAN = [
 // Debt instrument types for the per-location holdings.
 export const DEBT_TYPES = ['FD', 'RBI Bond', 'Govt / SDL', 'AAA / PSU Bond', 'NSC', 'Arbitrage', 'Other']
 
+// ── FD compounding ───────────────────────────────────────────────────────────
+// Fixed deposits grow by compound interest. Current value and maturity value
+// are computed from principal + rate + frequency + start date, not typed in.
+export const COMPOUND_FREQ = { Quarterly: 4, 'Semi-annually': 2, Annually: 1 }
+
+const yearsBetween = (from, to) =>
+  (new Date(to) - new Date(from)) / (365.25 * 24 * 3600 * 1000)
+
+// principal · (1 + r/n)^(n·t). Returns null if inputs are incomplete.
+export function fdValue(principal, ratePct, freqLabel, fromDate, toDate) {
+  if (!principal || ratePct == null || !fromDate || !toDate) return null
+  const n = COMPOUND_FREQ[freqLabel] ?? 4
+  const t = Math.max(0, yearsBetween(fromDate, toDate))
+  return principal * Math.pow(1 + (ratePct / 100) / n, n * t)
+}
+
+const todayISO = () => new Date().toISOString().slice(0, 10)
+
+// An FD is "computed" when it carries the compounding params. Otherwise these
+// fall back to the stored value (non-FD debt, or bonds entered manually).
+export const isComputedFd = (a) => !!(a?.invested && a?.expected_return != null && a?.meta?.start_date && a?.meta?.compounding)
+
+export function fdCurrentValue(a) {
+  if (!isComputedFd(a)) return a?.current_value ?? 0
+  const v = fdValue(a.invested, a.expected_return, a.meta.compounding, a.meta.start_date, todayISO())
+  return v != null ? Math.round(v * 100) / 100 : (a.current_value ?? 0)
+}
+
+export function fdMaturityValue(a) {
+  if (!isComputedFd(a) || !a.maturity_date) return null
+  const v = fdValue(a.invested, a.expected_return, a.meta.compounding, a.meta.start_date, a.maturity_date)
+  return v != null ? Math.round(v * 100) / 100 : null
+}
+
 // Actual debt holdings, pre-fillable from the Debt & FDs section.
 export const DEBT_SEED = [
-  { kind: 'fd', name: 'PNB Fixed Deposit',           invested: 250000, current_value: 265082.54, maturity_date: '2027-02-03', meta: { bucket: 'debt', counts: true, bank: 'Punjab National Bank', instrument: 'FD' } },
-  { kind: 'fd', name: 'Bandhan Fixed Deposit',       invested: 150000, current_value: 155118.23, maturity_date: '2028-06-15', meta: { bucket: 'debt', counts: true, bank: 'Bandhan Bank',        instrument: 'FD' } },
-  { kind: 'fd', name: 'India Post Fixed Deposit',    invested: 700000, current_value: 703049.74, maturity_date: '2028-10-30', meta: { bucket: 'debt', counts: true, bank: 'India Post',          instrument: 'FD' } },
+  { kind: 'fd', name: 'PNB Fixed Deposit',        invested: 250000, current_value: 250000, expected_return: 7.1, maturity_date: '2027-02-03', meta: { bucket: 'debt', counts: true, bank: 'Punjab National Bank', instrument: 'FD', compounding: 'Quarterly', start_date: '2026-02-03' } },
+  { kind: 'fd', name: 'Bandhan Fixed Deposit',    invested: 150000, current_value: 150000, expected_return: 7.0, maturity_date: '2028-06-15', meta: { bucket: 'debt', counts: true, bank: 'Bandhan Bank',        instrument: 'FD', compounding: 'Quarterly', start_date: '2026-05-15' } },
+  { kind: 'fd', name: 'India Post Fixed Deposit', invested: 700000, current_value: 700000, expected_return: 7.1, maturity_date: '2028-10-30', meta: { bucket: 'debt', counts: true, bank: 'India Post',          instrument: 'FD', compounding: 'Quarterly', start_date: '2026-10-30' } },
 ]
 
 // Action items (Start here tab).

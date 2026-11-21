@@ -11,6 +11,7 @@ import { fmtINR, fmtINRCompact, fmtPct, fmtDate } from '../utils/formatters.js'
 import {
   GOAL_BUCKETS, ALL_BUCKETS, BUCKET_META, KIND_META, bucketOf, countsToGoal,
   maturityStatus, INSTRUMENTS, DEBT_PLAN, ACTION_PLAN,
+  fdCurrentValue, fdMaturityValue,
 } from '../utils/wealth.js'
 
 const TONE = { green: 'var(--success)', amber: 'var(--dot-peach)', red: 'var(--danger)' }
@@ -271,8 +272,10 @@ const DField = ({ label, value }) => (
 )
 
 function DebtCard({ a, onEdit, onDelete }) {
-  const inv    = a.invested ?? a.current_value ?? 0
-  const ret    = (a.current_value ?? 0) - inv
+  const cur    = fdCurrentValue(a)
+  const mat    = fdMaturityValue(a)
+  const inv    = a.invested ?? cur ?? 0
+  const ret    = cur - inv
   const retPct = inv > 0 ? (ret / inv) * 100 : 0
   const m      = maturityStatus(a.maturity_date)
   const auto   = !!a.meta?.auto
@@ -293,13 +296,14 @@ function DebtCard({ a, onEdit, onDelete }) {
       </div>
       <div style={{ height: 1, background: 'var(--border-soft)', margin: '0 0 12px' }} />
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px 16px' }}>
-        <DField label="Current value" value={fmtINR(a.current_value)} />
+        <DField label="Current value" value={fmtINR(cur)} />
         <DField label="Returns" value={<span style={{ color: ret >= 0 ? 'var(--success)' : 'var(--danger)' }}>{ret >= 0 ? '+' : ''}{fmtINRCompact(ret)} [{fmtPct(retPct)}]</span>} />
         <DField label="Invested" value={fmtINR(inv)} />
+        {mat != null && <DField label="Value at maturity" value={fmtINR(mat)} />}
         <DField label="Maturity" value={a.maturity_date
           ? <>{fmtDate(a.maturity_date)}{m && <span style={{ marginLeft: 6, fontSize: 11, fontWeight: 700, color: TONE[m.tone] }}>{m.days < 0 ? `${-m.days}d over` : `${m.days}d`}</span>}</>
           : '—'} />
-        {a.expected_return != null && <DField label="Interest rate" value={`${a.expected_return}%`} />}
+        {a.expected_return != null && <DField label={a.meta?.compounding ? `Rate · ${a.meta.compounding}` : 'Interest rate'} value={`${a.expected_return}%`} />}
       </div>
     </Card>
   )
@@ -307,9 +311,9 @@ function DebtCard({ a, onEdit, onDelete }) {
 
 function DebtFds({ assets, onAdd, onEdit, onDelete, onPrefill }) {
   const debt   = assets.filter(a => bucketOf(a) === 'debt')
-    .sort((x, y) => (y.current_value ?? 0) - (x.current_value ?? 0))
-  const totCur = debt.reduce((s, a) => s + (a.current_value ?? 0), 0)
-  const totInv = debt.reduce((s, a) => s + (a.invested ?? a.current_value ?? 0), 0)
+    .sort((x, y) => fdCurrentValue(y) - fdCurrentValue(x))
+  const totCur = debt.reduce((s, a) => s + fdCurrentValue(a), 0)
+  const totInv = debt.reduce((s, a) => s + (a.invested ?? fdCurrentValue(a)), 0)
   const ret    = totCur - totInv
   const retPct = totInv > 0 ? (ret / totInv) * 100 : 0
   return (

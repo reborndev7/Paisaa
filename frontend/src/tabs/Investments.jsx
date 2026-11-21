@@ -11,14 +11,16 @@ import { fmtINR, fmtINRCompact, fmtPct, fmtDate } from '../utils/formatters.js'
 import { Icon } from '../components/icons.jsx'
 import { PageHero, StatCards } from '../components/PageHero.jsx'
 import { InvestmentsSkeleton } from '../components/Skeletons.jsx'
-import { bucketOf, BUCKET_META, KIND_META, maturityStatus } from '../utils/wealth.js'
+import { bucketOf, BUCKET_META, KIND_META, maturityStatus, fdCurrentValue, fdMaturityValue } from '../utils/wealth.js'
 
 const TONE = { green: 'var(--success)', amber: 'var(--dot-peach)', red: 'var(--danger)' }
 
 // Generic card for a wealth "other asset" (FD, gold, NPS, EPF, RSU, cash…).
 function AssetCard({ a }) {
+  const cur    = fdCurrentValue(a)
+  const mat    = fdMaturityValue(a)
   const inv    = a.invested ?? null
-  const ret    = inv != null ? (a.current_value ?? 0) - inv : null
+  const ret    = inv != null ? cur - inv : null
   const retPct = inv ? (ret / inv) * 100 : null
   const m      = maturityStatus(a.maturity_date)
   const emoji  = a.meta?.auto ? '⟳' : (KIND_META[a.kind]?.emoji ?? BUCKET_META[bucketOf(a)]?.emoji ?? '📊')
@@ -34,11 +36,12 @@ function AssetCard({ a }) {
       </div>
       <div style={{ height: 1, background: 'var(--border-soft)', margin: '0 0 12px' }} />
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px 16px' }}>
-        <Fld label="Current value" value={fmtINR(a.current_value)} />
+        <Fld label="Current value" value={fmtINR(cur)} />
         {ret != null
           ? <Fld label="Returns" value={<span style={{ color: ret >= 0 ? 'var(--success)' : 'var(--danger)' }}>{ret >= 0 ? '+' : ''}{fmtINRCompact(ret)} [{fmtPct(retPct)}]</span>} />
           : <Fld label="Counts to goal" value={a.meta?.counts ? 'Yes' : 'No'} />}
         {inv != null && <Fld label="Invested" value={fmtINR(inv)} />}
+        {mat != null && <Fld label="Value at maturity" value={fmtINR(mat)} />}
         {a.maturity_date && <Fld label="Maturity" value={<>{fmtDate(a.maturity_date)}{m && <span style={{ marginLeft: 6, fontSize: 11, fontWeight: 700, color: TONE[m.tone] }}>{m.days < 0 ? `${-m.days}d over` : `${m.days}d`}</span>}</>} />}
         {a.expected_return != null && <Fld label="Rate / return" value={`${a.expected_return}%`} />}
       </div>
@@ -92,7 +95,7 @@ export default function Investments() {
   const totals = portfolioTotals()
   const totalPnl = totals.total - totals.invested
   const pnlPct = totals.invested > 0 ? ((totalPnl / totals.invested) * 100) : 0
-  const otherTotal = other.reduce((s, a) => s + (a.current_value ?? 0), 0)
+  const otherTotal = other.reduce((s, a) => s + fdCurrentValue(a), 0)
   const grandTotal = totals.total + otherTotal
 
   const isMfStock = sub === 'Mutual Funds' || sub === 'Stocks'
