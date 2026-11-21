@@ -200,7 +200,15 @@ export function getCarriedOpeningBal(db, monthKey) {
   return carried
 }
 
-export function fetchExpensesWithBalance(db, { monthKey, category, mode, q, page = 1, limit = 50, crypto }) {
+// Income row as a ledger line (opt-in): same balance stamps as expenses, with
+// the destination account shown in the payment-mode column.
+function incomeLine(row, bankBal, sbiBal, dues, totalDues) {
+  const line = { ...row, row_type: 'income', payment_mode: row.account, account_bal: bankBal, sbi_bal: sbiBal, credit_dues_total: r2(totalDues()) }
+  for (const g of GROUP_KEYS) line[`credit_dues_${g}`] = r2(dues[g] ?? 0)
+  return line
+}
+
+export function fetchExpensesWithBalance(db, { monthKey, category, mode, q, page = 1, limit = 50, crypto, includeIncome = false }) {
   if (!monthKey) throw new Error('monthKey required')
 
   const mb = db.prepare('SELECT opening_bal FROM monthly_balance WHERE month_key = ?').get(monthKey)
@@ -259,8 +267,9 @@ export function fetchExpensesWithBalance(db, { monthKey, category, mode, q, page
     ORDER BY date ASC, id ASC
   `).all(monthKey)
 
+  // `account` decides which balance the credit lands in (HDFC / SBI / card).
   const incomeRows = db.prepare(`
-    SELECT id, date, amount, description, category, month_key, 'income' AS row_type FROM income
+    SELECT id, date, amount, description, category, account, month_key, 'income' AS row_type FROM income
     WHERE month_key = ?
     ORDER BY date ASC, id ASC
   `).all(monthKey)
@@ -301,6 +310,7 @@ export function fetchExpensesWithBalance(db, { monthKey, category, mode, q, page
       } else {
         bankBal = r2(bankBal + row.amount)
       }
+      if (includeIncome) stamped.push(incomeLine(row, bankBal, sbiBal, dues, totalDues))
       continue
     }
 
@@ -395,7 +405,7 @@ function getPrevMonthKey(mk) {
  * bank balance that carries over correctly across month boundaries.
  * Credit-mode spends don't reduce bankBal; CC bill repayments do.
  */
-export function fetchAllWithBalance(db, { category, mode, q, page = 1, limit = 50, crypto }) {
+export function fetchAllWithBalance(db, { category, mode, q, page = 1, limit = 50, crypto, includeIncome = false }) {
   const months = db.prepare(`
     SELECT DISTINCT month_key FROM (
       SELECT month_key FROM expenses
@@ -464,6 +474,7 @@ export function fetchAllWithBalance(db, { category, mode, q, page = 1, limit = 5
         } else {
           bankBal = r2(bankBal + row.amount)
         }
+        if (includeIncome) allStamped.push(incomeLine(row, bankBal, sbiBal, dues, totalDues))
         continue
       }
 

@@ -254,66 +254,9 @@ function InlineFilters({ months, filters, onChange, categories, paymentModes }) 
   )
 }
 
-// ─── Income cards (mobile) + rows (desktop) ────────────────────────────────
-function IncomeRow({ row, onEdit, onDelete }) {
-  const [hov, setHov] = useState(false)
-  return (
-    <tr onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
-      style={{ borderBottom: '1px solid var(--border-soft)', background: hov ? 'var(--surface-2)' : 'var(--surface)', transition: 'background 0.18s' }}>
-      <td className="mono" style={{ padding: '12px 14px', fontSize: 12, color: 'var(--text-2)', whiteSpace: 'nowrap' }}>{fmtDate(row.date)}</td>
-      <td style={{ padding: '12px 12px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ width: 26, height: 26, borderRadius: 8, background: `${getCategoryColor(row.category)}18`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, flexShrink: 0 }}>
-            {catEmoji(row.category)}
-          </span>
-          <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--text)' }}>{row.description}</span>
-        </div>
-      </td>
-      <td style={{ padding: '12px 14px' }}><Badge category={row.category} /></td>
-      <td style={{ padding: '12px 14px', fontSize: 12.5, color: 'var(--text-2)', fontWeight: 500 }}>{row.account ?? 'HDFC'}</td>
-      <td className="mono" style={{ padding: '12px 14px', textAlign: 'right', fontSize: 13, fontWeight: 700, color: 'var(--accent-deep)', whiteSpace: 'nowrap' }}>+{fmtINR(row.amount)}</td>
-      <td style={{ padding: '10px 10px', minWidth: 72 }}>
-        <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', opacity: hov ? 1 : 0, transition: 'opacity 0.18s' }}>
-          <IconBtn tone="ghost" label="Edit" onClick={onEdit}><Icon.edit size={15} strokeWidth={2} /></IconBtn>
-          <IconBtn tone="danger" label="Delete" onClick={onDelete}><Icon.trash size={15} strokeWidth={2} /></IconBtn>
-        </div>
-      </td>
-    </tr>
-  )
-}
-
-function IncomeCard({ row, onEdit, onDelete }) {
-  const color = getCategoryColor(row.category)
-  return (
-    <div style={{
-      background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 16,
-      padding: '13px 15px', display: 'flex', flexDirection: 'column', gap: 10,
-    }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <span style={{ width: 38, height: 38, borderRadius: 12, background: `${color}18`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flexShrink: 0 }}>
-          {catEmoji(row.category)}
-        </span>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 14.5, fontWeight: 600, color: 'var(--text)', letterSpacing: '-0.01em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{row.description}</div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 3, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 11.5, color: 'var(--text-2)' }}>{fmtDate(row.date)}</span>
-            <Badge category={row.category} />
-            <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--accent-deep)', background: 'var(--accent-light)', padding: '1px 8px', borderRadius: 6 }}>{row.account ?? 'HDFC'}</span>
-          </div>
-        </div>
-        <span className="mono" style={{ fontSize: 15, fontWeight: 700, color: 'var(--accent-deep)', whiteSpace: 'nowrap', flexShrink: 0 }}>+{fmtINR(row.amount)}</span>
-      </div>
-      <div style={{ display: 'flex', gap: 8 }}>
-        <WideActionBtn tone="ghost" icon={<Icon.edit size={15} strokeWidth={2} />} onClick={onEdit}>Edit</WideActionBtn>
-        <WideActionBtn tone="danger" icon={<Icon.trash size={15} strokeWidth={2} />} onClick={onDelete}>Delete</WideActionBtn>
-      </div>
-    </div>
-  )
-}
-
 // ─── Main ──────────────────────────────────────────────────────────────────
 export default function Transactions() {
-  const [tab, setTab] = useState('Expenses')
+  const [tab, setTab] = useState('Ledger')
 
   // ── Expenses state ──
   const [expFilters, setExpFilters] = useState({ month: monthKeyNow() })
@@ -323,17 +266,14 @@ export default function Transactions() {
   const [summary, setSummary]       = useState(null)
   const [page, setPage]             = useState(1)
   const { rows, total: expTotal, loading: expLoading, addExpense, updateExpense, deleteExpense, reload: reloadExpenses } =
-    useExpenses({ ...expFilters, page, limit: 50 })
+    useExpenses({ ...expFilters, include_income: 1, page, limit: 50 })
 
   // ── Income state ──
   const [income, setIncome]         = useState([])
   const [incLoading, setIncLoading] = useState(true)
   const [incModal, setIncModal]     = useState(false)
   const [incEditing, setIncEditing] = useState(null)
-  const [monthFilter, setMonthFilter] = useState(monthKeyNow())
-  const [catFilter, setCatFilter]   = useState('')
   const [fy, setFy]                 = useState(getFY(new Date()))
-  const [incomeTab, setIncomeTab]   = useState('Monthly')
 
   const bp = useBreakpoint()
   const { categories, paymentModes } = useVocabulary()
@@ -376,33 +316,45 @@ export default function Transactions() {
 
   // ── Expenses derived ──
   const totalPages = Math.ceil(expTotal / 50)
-  const rowsTotal  = rows.reduce((s, r) => s + r.amount, 0)
-  const avgTxn     = rows.length ? rowsTotal / rows.length : 0
+  const outRows    = rows.filter(r => r.row_type !== 'income' && r.row_type !== 'self_transfer')
+  const rowsTotal  = outRows.reduce((s, r) => s + r.amount, 0)
+  const inTotal    = rows.filter(r => r.row_type === 'income').reduce((s, r) => s + r.amount, 0)
   const breakdown  = summary?.category_breakdown ?? []
   const monthTotal = summary?.total_expense ?? rowsTotal
-
-  // ── Income derived ──
-  const availableIncomeMonths = useMemo(
-    () => [...new Set(income.map(i => i.date?.slice(0, 7)).filter(Boolean))].sort().reverse(),
-    [income]
-  )
-  const filteredIncome = income.filter(i =>
-    (!monthFilter || i.date?.startsWith(monthFilter)) && (!catFilter || i.category === catFilter)
-  )
-  const filteredTotal = filteredIncome.reduce((s, i) => s + i.amount, 0)
-  const byCategory = Object.entries(
-    filteredIncome.reduce((acc, i) => { acc[i.category] = (acc[i.category] ?? 0) + i.amount; return acc }, {}),
-  ).map(([cat, total]) => ({ cat, total })).filter(c => c.total > 0).sort((a, b) => b.total - a.total)
 
   const addIncome    = async (form) => { await post('/income', form); refreshAfterIncomeChange() }
   const deleteIncome = async (id)   => { await del(`/income/${id}`); refreshAfterIncomeChange() }
 
   const openExpAdd    = () => { setEditing(null); setExpModal(true) }
-  const openExpEdit   = (row) => { setEditing(row); setExpModal(true) }
+  const openExpEdit   = (row) => {
+    if (row.row_type === 'income') { setIncEditing(row); setIncModal(true); return }
+    setEditing(row); setExpModal(true)
+  }
+  const openIncAdd    = () => { setIncEditing(null); setIncModal(true) }
+  const handleRowDelete = (id, row) => (row?.row_type === 'income' ? deleteIncome(id) : deleteExpense(id))
   const handleExpSave = async (body) => {
     if (editing) await updateExpense(editing.id, body)
     else await addExpense(body)
   }
+
+  // ─── Add pills: one action per flow direction ──────────────────────────
+  const pill = (primary) => ({
+    display: 'inline-flex', alignItems: 'center', gap: 6,
+    padding: '9px 16px', borderRadius: 999, border: 'none', cursor: 'pointer',
+    fontSize: 13.5, fontWeight: 700, letterSpacing: '-0.01em', whiteSpace: 'nowrap',
+    background: primary ? 'var(--accent)' : 'var(--surface)',
+    color: primary ? 'var(--on-accent)' : 'var(--success)',
+    boxShadow: primary ? 'var(--shadow-sm)' : 'inset 0 0 0 1.5px var(--border)',
+  })
+  const AddPills = ({ floating = false }) => (
+    <div style={{
+      display: 'inline-flex', gap: 8,
+      ...(floating ? { position: 'fixed', bottom: 'calc(80px + var(--safe-bottom))', left: '50%', transform: 'translateX(-50%)', zIndex: 150, padding: 6, borderRadius: 999, background: 'var(--bg-blur)', backdropFilter: 'blur(14px)', WebkitBackdropFilter: 'blur(14px)', boxShadow: 'var(--shadow-lg)' } : {}),
+    }}>
+      <button type="button" onClick={openExpAdd} style={pill(true)}><Icon.plus size={14} strokeWidth={2.5} /> Expense</button>
+      <button type="button" onClick={openIncAdd} style={pill(false)}><Icon.plus size={14} strokeWidth={2.5} /> Income</button>
+    </div>
+  )
 
   // ─── Toggle pill ────────────────────────────────────────────────────────
   const TabToggle = () => (
@@ -410,13 +362,13 @@ export default function Transactions() {
       display: 'inline-flex', background: 'var(--surface-2)', borderRadius: 12,
       padding: 3, gap: 2, border: '1px solid var(--border)',
     }}>
-      {['Expenses', 'Income'].map(t => (
+      {['Ledger', 'Income · FY'].map(t => (
         <button key={t} onClick={() => { setTab(t); setPage(1) }} type="button"
           style={{
             padding: '7px 18px', borderRadius: 9, border: 'none', cursor: 'pointer',
             fontSize: 13.5, fontWeight: 600, letterSpacing: '-0.01em',
-            background: tab === t ? '#8fa89b' : 'transparent',
-            color: tab === t ? '#fff' : 'var(--text-2)',
+            background: tab === t ? 'var(--accent-solid)' : 'transparent',
+            color: tab === t ? 'var(--on-accent)' : 'var(--text-2)',
             transition: 'all 0.2s',
           }}>{t}</button>
       ))}
@@ -433,41 +385,23 @@ export default function Transactions() {
             fontSize: 'clamp(24px, 4vw, 36px)', fontWeight: 800,
             color: 'var(--text)', letterSpacing: '-0.03em', lineHeight: 1.1, margin: 0,
           }}>
-            {tab === 'Expenses' ? 'Transactions, all in one place.' : 'Income, all in one place.'}
+            {tab === 'Ledger' ? 'Your ledger, all in one place.' : 'Income, year by year.'}
           </h1>
           <p style={{ fontSize: 14, color: 'var(--text-2)', marginTop: 5, fontWeight: 400 }}>
-            {tab === 'Expenses'
-              ? 'A beautifully parsed ledger of all your monetary flows.'
-              : 'Every credit, salary, refund and dividend — tracked.'}
+            {tab === 'Ledger'
+              ? 'Every rupee in and out, with your running bank balance.'
+              : 'Salary, refunds and dividends across the financial year.'}
           </p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          {!bp.isMobile && (
-            <button
-              onClick={tab === 'Expenses' ? openExpAdd : () => { setIncEditing(null); setIncModal(true) }}
-              type="button"
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: 7,
-                padding: '9px 18px', borderRadius: 12, border: 'none', cursor: 'pointer',
-                background: 'var(--accent)', color: '#fff',
-                fontSize: 13.5, fontWeight: 700, letterSpacing: '-0.01em',
-                boxShadow: '0 2px 8px rgba(26,58,58,0.25)',
-                transition: 'opacity 0.15s',
-              }}
-              onMouseEnter={e => e.currentTarget.style.opacity = '0.88'}
-              onMouseLeave={e => e.currentTarget.style.opacity = '1'}
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-              Add {tab === 'Expenses' ? 'Expense' : 'Income'}
-            </button>
-          )}
+          {!bp.isMobile && <AddPills />}
           <TabToggle />
         </div>
       </div>
 
       {/* ════════════════ EXPENSES TAB ════════════════ */}
       <AnimatePresence mode="wait">
-        {tab === 'Expenses' && (
+        {tab === 'Ledger' && (
           <motion.div key="exp" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
 
@@ -491,17 +425,18 @@ export default function Transactions() {
                 borderBottom: '1px solid var(--border)',
               }}>
                 <span className="font-display" style={{ fontSize: 18, fontWeight: 700, color: 'var(--text)', letterSpacing: '-0.02em' }}>
-                  Ledger Statement
+                  Ledger
                 </span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
                   <span style={{ fontSize: 12.5, color: 'var(--text-2)' }}>
-                    Total Spent: <strong style={{ color: 'var(--text)' }}>{fmtINR(rowsTotal)}</strong>
+                    In: <strong style={{ color: 'var(--success)' }}>{fmtINR(inTotal)}</strong>
                   </span>
-                  {rows.length > 0 && (
-                    <span style={{ fontSize: 12.5, color: 'var(--text-2)' }}>
-                      Avg Transaction: <strong style={{ color: 'var(--text)' }}>{fmtINR(avgTxn)}</strong>
-                    </span>
-                  )}
+                  <span style={{ fontSize: 12.5, color: 'var(--text-2)' }}>
+                    Out: <strong style={{ color: 'var(--text)' }}>{fmtINR(rowsTotal)}</strong>
+                  </span>
+                  <span style={{ fontSize: 12.5, color: 'var(--text-2)' }}>
+                    Net: <strong style={{ color: inTotal - rowsTotal >= 0 ? 'var(--success)' : 'var(--danger)' }}>{inTotal - rowsTotal >= 0 ? '+' : '−'}{fmtINR(Math.abs(inTotal - rowsTotal))}</strong>
+                  </span>
                 </div>
               </div>
 
@@ -522,7 +457,7 @@ export default function Transactions() {
 
               {/* Table / cards */}
               <div style={{ padding: bp.isMobile ? '12px 14px' : '0 0 4px' }}>
-                <ExpenseTable rows={rows} loading={expLoading} onEdit={openExpEdit} onDelete={deleteExpense} primaryBank={primaryBank} secondaryBank={secondaryBank} creditGroups={settings.credit_groups || []} />
+                <ExpenseTable rows={rows} loading={expLoading} onEdit={openExpEdit} onDelete={handleRowDelete} primaryBank={primaryBank} secondaryBank={secondaryBank} creditGroups={settings.credit_groups || []} />
               </div>
 
               {/* Pagination */}
@@ -543,122 +478,17 @@ export default function Transactions() {
           </motion.div>
         )}
 
-        {/* ════════════════ INCOME TAB ════════════════ */}
-        {tab === 'Income' && (
+        {/* ════════════════ INCOME · FY ════════════════ */}
+        {tab === 'Income · FY' && (
           <motion.div key="inc" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-
-            {/* Income sub-tabs */}
-            <div style={{ display: 'inline-flex', background: 'var(--surface-2)', borderRadius: 12, padding: 3, gap: 2, border: '1px solid var(--border)', alignSelf: 'flex-start' }}>
-              {['Monthly', 'Annual (FY)'].map(t => (
-                <button key={t} onClick={() => setIncomeTab(t)} type="button"
-                  style={{
-                    padding: '7px 18px', borderRadius: 9, border: 'none', cursor: 'pointer',
-                    fontSize: 13, fontWeight: 600,
-                    background: incomeTab === t ? '#8fa89b' : 'transparent',
-                    color: incomeTab === t ? '#fff' : 'var(--text-2)',
-                    transition: 'all 0.2s',
-                  }}>{t}</button>
-              ))}
-            </div>
-
-            {incomeTab === 'Annual (FY)' ? (
-              <AnnualView income={income} fy={fy} setFy={setFy} />
-            ) : (
-              <>
-                {/* By source chips */}
-                {byCategory.length > 0 && (
-                  <div style={{ display: 'flex', gap: 10, overflowX: 'auto', paddingBottom: 4, scrollbarWidth: 'none' }}>
-                    {byCategory.map(c => {
-                      const color = getCategoryColor(c.cat)
-                      return (
-                        <button key={c.cat} onClick={() => setCatFilter(f => f === c.cat ? '' : c.cat)} type="button"
-                          style={{
-                            flexShrink: 0, display: 'flex', alignItems: 'center', gap: 10,
-                            padding: '10px 14px', borderRadius: 16, border: 'none', cursor: 'pointer',
-                            background: catFilter === c.cat ? `${color}22` : 'var(--surface)',
-                            outline: catFilter === c.cat ? `1.5px solid ${color}` : '1px solid var(--border)',
-                            outlineOffset: -1, transition: 'all 0.2s',
-                          }}>
-                          <span style={{ width: 32, height: 32, borderRadius: 10, background: `${color}18`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, flexShrink: 0 }}>
-                            {catEmoji(c.cat)}
-                          </span>
-                          <div style={{ textAlign: 'left' }}>
-                            <div style={{ fontSize: 11, color: 'var(--text-2)', fontWeight: 500, whiteSpace: 'nowrap' }}>{c.cat}</div>
-                            <div className="mono" style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--accent-deep)', whiteSpace: 'nowrap' }}>{fmtINR(c.total)}</div>
-                          </div>
-                        </button>
-                      )
-                    })}
-                  </div>
-                )}
-
-                {/* Income ledger card */}
-                <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 20, overflow: 'hidden' }}>
-                  <div style={{ padding: bp.isMobile ? '16px 16px 12px' : '18px 24px 14px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, borderBottom: '1px solid var(--border)' }}>
-                    <span className="font-display" style={{ fontSize: 18, fontWeight: 700, color: 'var(--text)', letterSpacing: '-0.02em' }}>Income Entries</span>
-                    <span style={{ fontSize: 12.5, color: 'var(--text-2)' }}>
-                      Total: <strong style={{ color: 'var(--accent-deep)' }}>{fmtINR(filteredTotal)}</strong>
-                    </span>
-                  </div>
-
-                  {/* Income filters */}
-                  <div style={{ padding: bp.isMobile ? '12px 14px' : '12px 20px', borderBottom: '1px solid var(--border)', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    <PSelect value={monthFilter} onChange={e => setMonthFilter(e.target.value)} style={{ flex: '1 1 140px' }}
-                      options={[{ value: '', label: 'All months' }, ...availableIncomeMonths.map(m => ({ value: m, label: fmtMonthKey(m) }))]} />
-                    <PSelect value={catFilter} onChange={e => setCatFilter(e.target.value)} style={{ flex: '1 1 140px' }}
-                      options={[{ value: '', label: 'All sources' }, ...[...new Set(income.map(i => i.category).filter(Boolean))].sort().map(c => ({ value: c, label: c }))]} />
-                  </div>
-
-                  <div style={{ padding: bp.isMobile ? '12px 14px' : 0 }}>
-                    {incLoading ? <TransactionIncomeSkeleton rows={5} /> : (filteredIncome.length === 0 ? (
-                      <div style={{ padding: '48px 20px', textAlign: 'center', color: 'var(--text-3)', fontSize: 14 }}>No income entries match these filters</div>
-                    ) : bp.isMobile ? (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                        {filteredIncome.map(row => (
-                          <IncomeCard key={row.id} row={row}
-                            onEdit={() => { setIncEditing(row); setIncModal(true) }}
-                            onDelete={() => deleteIncome(row.id)} />
-                        ))}
-                      </div>
-                    ) : (
-                      <DataTable isEmpty={false} columns={[
-                        { label: 'Date' }, { label: 'Description' }, { label: 'Category' },
-                        { label: 'Account' }, { label: 'Amount', align: 'right' }, { label: '' },
-                      ]}>
-                        {filteredIncome.map(row => (
-                          <IncomeRow key={row.id} row={row}
-                            onEdit={() => { setIncEditing(row); setIncModal(true) }}
-                            onDelete={() => deleteIncome(row.id)} />
-                        ))}
-                      </DataTable>
-                    ))}
-                  </div>
-                </div>
-              </>
-            )}
+            {incLoading ? <TransactionIncomeSkeleton rows={5} /> : <AnnualView income={income} fy={fy} setFy={setFy} />}
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* ── FAB (mobile) ── */}
-      {bp.isMobile && (
-        <button
-          onClick={tab === 'Expenses' ? openExpAdd : () => { setIncEditing(null); setIncModal(true) }}
-          style={{
-            position: 'fixed', bottom: 'calc(80px + var(--safe-bottom))', left: '50%',
-            transform: 'translateX(-50%)',
-            display: 'flex', alignItems: 'center', gap: 8,
-            padding: '13px 24px', borderRadius: 999, border: 'none', cursor: 'pointer',
-            background: '#8fa89b', color: '#fff',
-            fontSize: 14, fontWeight: 700, letterSpacing: '-0.01em',
-            boxShadow: '0 8px 24px rgba(26,58,58,0.45)',
-            zIndex: 150, whiteSpace: 'nowrap',
-          }}>
-          <Icon.plus size={15} strokeWidth={2.5} />
-          {tab === 'Expenses' ? 'Add Transaction' : 'Add Income'}
-        </button>
-      )}
+      {/* ── Add pills (mobile, floating) ── */}
+      {bp.isMobile && <AddPills floating />}
 
       {/* Modals */}
       <AddExpenseModal open={expModalOpen} onClose={() => setExpModal(false)} onSave={handleExpSave} initial={editing} />

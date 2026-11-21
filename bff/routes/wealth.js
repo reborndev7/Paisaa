@@ -4,11 +4,6 @@ import { sanitizeBody } from '../middleware/security.js'
 import { validate } from '../middleware/validate.js'
 import { fetchAllWithBalance } from '../services/runningBalance.js'
 
-// Expense categories treated as investment contributions, summed from the
-// ledger so holdings can auto-pick-up. Overridable via the 'investment_categories'
-// user setting.
-const INVEST_DEFAULT = ['Investments', 'Investment', 'SIP', 'Mutual Fund', 'Mutual Funds', 'Stocks', 'Equity', 'MF', 'NPS', 'PPF', 'ELSS', 'Gold', 'Gold ETF']
-
 const KINDS = ['nps', 'fd', 'epf', 'ppf', 'esop', 'rsu', 'gold', 'silver', 'commodity', 'real_estate', 'cash', 'other']
 
 const assetSchema = z.object({
@@ -154,6 +149,25 @@ export function wealthRouter() {
     res.json(rows.map(x => ({ ...x, breakdown: JSON.parse(x.breakdown) })))
   })
 
+  // What was actually invested each month, from Investments-category ledger
+  // entries, split by the bucket each one was routed into. Entries logged
+  // before routing existed land in 'unassigned' (still count toward the total).
+  r.get('/actuals', (req, res) => {
+    const rows = req.db.prepare(`
+      SELECT month_key, amount, invest_target FROM expenses
+      WHERE category LIKE 'Invest%' ORDER BY month_key
+    `).all()
+    const byMonth = {}
+    for (const r of rows) {
+      let bucket = 'unassigned'
+      if (r.invest_target) { try { bucket = JSON.parse(r.invest_target).bucket || 'unassigned' } catch {} }
+      const m = (byMonth[r.month_key] ??= { month_key: r.month_key, total: 0, buckets: {} })
+      m.total += r.amount
+      m.buckets[bucket] = (m.buckets[bucket] ?? 0) + r.amount
+    }
+    res.json(Object.values(byMonth))
+  })
+
   // Current bank balance derived from the ledger (HDFC + SBI running balance),
   // so the Wealth tab's cash figure stays in sync without manual edits.
   r.get('/bank-balance', (req, res) => {
@@ -167,21 +181,6 @@ export function wealthRouter() {
     res.json({ hdfc, sbi, total: Math.round((hdfc + sbi) * 100) / 100 })
   })
 
-  // Total invested through the ledger: sum of expenses in investment categories.
-  // category is a plaintext column, so a simple IN() works.
-  r.get('/ledger-investments', (req, res) => {
-    const s = req.db.prepare(`SELECT value FROM user_settings WHERE key = 'investment_categories'`).get()
-    const cats = s ? JSON.parse(s.value) : INVEST_DEFAULT
-    let byCategory = [], total = 0
-    if (cats.length) {
-      const ph = cats.map(() => '?').join(',')
-      byCategory = req.db.prepare(
-        `SELECT category, COALESCE(SUM(amount),0) AS total FROM expenses WHERE category IN (${ph}) GROUP BY category ORDER BY total DESC`,
-      ).all(...cats)
-      total = byCategory.reduce((t, r) => t + r.total, 0)
-    }
-    res.json({ categories: cats, total: Math.round(total * 100) / 100, byCategory })
-  })
 
   return r
 }

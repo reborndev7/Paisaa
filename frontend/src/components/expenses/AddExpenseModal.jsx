@@ -6,6 +6,31 @@ import { AmountInput } from '../../components/AmountInput.jsx'
 import { AutocompleteInput } from '../AutocompleteInput.jsx'
 
 const ADD_NEW_SENTINEL = '__add_new__'
+
+// Investment routing: an Investments expense goes into a specific holding.
+const isInvestCat = (c) => /^invest/i.test((c || '').trim())
+const INVEST_TYPES = [
+  { value: 'mf',        label: '📈 Mutual fund' },
+  { value: 'stock',     label: '📊 Stock' },
+  { value: 'commodity', label: '🪙 Commodity' },
+  { value: 'epf',       label: '🏢 EPF' },
+  { value: 'ppf',       label: '🏛️ PPF' },
+  { value: 'fd',        label: '🏦 New FD' },
+  { value: 'other',     label: '📦 Other holding' },
+]
+const ASSET_FILTER = {
+  commodity: a => (a.meta?.bucket ?? '') === 'gold' || ['gold', 'silver', 'commodity'].includes(a.kind),
+  epf:       a => a.kind === 'epf',
+  ppf:       a => a.kind === 'ppf',
+  other:     a => !['debt', 'gold', 'retirement'].includes(a.meta?.bucket) && !['fd', 'epf', 'ppf', 'nps', 'gold'].includes(a.kind),
+}
+const BUCKET_FOR = { commodity: 'gold', epf: 'retirement', ppf: 'retirement', other: 'other' }
+const blankInvest = { type: '', id: '', quantity: '', fdName: '', fdBank: '', fdRate: '', fdComp: 'Quarterly', fdMaturity: '' }
+
+function parseTarget(t) {
+  if (!t) return null
+  try { return typeof t === 'string' ? JSON.parse(t) : t } catch { return null }
+}
 // Height of the fixed numpad (4×64 keys + 3×12 gaps + 12+12 padding) plus the
 export function AddExpenseModal({ open, onClose, onSave, initial }) {
   const today = new Date().toISOString().slice(0, 10)
@@ -24,6 +49,32 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
   const [participants, setParticipants] = useState([{ name: '', share: '' }])
   const [peopleNames, setPeopleNames] = useState([])
   const [descSuggestions, setDescSuggestions] = useState([])
+  const [invest, setInvest]           = useState(blankInvest)
+  const [investDirty, setInvestDirty] = useState(false)
+  const [targets, setTargets]         = useState({ mf: [], stocks: [], assets: [] })
+  const setInv = (k, v) => { setInvest(i => ({ ...i, [k]: v })); setInvestDirty(true) }
+  const isInvest = isInvestCat(form.category)
+
+  // Load the holdings an investment can go into, only when needed.
+  useEffect(() => {
+    if (!open || !isInvest) return
+    Promise.all([
+      get('/investments/mf').catch(() => []),
+      get('/investments/stocks').catch(() => []),
+      get('/wealth/assets').catch(() => []),
+    ]).then(([mf, stocks, assets]) => setTargets({ mf, stocks, assets }))
+  }, [open, isInvest])
+
+  useEffect(() => {
+    if (!open) return
+    const prev = parseTarget(initial?.invest_target)
+    setInvestDirty(false)
+    if (!prev) { setInvest(blankInvest); return }
+    const type = prev.type === 'asset'
+      ? (Object.entries(BUCKET_FOR).find(([, b]) => b === prev.bucket)?.[0] ?? 'other')
+      : prev.type
+    setInvest({ ...blankInvest, type, id: prev.id ? String(prev.id) : '', quantity: prev.quantity ? String(prev.quantity) : '' })
+  }, [initial, open])
 
   useEffect(() => {
     if (initial) {
@@ -80,7 +131,35 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
   }
   const totalShares = participants.reduce((s, p) => s + (parseFloat(p.share) || 0), 0)
 
-  const valid = form.date && form.description.trim() && +form.amount > 0 && form.category
+  // What the backend should book this investment into (see services/investRouting).
+  const buildTarget = () => {
+    const t = invest.type
+    if (t === 'mf')    return { type: 'mf', id: +invest.id, bucket: 'equity' }
+    if (t === 'stock') return { type: 'stock', id: +invest.id, quantity: +invest.quantity, bucket: 'equity' }
+    if (t === 'fd')    return { type: 'fd', bucket: 'debt', fd: {
+      name: invest.fdName.trim() || `${invest.fdBank.trim() || 'Bank'} FD`,
+      bank: invest.fdBank.trim() || undefined,
+      rate: +invest.fdRate, compounding: invest.fdComp,
+      maturity_date: invest.fdMaturity || undefined,
+    } }
+    if (BUCKET_FOR[t]) return { type: 'asset', id: +invest.id, bucket: BUCKET_FOR[t] }
+    return null
+  }
+  // New investments must say where they go; edits of older entries (already
+  // reflected in holdings) only re-book if the user touches the routing.
+  const investValid = !isInvest || (initial && !investDirty) || (
+    invest.type === 'fd' ? invest.fdRate !== '' && +invest.fdRate >= 0
+    : invest.type === 'stock' ? invest.id && +invest.quantity > 0
+    : !!(invest.type && invest.id)
+  )
+  // undefined = leave the existing booking alone; null = remove it.
+  const investPayload = () => {
+    if (!isInvest) return initial?.invest_target ? null : undefined
+    if (initial && !investDirty) return undefined
+    return buildTarget()
+  }
+
+  const valid = form.date && form.description.trim() && +form.amount > 0 && form.category && investValid
 
   const handleSave = async () => {
     if (!valid || pending) return
@@ -92,6 +171,7 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
         amount: parseFloat(form.amount),
         is_credit: form.is_credit === true || form.is_credit === 1 || form.is_credit === '1',
         is_loan: form.is_loan === true || form.is_loan === 1 || form.is_loan === '1',
+        invest_target: investPayload(),
       })
       if (splitWith) {
         const parts = participants.filter(p => p.name.trim() && parseFloat(p.share) > 0)
@@ -175,6 +255,7 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
                 value={newCatInput}
                 onChange={e => setNewCatInput(e.target.value)}
                 placeholder="New category name"
+                autoFocus
                 onKeyDown={e => {
                   if (e.key === 'Enter') confirmNewCat()
                   if (e.key === 'Escape') { setAddingCat(false); setNewCatInput('') }
@@ -207,6 +288,78 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
         <PSelect value={form.payment_mode} onChange={e => set('payment_mode', e.target.value)}
           options={[{ value: '', label: 'Select mode…' }, ...paymentModeObjects.map(m => ({ value: m.label ?? m, label: `${m.emoji ?? ''} ${m.label ?? m}`.trim() }))]} />
       </FormField>
+
+      {isInvest && (
+        <div style={{ background: 'var(--accent-light)', borderRadius: 14, padding: '14px 14px 4px', marginBottom: 14 }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent-deep)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10 }}>
+            Invest into
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12 }}>
+            <FormField label="Where">
+              <PSelect value={invest.type} onChange={e => { setInv('type', e.target.value); setInv('id', '') }}
+                options={[{ value: '', label: 'Choose…' }, ...INVEST_TYPES]} />
+            </FormField>
+
+            {invest.type === 'mf' && (
+              <FormField label="Fund">
+                <PSelect value={invest.id} onChange={e => setInv('id', e.target.value)}
+                  options={[{ value: '', label: targets.mf.length ? 'Choose fund…' : 'No funds — add in Holdings' },
+                    ...targets.mf.map(f => ({ value: String(f.id), label: f.fund_name }))]} />
+              </FormField>
+            )}
+            {invest.type === 'stock' && (
+              <FormField label="Stock">
+                <PSelect value={invest.id} onChange={e => setInv('id', e.target.value)}
+                  options={[{ value: '', label: targets.stocks.length ? 'Choose stock…' : 'No stocks — add in Holdings' },
+                    ...targets.stocks.map(s => ({ value: String(s.id), label: s.symbol }))]} />
+              </FormField>
+            )}
+            {ASSET_FILTER[invest.type] && (
+              <FormField label="Holding">
+                <PSelect value={invest.id} onChange={e => setInv('id', e.target.value)}
+                  options={(() => {
+                    const list = targets.assets.filter(ASSET_FILTER[invest.type])
+                    return [{ value: '', label: list.length ? 'Choose holding…' : 'None yet — add in Holdings' },
+                      ...list.map(a => ({ value: String(a.id), label: a.name }))]
+                  })()} />
+              </FormField>
+            )}
+            {invest.type === 'fd' && (
+              <FormField label="Bank">
+                <PInput value={invest.fdBank} onChange={e => setInv('fdBank', e.target.value)} placeholder="e.g. SBI" />
+              </FormField>
+            )}
+          </div>
+
+          {invest.type === 'stock' && (
+            <FormField label="Quantity bought">
+              <PInput type="number" value={invest.quantity} onChange={e => setInv('quantity', e.target.value)} placeholder="e.g. 10" />
+            </FormField>
+          )}
+          {invest.type === 'fd' && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', gap: 12 }}>
+              <FormField label="Rate (%)">
+                <PInput type="number" value={invest.fdRate} onChange={e => setInv('fdRate', e.target.value)} placeholder="7.1" />
+              </FormField>
+              <FormField label="Compounding">
+                <PSelect value={invest.fdComp} onChange={e => setInv('fdComp', e.target.value)}
+                  options={['Quarterly', 'Semi-annually', 'Annually']} />
+              </FormField>
+              <FormField label="Maturity">
+                <PInput type="date" value={invest.fdMaturity} onChange={e => setInv('fdMaturity', e.target.value)} />
+              </FormField>
+            </div>
+          )}
+          <div style={{ fontSize: 11.5, color: 'var(--text-2)', margin: '-4px 0 10px' }}>
+            {invest.type === 'mf' ? 'Units are bought at the NAV on the expense date.'
+              : invest.type === 'stock' ? 'Price per share = amount ÷ quantity.'
+              : invest.type === 'fd' ? 'Creates a new FD that starts on the expense date.'
+              : invest.type ? 'Adds this amount to the holding.'
+              : 'Pick where this money went so your holdings stay in sync.'}
+            {initial?.invest_target && !investDirty && ' Already booked — change it to re-book.'}
+          </div>
+        </div>
+      )}
 
       <div style={{ display: 'flex', gap: 16, marginBottom: 16 }}>
         <label style={{ fontSize: 13, display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer', color: 'var(--text)', fontWeight: 500 }}>

@@ -15,6 +15,20 @@ export const expenseSchema = z.object({
   is_loan:      z.boolean().default(false),
   loan_person:  z.string().max(100).optional(),
   emoji:        z.string().max(16).optional(),
+  // Where an investment expense goes. type: mf | stock | asset | fd.
+  invest_target: z.object({
+    type:        z.enum(['mf', 'stock', 'asset', 'fd']),
+    id:          z.number().int().positive().optional(),   // mf/stock/asset row
+    bucket:      z.string().max(20).optional(),
+    quantity:    z.number().positive().optional(),         // stocks
+    fd:          z.object({                                // new FD
+      name:          z.string().min(1).max(120),
+      bank:          z.string().max(120).optional(),
+      rate:          z.number().min(0).max(30),
+      compounding:   z.enum(['Quarterly', 'Semi-annually', 'Annually']),
+      maturity_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    }).optional(),
+  }).nullable().optional(),
 })
 
 export const incomeSchema = z.object({

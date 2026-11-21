@@ -3,27 +3,41 @@ import { get, post, put, del } from '../api/client.js'
 import { toast } from './useToast.js'
 import {
   bucketTotals, projectRoadmap, computeStandings, allocationRows,
-  SEED_ASSETS, DEBT_SEED,
+  SEED_ASSETS, DEBT_SEED, LEGACY_EQUITY_NAME,
 } from '../utils/wealth.js'
+
+const sum = (rows, k) => rows.reduce((s, r) => s + (Number(r[k]) || 0), 0)
 
 export function useWealth() {
   const [assets, setAssets]   = useState([])
   const [plan, setPlan]       = useState(null)
   const [history, setHistory] = useState([])
-  const [bankBal, setBankBal]     = useState(null)   // live from ledger
-  const [ledgerInv, setLedgerInv] = useState(null)   // live from ledger
+  const [bankBal, setBankBal] = useState(null)   // live from ledger
+  const [market, setMarket]   = useState(null)   // { mf, stocks } live holdings
+  const [npsMonthly, setNpsMonthly] = useState(0)
   const [loading, setLoading] = useState(true)
   const [seeding, setSeeding] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [a, p, h, bb, li] = await Promise.all([
+      const [a, p, h, bb, mf, st, settings] = await Promise.all([
         get('/wealth/assets'), get('/wealth/plan'), get('/wealth/history'),
         get('/wealth/bank-balance').catch(() => null),
-        get('/wealth/ledger-investments').catch(() => null),
+        get('/investments/mf').catch(() => []),
+        get('/investments/stocks').catch(() => []),
+        get('/settings').catch(() => ({})),
       ])
-      setAssets(a); setPlan(p); setHistory(h); setBankBal(bb); setLedgerInv(li)
+      // The old manual "Equity" lump double-counts real MF + Stocks; remove it.
+      const lump = a.find(x => x.name === LEGACY_EQUITY_NAME)
+      if (lump) {
+        await del(`/wealth/assets/${lump.id}`).catch(() => {})
+        toast('Equity now tracks your real MF + Stocks holdings', 'info')
+      }
+      setAssets(lump ? a.filter(x => x.id !== lump.id) : a)
+      setPlan(p); setHistory(h); setBankBal(bb)
+      setMarket({ mf, stocks: st })
+      setNpsMonthly(Number(settings?.nps_monthly) || 0)
       return { a, p }
     } catch (e) {
       toast(e.message, 'error')
@@ -33,10 +47,8 @@ export function useWealth() {
     }
   }, [])
 
-  // On first load, if there are no holdings yet, pull the starter plan + holdings
-  // from the sheet so the tab opens populated. The ref guard makes this fire
-  // exactly once per mount — without it, React StrictMode's double-invoke (and
-  // any re-entrancy) races two empty-checks and seeds twice.
+  // On first load, if there are no holdings yet, seed the starter holdings
+  // from the sheet. The ref guard makes this fire exactly once per mount.
   const didInit = useRef(false)
   useEffect(() => {
     if (didInit.current) return
@@ -52,8 +64,7 @@ export function useWealth() {
     try {
       for (const body of SEED_ASSETS) await post('/wealth/assets', body)
       await load()
-      if (!silent) toast('Loaded your plan from the sheet', 'success')
-      else toast('Loaded your starter plan', 'success')
+      toast(silent ? 'Loaded your starter plan' : 'Loaded your plan from the sheet', 'success')
     } catch (e) {
       toast(e.message || 'Seed failed', 'error')
     } finally {
@@ -73,6 +84,11 @@ export function useWealth() {
   const savePlan = async (body) => {
     await put('/wealth/plan', body); setPlan(body); toast('Plan saved', 'success')
   }
+  const saveNpsMonthly = async (amount) => {
+    await put('/settings', { nps_monthly: Number(amount) || 0 })
+    setNpsMonthly(Number(amount) || 0)
+    toast('NPS monthly amount saved — added on every salary entry', 'success')
+  }
 
   // Insert the known FD/debt locations in one go (Debt & FDs empty-state CTA).
   const prefillDebt = async () => {
@@ -82,16 +98,9 @@ export function useWealth() {
     } catch (e) { toast(e.message || 'Prefill failed', 'error') }
   }
 
-  const saveSnapshot = async () => {
-    const t = bucketTotals(assets)
-    await post('/wealth/snapshot', { total: t.netWorth, breakdown: t.byBucket })
-    toast('Net worth snapshot saved', 'success'); load()
-  }
-
-  // Assets with the two ledger-synced figures folded in:
-  //  • the bank-balance holding mirrors the ledger's live running balance
-  //  • a read-only "Invested via ledger" row sums investment-category expenses
-  // Both are auto (meta.auto) so the UI shows a badge and hides edit/delete.
+  // Assets with live figures folded in (auto rows are read-only in the UI):
+  //  • bank balance mirrors the ledger's running balance
+  //  • equity = the real Mutual Fund + Stock holdings, not a manual number
   const assetsLive = useMemo(() => {
     let out = assets
     if (bankBal) {
@@ -99,7 +108,7 @@ export function useWealth() {
       out = out.map(a => {
         if (a.meta?.auto === 'bank' || a.name === 'Bank balance') {
           hit = true
-          return { ...a, current_value: bankBal.total, meta: { ...a.meta, bucket: a.meta?.bucket ?? 'cash', counts: false, auto: 'bank' } }
+          return { ...a, current_value: bankBal.total, meta: { ...a.meta, bucket: 'cash', counts: false, auto: 'bank' } }
         }
         return a
       })
@@ -107,11 +116,20 @@ export function useWealth() {
         out = [...out, { id: 'auto-bank', kind: 'cash', name: 'Bank balance', current_value: bankBal.total, meta: { bucket: 'cash', counts: false, auto: 'bank', note: 'Synced from ledger' } }]
       }
     }
-    if (ledgerInv && ledgerInv.total > 0) {
-      out = [...out, { id: 'auto-ledger-inv', kind: 'other', name: 'Invested via ledger', current_value: ledgerInv.total, expected_return: plan?.equity_return ?? null, meta: { bucket: 'equity', counts: true, auto: 'ledger', note: 'Auto-summed from investment expenses' } }]
+    if (market) {
+      const mfVal = sum(market.mf, 'current_value'), mfInv = sum(market.mf, 'invested_amt')
+      const stVal = sum(market.stocks, 'current_value'), stInv = sum(market.stocks, 'invested_amt')
+      if (market.mf.length) out = [...out, { id: 'auto-mf', kind: 'other', name: 'Mutual funds', invested: mfInv, current_value: mfVal, meta: { bucket: 'equity', counts: true, auto: 'mf', note: `${market.mf.length} funds · Holdings tab` } }]
+      if (market.stocks.length) out = [...out, { id: 'auto-stocks', kind: 'other', name: 'Stocks', invested: stInv, current_value: stVal, meta: { bucket: 'equity', counts: true, auto: 'stocks', note: `${market.stocks.length} stocks · Holdings tab` } }]
     }
     return out
-  }, [assets, bankBal, ledgerInv, plan])
+  }, [assets, bankBal, market])
+
+  const saveSnapshot = async () => {
+    const t = bucketTotals(assetsLive)
+    await post('/wealth/snapshot', { total: t.netWorth, breakdown: t.byBucket })
+    toast('Net worth snapshot saved', 'success'); load()
+  }
 
   // ── Derived (engine) ──────────────────────────────────────────────────────
   const totals   = useMemo(() => bucketTotals(assetsLive), [assetsLive])
@@ -122,8 +140,9 @@ export function useWealth() {
   const allocation = useMemo(() => (plan ? allocationRows(plan, totals.goal) : []), [plan, totals.goal])
 
   return {
-    assets: assetsLive, plan, history, loading, seeding, bankBal, ledgerInv,
+    assets: assetsLive, plan, history, loading, seeding, bankBal, market, npsMonthly,
     totals, roadmap, standings, allocation,
-    reload: load, addAsset, editAsset, deleteAsset, savePlan, saveSnapshot, seedFromSheet, prefillDebt,
+    reload: load, addAsset, editAsset, deleteAsset, savePlan, saveSnapshot, seedFromSheet,
+    prefillDebt, saveNpsMonthly,
   }
 }
