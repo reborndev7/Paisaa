@@ -13,13 +13,14 @@ import { PageLoader, WalletLoader } from './components/WalletLoader.jsx'
 const Dashboard   = lazy(() => import('./tabs/Dashboard.jsx'))
 const Transactions = lazy(() => import('./tabs/Transactions.jsx'))
 const Investments = lazy(() => import('./tabs/Investments.jsx'))
+const Wealth      = lazy(() => import('./tabs/Wealth.jsx'))
 const Trends      = lazy(() => import('./tabs/Trends.jsx'))
 const Settings    = lazy(() => import('./tabs/Settings.jsx'))
 const People      = lazy(() => import('./tabs/People.jsx'))
 
 const PAGE_COMPONENTS = {
   dashboard: Dashboard, transactions: Transactions,
-  investments: Investments, trends: Trends, settings: Settings,
+  investments: Investments, wealth: Wealth, trends: Trends, settings: Settings,
   people: People,
 }
 
