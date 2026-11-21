@@ -14,7 +14,7 @@ export const expenseSchema = z.object({
   is_credit:    z.boolean().default(false),
   is_loan:      z.boolean().default(false),
   loan_person:  z.string().max(100).optional(),
-  emoji:        z.string().max(16).optional(),
+  emoji:        z.string().max(16).nullable().optional(),  // rows store null when no override
   // Where an investment expense goes. type: mf | stock | asset | fd.
   invest_target: z.object({
     type:        z.enum(['mf', 'stock', 'asset', 'fd']),
@@ -37,7 +37,7 @@ export const incomeSchema = z.object({
   description: z.string().min(1).max(200).trim(),
   category:    z.string().min(1).max(50).trim(),
   account:     z.string().min(1).max(60).trim().default('HDFC'),
-  emoji:       z.string().max(16).optional(),
+  emoji:       z.string().max(16).nullable().optional(),
 })
 
 export const stockSchema = z.object({
