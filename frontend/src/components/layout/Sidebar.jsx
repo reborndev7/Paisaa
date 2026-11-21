@@ -5,7 +5,7 @@ import { ThemeToggle } from '../ThemeToggle.jsx'
 const NAV = [
   { id: 'dashboard',    label: 'Home',         icon: 'dashboard'    },
   { id: 'transactions', label: 'Ledger',       icon: 'transactions' },
-  { id: 'investments',  label: 'Investments',  icon: 'investments'  },
+  { id: 'investments',  label: 'Holdings',     icon: 'investments'  },
   { id: 'wealth',       label: 'Wealth Plan',  icon: 'wealth'       },
   { id: 'trends',       label: 'Trends',       icon: 'trends'       },
   { id: 'people',       label: 'People',       icon: 'people'       },
