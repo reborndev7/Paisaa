@@ -188,19 +188,20 @@ export const INSTRUMENTS = [
   { name: 'Government bonds / state bonds (SDLs)', bucket: 'debt', rate: 7.40, postTax: 5.86, real: 0.66, verdict: 'Recommended', where: 'RBI Retail Direct or broker', use: "Lock today's high yields to 2033–34", watch: 'Price falls if you sell early while rates rise.' },
   { name: 'AAA / PSU corporate bonds', bucket: 'debt', rate: 7.90, postTax: 6.26, real: 1.06, verdict: 'Optional', where: 'SEBI-registered online bond platforms', use: 'Small yield pickup over govt bonds', watch: 'Only AAA; avoid 11–13% offers.' },
   { name: 'Small finance bank FD', bucket: 'debt', rate: 8.00, postTax: 6.34, real: 1.14, verdict: 'Optional', where: 'Bank app / FD platforms', use: 'Short ladder, parking money', watch: 'Never more than ₹5L in one bank.' },
-  { name: 'Arbitrage fund', bucket: 'debt', rate: 6.50, postTax: 5.69, real: 0.49, verdict: 'Recommended', where: 'MF app / AMC', use: 'Monthly ₹5k debt SIP', watch: 'Returns vary; can dip in calm markets.' },
+  { name: 'Arbitrage fund', bucket: 'debt', rate: 6.50, postTax: 5.69, real: 0.49, verdict: 'Recommended', where: 'MF app / AMC', use: 'Monthly debt SIP', watch: 'Returns vary; can dip in calm markets.' },
   { name: 'Post office RD', bucket: 'debt', rate: 6.70, postTax: 5.31, real: 0.11, verdict: 'Optional', where: 'Post office', use: 'Fixed monthly habit', watch: 'Lowest rate of the debt options.' },
-  { name: 'Gold ETF', bucket: 'gold', rate: 8.00, postTax: 7.00, real: 1.80, verdict: 'Recommended', where: 'Broker / demat', use: 'Monthly ₹3k gold', watch: 'Volatile; gold is up ~28% in a year.' },
+  { name: 'Gold ETF', bucket: 'gold', rate: 8.00, postTax: 7.00, real: 1.80, verdict: 'Recommended', where: 'Broker / demat', use: 'Monthly gold SIP', watch: 'Volatile; gold is up ~28% in a year.' },
   { name: 'Gold fund-of-funds', bucket: 'gold', rate: 8.00, postTax: 7.00, real: 1.80, verdict: 'Optional', where: 'MF app / AMC', use: 'Gold SIP without a demat account', watch: 'Slightly higher cost than an ETF.' },
   { name: 'Digital gold apps', bucket: 'avoid', rate: null, postTax: null, real: null, verdict: 'Avoid', where: '—', use: '—', watch: 'SEBI warning: no investor protection.' },
 ]
 
-// Debt-pool restructuring targets (Debt plan tab).
+// Debt-pool restructuring targets: share of the debt pool per instrument.
+// Amounts are computed from the user's own debt holdings at render time.
 export const DEBT_PLAN = [
-  { name: 'RBI Floating Rate Savings Bond', amount: 300000, rate: 8.05, matures: '~Late 2033', projected: 557339, notes: 'Govt-backed. Rate resets every 6 months. No early exit.' },
-  { name: 'Government bonds / state bonds (SDLs)', amount: 250000, rate: 7.40, matures: '2033–34', projected: 442562, notes: 'Buy via RBI Retail Direct or broker. Hold to maturity.' },
-  { name: 'AAA / PSU corporate bonds', amount: 200000, rate: 7.90, matures: '2033–34', projected: 367453, notes: 'Only AAA via SEBI-registered bond platforms.' },
-  { name: 'Small finance bank FD (ladder)', amount: 94810, rate: 8.00, matures: '1–3 years', projected: 175487, notes: 'Keep under ₹5L per bank (deposit insurance limit).' },
+  { name: 'RBI Floating Rate Savings Bond', share: 0.35, rate: 8.05, matures: '7 years', notes: 'Govt-backed. Rate resets every 6 months. No early exit.' },
+  { name: 'Government bonds / state bonds (SDLs)', share: 0.30, rate: 7.40, matures: 'By goal date', notes: 'Buy via RBI Retail Direct or broker. Hold to maturity.' },
+  { name: 'AAA / PSU corporate bonds', share: 0.24, rate: 7.90, matures: 'By goal date', notes: 'Only AAA via SEBI-registered bond platforms.' },
+  { name: 'Small finance bank FD (ladder)', share: 0.11, rate: 8.00, matures: '1–3 years', notes: 'Keep under ₹5L per bank (deposit insurance limit).' },
 ]
 
 // Debt instrument types for the per-location holdings.
@@ -240,41 +241,23 @@ export function fdMaturityValue(a) {
   return v != null ? Math.round(v * 100) / 100 : null
 }
 
-// Actual debt holdings, pre-fillable from the Debt & FDs section.
-export const DEBT_SEED = [
-  { kind: 'fd', name: 'PNB Fixed Deposit',        invested: 250000, current_value: 250000, expected_return: 7.1, maturity_date: '2027-02-03', meta: { bucket: 'debt', counts: true, bank: 'Punjab National Bank', instrument: 'FD', compounding: 'Quarterly', start_date: '2026-02-03' } },
-  { kind: 'fd', name: 'Bandhan Fixed Deposit',    invested: 150000, current_value: 150000, expected_return: 7.0, maturity_date: '2028-06-15', meta: { bucket: 'debt', counts: true, bank: 'Bandhan Bank',        instrument: 'FD', compounding: 'Quarterly', start_date: '2026-05-15' } },
-  { kind: 'fd', name: 'India Post Fixed Deposit', invested: 700000, current_value: 700000, expected_return: 7.1, maturity_date: '2028-10-30', meta: { bucket: 'debt', counts: true, bank: 'India Post',          instrument: 'FD', compounding: 'Quarterly', start_date: '2026-10-30' } },
-]
 
-// Action items (Start here tab).
-export const ACTION_PLAN = [
-  'Now: move ₹3,00,000 from FDs into a liquid fund or sweep-in FD as your emergency fund. Not part of the ₹1 Cr.',
-  'Monthly from Nov 2026: ₹28,000 equity MF SIPs, ₹4,000 direct stocks or Nifty 50 ETF, ₹5,000 arbitrage fund, ₹3,000 Gold ETF.',
-  'As each FD matures: follow the Debt plan. Never break an FD early.',
-  'Deadlines: buy the 7-year RBI Floating Rate Bond by Oct 2027 and 5-year NSCs by Oct 2029.',
-  'Gold: use a Gold ETF or Gold fund-of-funds only. Avoid digital gold apps.',
-  'RSUs: sell on vest, move proceeds into equity funds, log them in the Tracker.',
-  'From Nov 2032: start a glide path — route new money to debt, shift some equity to debt each half-year.',
-]
+// Playbook, built from the user's own plan (nothing personal is hardcoded).
+const inr = (n) => `₹${Math.round(n).toLocaleString('en-IN')}`
+export function actionPlan(plan) {
+  const goalEnd = addMonthKey(plan.start_month, plan.months - 1)
+  const glide   = addMonthKey(plan.start_month, Math.max(0, plan.months - 24))
+  return [
+    'Keep 6 months of expenses as an emergency fund in a liquid fund or sweep-in FD. It is not part of the goal.',
+    `Monthly: ${inr(plan.sip_equity)} equity (index / flexi-cap / stocks), ${inr(plan.sip_debt)} debt (arbitrage fund or NSC), ${inr(plan.sip_gold)} commodities (Gold ETF / FoF). Raise SIPs ${plan.stepup_pct}% every year.`,
+    'As each FD matures, follow the debt plan below. Never break an FD early.',
+    `Lock long-term debt so it matures by your goal date (${goalEnd}): RBI Floating Rate Bonds (7-year) and 5-year NSCs only while they still mature in time.`,
+    'Gold: use a Gold ETF or Gold fund-of-funds. Avoid digital gold apps (unregulated, no investor protection).',
+    'RSUs: sell on vest, move proceeds into equity funds, and log them in the ledger as Investments.',
+    `From ${glide}: start a glide path — route new money to debt and shift some equity to debt each half-year.`,
+  ]
+}
 
-// ── Seed from the sheet (Holdings tab) ───────────────────────────────────────
-// Posted through the normal API on first load so encryption is handled server
-// side. meta.bucket / meta.counts mirror the sheet's bucket + "counts?" columns.
-// Pre-P1 seeds created a manual "Equity" lump that duplicated the real MF +
-// Stocks holdings. Equity now comes from those tables; the lump is removed.
-export const LEGACY_EQUITY_NAME = 'Equity: mutual funds + stocks'
-
-export const SEED_ASSETS = [
-  ...DEBT_SEED,
-  { kind: 'gold',  name: 'Gold: ETF / gold fund', current_value: 12000, monthly_contribution: 6000, expected_return: 8, meta: { bucket: 'gold', counts: true } },
-  { kind: 'cash',  name: 'Emergency fund: liquid / sweep FD', current_value: 0, meta: { bucket: 'emergency', counts: false, note: '6 months of expenses. Do not invest.' } },
-  { kind: 'cash',  name: 'Bank balance', current_value: 66176, meta: { bucket: 'cash', counts: false, note: 'Day-to-day buffer' } },
-  { kind: 'epf',   name: 'EPF', current_value: 320033, meta: { bucket: 'retirement', counts: false } },
-  { kind: 'ppf',   name: 'PPF', current_value: 657349, meta: { bucket: 'retirement', counts: false } },
-  { kind: 'nps',   name: 'NPS', current_value: 37217, meta: { bucket: 'retirement', counts: false } },
-  { kind: 'rsu',   name: 'Vested RSUs not yet sold', current_value: 240000, meta: { bucket: 'equity', counts: false, note: 'Sell on vest, then add proceeds to Equity' } },
-]
 
 // ── Plan vs actual tracking ──────────────────────────────────────────────────
 // Month arithmetic on YYYY-MM keys.
@@ -324,3 +307,7 @@ export function trackerRows(plan, actuals, nowMk, span = 12) {
   }
   return rows
 }
+
+// Pre-P1 seeds created a manual "Equity" lump that duplicated the real MF +
+// Stocks holdings. Equity now comes from those tables; the lump is removed.
+export const LEGACY_EQUITY_NAME = 'Equity: mutual funds + stocks'

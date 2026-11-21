@@ -10,7 +10,7 @@ import { DebtPlanTable } from '../components/wealth/DebtView.jsx'
 import { InsightsPanel } from '../components/insights/InsightsPanel.jsx'
 import { useInsights } from '../hooks/useInsights.js'
 import { fmtINR, fmtINRCompact, fmtPct } from '../utils/formatters.js'
-import { BUCKET_META, INSTRUMENTS, ACTION_PLAN } from '../utils/wealth.js'
+import { BUCKET_META, INSTRUMENTS, actionPlan } from '../utils/wealth.js'
 
 export default function Wealth({ setPage }) {
   const bp = useBreakpoint()
@@ -54,7 +54,7 @@ export default function Wealth({ setPage }) {
       {sub === 'Overview'    && <><InsightsPanel insights={insights} setPage={(p) => (p === 'wealth' ? setSub('Tracker') : setPage?.(p))} limit={4} /><Overview s={s} plan={plan} roadmap={roadmap} allocation={allocation} /></>}
       {sub === 'Tracker'     && <TrackerView tracker={tracker} />}
       {sub === 'Roadmap'     && <RoadmapTab roadmap={roadmap} plan={plan} isMobile={bp.isMobile} />}
-      {sub === 'Instruments' && <Instruments plan={plan} />}
+      {sub === 'Instruments' && <Instruments plan={plan} debtPool={totals.byBucket.debt ?? 0} />}
 
       <PlanModal open={planOpen} plan={plan} onClose={() => setPlanOpen(false)} onSave={savePlan} />
     </div>
@@ -108,7 +108,7 @@ function Overview({ s, plan, roadmap, allocation }) {
         <SectionHeader eyebrow="Playbook" title="Your action plan" />
         <Card>
           <ul style={{ margin: 0, paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 11 }}>
-            {ACTION_PLAN.map((a, i) => (
+            {actionPlan(plan).map((a, i) => (
               <li key={i} style={{ fontSize: 14, lineHeight: 1.55, color: 'var(--text)' }}>{a}</li>
             ))}
           </ul>
@@ -195,7 +195,7 @@ function RoadmapTab({ roadmap, plan, isMobile }) {
 
 // ── Instruments reference ────────────────────────────────────────────────────
 const VERDICT_TONE = { Recommended: 'var(--success)', Optional: 'var(--text-2)', Avoid: 'var(--danger)' }
-function Instruments({ plan }) {
+function Instruments({ plan, debtPool }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 34 }}>
       <section>
@@ -229,7 +229,7 @@ function Instruments({ plan }) {
           ))}
         </DataTable>
       </section>
-      <DebtPlanTable />
+      <DebtPlanTable debtPool={debtPool} />
     </div>
   )
 }

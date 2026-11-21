@@ -69,10 +69,10 @@ export function DebtHoldingModal({ open, onClose, onSave, asset }) {
     <Modal open={open} onClose={onClose} title={asset ? 'Edit Debt Holding' : 'Add Debt Holding'}>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
         <FormField label="Name *">
-          <PInput value={form.name} onChange={e => set('name', e.target.value)} placeholder="e.g. PNB Fixed Deposit" />
+          <PInput value={form.name} onChange={e => set('name', e.target.value)} placeholder="e.g. HDFC FD 2028" />
         </FormField>
         <FormField label="Bank / institution">
-          <PInput value={form.bank} onChange={e => set('bank', e.target.value)} placeholder="e.g. Punjab National Bank" />
+          <PInput value={form.bank} onChange={e => set('bank', e.target.value)} placeholder="e.g. HDFC Bank" />
         </FormField>
         <FormField label="Type">
           <PSelect value={form.instrument} onChange={e => set('instrument', e.target.value)} options={TYPE_OPTS} />
