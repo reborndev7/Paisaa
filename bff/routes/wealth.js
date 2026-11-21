@@ -2,6 +2,12 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { sanitizeBody } from '../middleware/security.js'
 import { validate } from '../middleware/validate.js'
+import { fetchAllWithBalance } from '../services/runningBalance.js'
+
+// Expense categories treated as investment contributions, summed from the
+// ledger so holdings can auto-pick-up. Overridable via the 'investment_categories'
+// user setting.
+const INVEST_DEFAULT = ['Investments', 'Investment', 'SIP', 'Mutual Fund', 'Mutual Funds', 'Stocks', 'Equity', 'MF', 'NPS', 'PPF', 'ELSS', 'Gold', 'Gold ETF']
 
 const KINDS = ['nps', 'fd', 'epf', 'ppf', 'esop', 'rsu', 'gold', 'silver', 'commodity', 'real_estate', 'cash', 'other']
 
@@ -146,6 +152,35 @@ export function wealthRouter() {
   r.get('/history', (req, res) => {
     const rows = req.db.prepare('SELECT date, total, breakdown FROM networth_snapshots ORDER BY date').all()
     res.json(rows.map(x => ({ ...x, breakdown: JSON.parse(x.breakdown) })))
+  })
+
+  // Current bank balance derived from the ledger (HDFC + SBI running balance),
+  // so the Wealth tab's cash figure stays in sync without manual edits.
+  r.get('/bank-balance', (req, res) => {
+    let hdfc = 0, sbi = 0
+    try {
+      const { rows } = fetchAllWithBalance(req.db, { page: 1, limit: 1, crypto: req.crypto })
+      const top = rows[0]
+      hdfc = top?.account_bal ?? 0
+      sbi  = top?.sbi_bal ?? 0
+    } catch { /* no ledger data yet */ }
+    res.json({ hdfc, sbi, total: Math.round((hdfc + sbi) * 100) / 100 })
+  })
+
+  // Total invested through the ledger: sum of expenses in investment categories.
+  // category is a plaintext column, so a simple IN() works.
+  r.get('/ledger-investments', (req, res) => {
+    const s = req.db.prepare(`SELECT value FROM user_settings WHERE key = 'investment_categories'`).get()
+    const cats = s ? JSON.parse(s.value) : INVEST_DEFAULT
+    let byCategory = [], total = 0
+    if (cats.length) {
+      const ph = cats.map(() => '?').join(',')
+      byCategory = req.db.prepare(
+        `SELECT category, COALESCE(SUM(amount),0) AS total FROM expenses WHERE category IN (${ph}) GROUP BY category ORDER BY total DESC`,
+      ).all(...cats)
+      total = byCategory.reduce((t, r) => t + r.total, 0)
+    }
+    res.json({ categories: cats, total: Math.round(total * 100) / 100, byCategory })
   })
 
   return r

@@ -230,17 +230,23 @@ function Holdings({ assets, totals, onAdd, onEdit, onDelete, seeding }) {
             action={b === grouped[0].b ? <Btn size="sm" onClick={onAdd}><Icon.plus size={13} /> Add</Btn> : null}
           />
           <DataTable columns={cols} minWidth={560}>
-            {items.map(a => (
-              <TableRow key={a.id} onEdit={() => onEdit(a)} onDelete={() => onDelete(a.id)}>
+            {items.map(a => {
+              const auto = !!a.meta?.auto
+              return (
+              <TableRow key={a.id} onEdit={auto ? undefined : () => onEdit(a)} onDelete={auto ? undefined : () => onDelete(a.id)}>
                 <td style={{ padding: '11px 16px' }}>
-                  <div style={{ fontWeight: 600, color: 'var(--text)' }}>{KIND_META[a.kind]?.emoji} {a.name}</div>
+                  <div style={{ fontWeight: 600, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    {KIND_META[a.kind]?.emoji} {a.name}
+                    {auto && <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--accent-deep)', background: 'var(--accent-light)', borderRadius: 999, padding: '2px 7px' }}>⟳ Ledger</span>}
+                  </div>
                   {a.meta?.note && <div style={{ fontSize: 12, color: 'var(--text-3)', marginTop: 2 }}>{a.meta.note}</div>}
                 </td>
                 <td style={{ padding: '11px 16px', textAlign: 'right', fontWeight: 700, color: 'var(--text)' }}>{fmtINR(a.current_value)}</td>
                 <td style={{ padding: '11px 16px', textAlign: 'right', color: 'var(--text-2)', fontSize: 13 }}>{a.expected_return != null ? fmtPct(a.expected_return) : '—'}</td>
                 <td style={{ padding: '11px 16px', textAlign: 'center' }}>{countsToGoal(a) ? '✅' : '—'}</td>
               </TableRow>
-            ))}
+              )
+            })}
           </DataTable>
         </section>
       ))}

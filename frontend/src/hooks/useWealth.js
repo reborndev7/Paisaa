@@ -10,16 +10,20 @@ export function useWealth() {
   const [assets, setAssets]   = useState([])
   const [plan, setPlan]       = useState(null)
   const [history, setHistory] = useState([])
+  const [bankBal, setBankBal]     = useState(null)   // live from ledger
+  const [ledgerInv, setLedgerInv] = useState(null)   // live from ledger
   const [loading, setLoading] = useState(true)
   const [seeding, setSeeding] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [a, p, h] = await Promise.all([
+      const [a, p, h, bb, li] = await Promise.all([
         get('/wealth/assets'), get('/wealth/plan'), get('/wealth/history'),
+        get('/wealth/bank-balance').catch(() => null),
+        get('/wealth/ledger-investments').catch(() => null),
       ])
-      setAssets(a); setPlan(p); setHistory(h)
+      setAssets(a); setPlan(p); setHistory(h); setBankBal(bb); setLedgerInv(li)
       return { a, p }
     } catch (e) {
       toast(e.message, 'error')
@@ -76,8 +80,33 @@ export function useWealth() {
     toast('Net worth snapshot saved', 'success'); load()
   }
 
+  // Assets with the two ledger-synced figures folded in:
+  //  • the bank-balance holding mirrors the ledger's live running balance
+  //  • a read-only "Invested via ledger" row sums investment-category expenses
+  // Both are auto (meta.auto) so the UI shows a badge and hides edit/delete.
+  const assetsLive = useMemo(() => {
+    let out = assets
+    if (bankBal) {
+      let hit = false
+      out = out.map(a => {
+        if (a.meta?.auto === 'bank' || a.name === 'Bank balance') {
+          hit = true
+          return { ...a, current_value: bankBal.total, meta: { ...a.meta, bucket: a.meta?.bucket ?? 'cash', counts: false, auto: 'bank' } }
+        }
+        return a
+      })
+      if (!hit && bankBal.total) {
+        out = [...out, { id: 'auto-bank', kind: 'cash', name: 'Bank balance', current_value: bankBal.total, meta: { bucket: 'cash', counts: false, auto: 'bank', note: 'Synced from ledger' } }]
+      }
+    }
+    if (ledgerInv && ledgerInv.total > 0) {
+      out = [...out, { id: 'auto-ledger-inv', kind: 'other', name: 'Invested via ledger', current_value: ledgerInv.total, expected_return: plan?.equity_return ?? null, meta: { bucket: 'equity', counts: true, auto: 'ledger', note: 'Auto-summed from investment expenses' } }]
+    }
+    return out
+  }, [assets, bankBal, ledgerInv, plan])
+
   // ── Derived (engine) ──────────────────────────────────────────────────────
-  const totals   = useMemo(() => bucketTotals(assets), [assets])
+  const totals   = useMemo(() => bucketTotals(assetsLive), [assetsLive])
   const roadmap  = useMemo(() => (plan ? projectRoadmap(plan, totals.goal) : []), [plan, totals.goal])
   const standings = useMemo(
     () => (plan && roadmap.length ? computeStandings(plan, totals.goal, roadmap) : null),
@@ -85,7 +114,7 @@ export function useWealth() {
   const allocation = useMemo(() => (plan ? allocationRows(plan, totals.goal) : []), [plan, totals.goal])
 
   return {
-    assets, plan, history, loading, seeding,
+    assets: assetsLive, plan, history, loading, seeding, bankBal, ledgerInv,
     totals, roadmap, standings, allocation,
     reload: load, addAsset, editAsset, deleteAsset, savePlan, saveSnapshot, seedFromSheet,
   }

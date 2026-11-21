@@ -96,7 +96,7 @@ function IncomeModal({ open, onClose, onSave, initial }) {
               onClick={() => { set('account', accSearch.trim()); setAccSearch('') }}
               style={{
                 padding: '5px 12px', borderRadius: 20, border: '1.5px dashed var(--accent)',
-                background: 'rgba(125,149,133,0.07)', color: 'var(--accent)',
+                background: 'rgba(26,58,58,0.07)', color: 'var(--accent)',
                 fontWeight: 600, fontSize: 12, cursor: 'pointer',
               }}
             >+ Use "{accSearch.trim()}"</button>
