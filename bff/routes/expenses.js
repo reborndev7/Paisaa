@@ -140,6 +140,24 @@ export function expensesRouter() {
     res.json({ ok: true })
   })
 
+  // Last-used amount/category/payment_mode for a given description, so the
+  // add-expense form can prefill when the user picks a suggestion.
+  r.get('/last', (req, res) => {
+    const { description } = req.query
+    if (!description) return res.json(null)
+    const needle = String(description).trim().toLowerCase()
+    const rows = req.db.prepare(
+      `SELECT amount, category, payment_mode, description FROM expenses ORDER BY date DESC, id DESC LIMIT 400`,
+    ).all()
+    for (const row of rows) {
+      const plain = (req.crypto.decrypt(row.description) || '').trim().toLowerCase()
+      if (plain === needle) {
+        return res.json({ amount: row.amount, category: row.category, payment_mode: row.payment_mode })
+      }
+    }
+    res.json(null)
+  })
+
   r.get('/autocomplete', (req, res) => {
     const { q } = req.query
     if (!q) return res.json([])
