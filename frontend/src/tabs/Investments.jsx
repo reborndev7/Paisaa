@@ -130,17 +130,34 @@ export default function Investments() {
   const otherTotal = other.reduce((s, a) => s + fdCurrentValue(a), 0)
   const grandTotal = totals.total + otherTotal
 
-  const countFor = (s) => s === 'Mutual Funds' ? `${mf.length} funds`
-    : s === 'Stocks' ? `${stocks.length} stocks`
-    : s === 'Debt & FDs' ? `${other.filter(a => bucketOf(a) === 'debt').length} holdings`
-    : `${other.filter(ASSET_SUBS[s].filter).length} holdings`
 
-  // Summary strip for the active subtab (Debt & FDs renders its own).
+  // Every subtab shares one layout: header (with its actions) → summary → content.
   const sumOf = (rows, cur, inv) => ({ current: rows.reduce((s, r) => s + (cur(r) || 0), 0), invested: rows.reduce((s, r) => s + (inv(r) || 0), 0), count: rows.length })
   const summary = sub === 'Mutual Funds' ? { ...sumOf(mf, r => r.current_value, r => r.invested_amt), countLabel: 'Funds' }
     : sub === 'Stocks' ? { ...sumOf(stocks, r => r.current_value, r => r.invested_amt), countLabel: 'Stocks' }
-    : ASSET_SUBS[sub] ? { ...sumOf(other.filter(ASSET_SUBS[sub].filter), fdCurrentValue, a => a.invested ?? fdCurrentValue(a)), countLabel: 'Holdings' }
-    : null
+    : sub === 'Debt & FDs' ? { ...sumOf(other.filter(a => bucketOf(a) === 'debt'), fdCurrentValue, a => a.invested ?? fdCurrentValue(a)), countLabel: 'Locations' }
+    : { ...sumOf(other.filter(ASSET_SUBS[sub].filter), fdCurrentValue, a => a.invested ?? fdCurrentValue(a)), countLabel: 'Holdings' }
+
+  const TAB_HEAD = {
+    'Mutual Funds': { eyebrow: 'Mutual funds', title: 'Your mutual funds' },
+    'Stocks':       { eyebrow: 'Stocks',       title: 'Your stocks' },
+    'Debt & FDs':   { eyebrow: 'Debt & FDs',   title: 'Your debt, by location' },
+    'Commodities':  { eyebrow: 'Commodities',  title: 'Your commodities' },
+    'Retirement':   { eyebrow: 'Retirement',   title: 'Your retirement savings' },
+    'Other':        { eyebrow: 'Other',        title: 'Cash, RSUs and the rest' },
+  }
+  const addLabel = { 'Mutual Funds': 'Add fund', 'Stocks': 'Add stock', 'Debt & FDs': 'Add FD / bond', 'Commodities': 'Add commodity', 'Retirement': 'Add retirement', 'Other': 'Add holding' }
+  const onAdd = { 'Mutual Funds': () => setAddMf(true), 'Stocks': () => setAddStock(true), 'Debt & FDs': () => setDebtModal({}) }[sub] ?? (() => setAssetModal({}))
+  const tabActions = (
+    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+      {sub === 'Mutual Funds' && <>
+        <Btn size="sm" variant="ghost" onClick={() => setGrowwOpen(true)}>Import from Groww</Btn>
+        <Btn size="sm" variant="ghost" onClick={async () => { setNavRefreshing(true); await refreshNavs(); setNavRefreshing(false) }} disabled={navRefreshing}>{navRefreshing ? 'Refreshing…' : 'Refresh NAVs'}</Btn>
+      </>}
+      {sub === 'Stocks' && <Btn size="sm" variant="ghost" onClick={async () => { setRefreshing(true); await refreshPrices(); setRefreshing(false) }} disabled={refreshing}>{refreshing ? 'Refreshing…' : 'Live prices'}</Btn>}
+      <Btn size="sm" onClick={onAdd}><Icon.plus size={13} /> {addLabel[sub]}</Btn>
+    </div>
+  )
 
   const saveAsset = (body) => (assetModal?.id ? w.editAsset(assetModal.id, body) : w.addAsset(body))
   const saveDebt  = (body) => (debtModal?.id ? w.editAsset(debtModal.id, body) : w.addAsset(body))
@@ -151,21 +168,6 @@ export default function Investments() {
       <PageHero
         title={<>Everything you hold.</>}
         subtitle="Mutual funds, stocks, deposits, commodities and retirement — all your holdings, editable in one place."
-        pod={
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-            {sub === 'Mutual Funds' && <>
-              <Btn variant="ghost" onClick={() => setGrowwOpen(true)}>Import from Groww</Btn>
-              <Btn variant="ghost" onClick={async () => { setNavRefreshing(true); await refreshNavs(); setNavRefreshing(false) }} disabled={navRefreshing}>{navRefreshing ? 'Refreshing…' : 'Refresh NAVs'}</Btn>
-              <Btn onClick={() => setAddMf(true)}><Icon.plus size={14} strokeWidth={2.4} /> Add Fund</Btn>
-            </>}
-            {sub === 'Stocks' && <>
-              <Btn variant="ghost" onClick={async () => { setRefreshing(true); await refreshPrices(); setRefreshing(false) }} disabled={refreshing}>{refreshing ? 'Refreshing…' : 'Live prices'}</Btn>
-              <Btn onClick={() => setAddStock(true)}><Icon.plus size={14} strokeWidth={2.4} /> Add Stock</Btn>
-            </>}
-            {sub === 'Debt & FDs' && <Btn onClick={() => setDebtModal({})}><Icon.plus size={14} strokeWidth={2.4} /> Add FD / bond</Btn>}
-            {ASSET_SUBS[sub] && <Btn onClick={() => setAssetModal({})}><Icon.plus size={14} strokeWidth={2.4} /> Add {sub === 'Other' ? 'holding' : sub.replace(/s$/, '')}</Btn>}
-          </div>
-        }
       />
 
       <StatCards minCol={240} items={[
@@ -178,12 +180,10 @@ export default function Investments() {
       ]} />
 
       <section>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, marginBottom: 18, flexWrap: 'wrap' }}>
-          <SubTabs tabs={SUBS} active={sub} onChange={setSub} />
-          <span style={{ fontSize: 13, color: 'var(--text-2)' }}>{countFor(sub)}</span>
-        </div>
+        <div style={{ marginBottom: 24 }}><SubTabs tabs={SUBS} active={sub} onChange={setSub} /></div>
 
-        {summary && <div style={{ marginBottom: 16 }}><HoldingSummary {...summary} /></div>}
+        <SectionHeader eyebrow={TAB_HEAD[sub].eyebrow} title={TAB_HEAD[sub].title} action={tabActions} />
+        <div style={{ marginBottom: 16 }}><HoldingSummary {...summary} /></div>
         {sub === 'Mutual Funds' && (loading ? <InvestmentsSkeleton rows={5} /> : <MFHoldingsTable holdings={mf} />)}
         {sub === 'Stocks'       && (loading ? <InvestmentsSkeleton rows={5} /> : <StocksTable stocks={stocks} />)}
         {sub === 'Debt & FDs'   && <DebtFds assets={other} onAdd={() => setDebtModal({})} onEdit={setDebtModal} onDelete={w.deleteAsset} onPrefill={w.prefillDebt} />}

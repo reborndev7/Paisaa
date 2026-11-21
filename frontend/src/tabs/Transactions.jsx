@@ -8,8 +8,9 @@ import { get, post, put, del } from '../api/client.js'
 import { fmtINR, fmtINRCompact, fmtDate, fmtMonthKey, monthKeyNow } from '../utils/formatters.js'
 import {
   Modal, Badge, DataTable,
-  FormField, PInput, PSelect, Btn, useBreakpoint, IconBtn, WideActionBtn,
+  FormField, PInput, PSelect, Btn, useBreakpoint, IconBtn, WideActionBtn, SubTabs,
 } from '../components/ui.jsx'
+import { PageHero } from '../components/PageHero.jsx'
 import { Icon } from '../components/icons.jsx'
 import { getCategoryColor } from '../utils/categoryColors.js'
 import { catEmoji } from '../components/paisaa.jsx'
@@ -356,48 +357,18 @@ export default function Transactions() {
     </div>
   )
 
-  // ─── Toggle pill ────────────────────────────────────────────────────────
-  const TabToggle = () => (
-    <div style={{
-      display: 'inline-flex', background: 'var(--surface-2)', borderRadius: 12,
-      padding: 3, gap: 2, border: '1px solid var(--border)',
-    }}>
-      {['Ledger', 'Income · FY'].map(t => (
-        <button key={t} onClick={() => { setTab(t); setPage(1) }} type="button"
-          style={{
-            padding: '7px 18px', borderRadius: 9, border: 'none', cursor: 'pointer',
-            fontSize: 13.5, fontWeight: 600, letterSpacing: '-0.01em',
-            background: tab === t ? 'var(--accent-solid)' : 'transparent',
-            color: tab === t ? 'var(--on-accent)' : 'var(--text-2)',
-            transition: 'all 0.2s',
-          }}>{t}</button>
-      ))}
-    </div>
-  )
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 24, minWidth: 0 }}>
 
-      {/* ── Page header ── */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 14 }}>
-        <div>
-          <h1 className="font-display" style={{
-            fontSize: 'clamp(24px, 4vw, 36px)', fontWeight: 800,
-            color: 'var(--text)', letterSpacing: '-0.03em', lineHeight: 1.1, margin: 0,
-          }}>
-            {tab === 'Ledger' ? 'Your ledger, all in one place.' : 'Income, year by year.'}
-          </h1>
-          <p style={{ fontSize: 14, color: 'var(--text-2)', marginTop: 5, fontWeight: 400 }}>
-            {tab === 'Ledger'
-              ? 'Every rupee in and out, with your running bank balance.'
-              : 'Salary, refunds and dividends across the financial year.'}
-          </p>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          {!bp.isMobile && <AddPills />}
-          <TabToggle />
-        </div>
-      </div>
+      {/* ── Page header (shared hero, like every other page) ── */}
+      <PageHero
+        title={tab === 'Ledger' ? <>Your ledger, all in one place.</> : <>Income, year by year.</>}
+        subtitle={tab === 'Ledger'
+          ? 'Every rupee in and out, with your running bank balance.'
+          : 'Salary, refunds and dividends across the financial year.'}
+        pod={!bp.isMobile ? <AddPills /> : null}
+      />
+      <SubTabs tabs={['Ledger', 'Income · FY']} active={tab} onChange={t => { setTab(t); setPage(1) }} />
 
       {/* ════════════════ EXPENSES TAB ════════════════ */}
       <AnimatePresence mode="wait">
