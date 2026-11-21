@@ -152,7 +152,7 @@ export function HeroStatStrip({ items = [] }) {
       display: 'grid',
       gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))`,
       gap: isMobile ? 10 : 0,
-      background: 'rgba(255,255,255,0.7)',
+      background: 'color-mix(in srgb, var(--surface) 82%, transparent)',
       backdropFilter: 'saturate(180%) blur(14px)',
       WebkitBackdropFilter: 'saturate(180%) blur(14px)',
       borderRadius: 18,
@@ -237,7 +237,7 @@ export function StatCards({ items = [], minCol = 200 }) {
             {it.icon && (
               <span style={{
                 width: 40, height: 40, borderRadius: 12, flexShrink: 0,
-                background: 'rgba(255,255,255,0.7)', border: `1px solid ${t.bd}`,
+                background: 'color-mix(in srgb, var(--surface) 70%, transparent)', border: `1px solid ${t.bd}`,
                 display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20,
               }}>{it.icon}</span>
             )}
