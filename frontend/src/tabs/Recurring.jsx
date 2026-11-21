@@ -42,7 +42,7 @@ function RecurringCard({ item, onPost, onDelete }) {
         background: 'var(--surface)', borderRadius: 16,
         border: `1px solid ${isUrgent ? '#f7c5cf' : '#e2dce6'}`,
         padding: '16px 18px', display: 'flex', alignItems: 'center', gap: 14,
-        boxShadow: hov ? '0 6px 20px rgba(125,149,133,0.09)' : '0 1px 4px rgba(0,0,0,0.04)',
+        boxShadow: hov ? '0 6px 20px rgba(26,58,58,0.09)' : '0 1px 4px rgba(0,0,0,0.04)',
         transition: 'all 0.18s',
       }}>
 
@@ -146,7 +146,7 @@ export default function Recurring() {
       {/* Summary */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 16 }}>
         <TiltCard gradient="linear-gradient(135deg,#E0708A 0%,#F0A878 100%)" label="Monthly Recurring" value={fmtINRCompact(monthlyTotal)} sub={`${items.length} active templates`} style={{ padding: '18px 20px' }} />
-        <TiltCard gradient="linear-gradient(135deg,#7D9585 0%,#8BA8FA 100%)" label="Next Due" value={upcoming[0] ? upcoming[0].name : '—'} sub={upcoming[0] ? `${fmtINR(upcoming[0].amount)} · ${ordinal(upcoming[0].day_of_month ?? 1)}` : 'None upcoming'} style={{ padding: '18px 20px' }} />
+        <TiltCard gradient="linear-gradient(135deg,var(--accent) 0%,#8BA8FA 100%)" label="Next Due" value={upcoming[0] ? upcoming[0].name : '—'} sub={upcoming[0] ? `${fmtINR(upcoming[0].amount)} · ${ordinal(upcoming[0].day_of_month ?? 1)}` : 'None upcoming'} style={{ padding: '18px 20px' }} />
         <TiltCard gradient="linear-gradient(135deg,#D87840 0%,#F0A060 100%)" label="Due This Week" value={String(urgentItems.length)} sub={urgentItems.length ? urgentItems.map(i => i.name).join(', ').slice(0, 28) : 'Nothing due soon'} style={{ padding: '18px 20px' }} />
       </div>
 

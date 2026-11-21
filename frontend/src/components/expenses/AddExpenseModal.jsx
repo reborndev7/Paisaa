@@ -150,7 +150,20 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
           placeholder="e.g. Swiggy lunch order"
           suggestions={descSuggestions}
           onChange={e => { set('description', e.target.value); fetchDescSuggestions(e.target.value) }}
-          onSelect={s => { set('description', s); setDescSuggestions([]) }}
+          onSelect={async s => {
+            set('description', s); setDescSuggestions([])
+            // Prefill last amount / category / payment mode for this merchant.
+            try {
+              const last = await get('/expenses/last', { description: s })
+              if (last) setForm(f => ({
+                ...f,
+                description: s,
+                amount: String(last.amount),
+                category: last.category || f.category,
+                payment_mode: last.payment_mode || f.payment_mode,
+              }))
+            } catch { /* ignore */ }
+          }}
         />
       </FormField>
 
@@ -224,7 +237,7 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
 
       {splitWith && (
         <div style={{
-          background: 'rgba(125,149,133,0.05)', border: '1px solid rgba(125,149,133,0.18)',
+          background: 'rgba(26,58,58,0.05)', border: '1px solid rgba(26,58,58,0.18)',
           borderRadius: 12, padding: '14px 14px 10px', marginBottom: 14,
         }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
@@ -234,7 +247,7 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
             <div style={{ display: 'flex', gap: 6 }}>
               <button type="button" onClick={splitEvenly} style={{
                 fontSize: 11, fontWeight: 600, padding: '3px 9px', borderRadius: 6,
-                border: '1px solid rgba(125,149,133,0.35)', background: 'transparent',
+                border: '1px solid rgba(26,58,58,0.35)', background: 'transparent',
                 color: 'var(--accent)', cursor: 'pointer',
               }}>Split evenly</button>
               <button type="button" onClick={addParticipant} style={{

@@ -99,7 +99,7 @@ function LoanCard({ loan, onSettle, onDelete, onPartialSettle }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
           <div style={{
             width: 36, height: 36, borderRadius: 10, flexShrink: 0,
-            background: isLent ? 'rgba(143,168,155,0.15)' : 'rgba(233,197,178,0.3)',
+            background: isLent ? 'rgba(26,58,58,0.15)' : 'rgba(233,197,178,0.3)',
             display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16,
           }}>
             {isLent ? '↑' : '↓'}
@@ -188,7 +188,7 @@ function PartialSettleLoanModal({ loan, onClose, onDone }) {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
           <div style={{
-            background: 'rgba(125,149,133,0.06)', borderRadius: 10, padding: '10px 14px',
+            background: 'rgba(26,58,58,0.06)', borderRadius: 10, padding: '10px 14px',
           }}>
             <div style={{ fontSize: 11, color: 'var(--text-3)', fontWeight: 600, marginBottom: 4 }}>ORIGINAL</div>
             <div style={{ fontWeight: 800, fontSize: 16, fontVariantNumeric: 'tabular-nums', color: 'var(--text)' }}>{fmtINR(loan.amount)}</div>
@@ -311,7 +311,7 @@ function SplitCard({ split, onSettlePart, onDelete }) {
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
         <div style={{
           width: 40, height: 40, borderRadius: 12, flexShrink: 0,
-          background: allSettled ? 'rgba(148,163,184,0.15)' : 'rgba(125,149,133,0.12)',
+          background: allSettled ? 'rgba(148,163,184,0.15)' : 'rgba(26,58,58,0.12)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           fontSize: 18,
         }}>⚖</div>
@@ -360,7 +360,7 @@ function SplitCard({ split, onSettlePart, onDelete }) {
             <div key={p.id} style={{
               display: 'flex', alignItems: 'center', justifyContent: 'space-between',
               padding: '8px 12px', borderRadius: 10,
-              background: p.settled ? 'rgba(148,163,184,0.08)' : 'rgba(125,149,133,0.06)',
+              background: p.settled ? 'rgba(148,163,184,0.08)' : 'rgba(26,58,58,0.06)',
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <div style={{

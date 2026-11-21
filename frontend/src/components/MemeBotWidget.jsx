@@ -326,7 +326,7 @@ export function MemeBotWidget() {
           cursor: 'pointer',
           color: 'var(--on-accent)',
           background: 'var(--fab-bg)',
-          boxShadow: '0 2px 8px 4px rgba(143,168,155,0.15), 0 4px 12px rgba(0,0,0,0.24)',
+          boxShadow: '0 2px 8px 4px rgba(26,58,58,0.15), 0 4px 12px rgba(0,0,0,0.24)',
           display: 'grid', placeItems: 'center',
           transition: 'transform 0.4s var(--ease-spring), box-shadow 0.3s var(--ease-liquid)',
           // No rotation on open — the glyph is already an X, and rotating an X
@@ -337,7 +337,7 @@ export function MemeBotWidget() {
       >
         <span style={{
           position: 'absolute', inset: -4, borderRadius: '50%',
-          background: 'conic-gradient(from 0deg, transparent, rgba(125,149,133,0.4), transparent)',
+          background: 'conic-gradient(from 0deg, transparent, rgba(26,58,58,0.4), transparent)',
           animation: 'spinSlow 6s linear infinite', filter: 'blur(8px)', zIndex: -1, opacity: open ? 0 : 1,
         }} />
         {open
@@ -370,7 +370,7 @@ export function MemeBotWidget() {
             padding: '20px 22px',
             position: 'relative',
             overflow: 'hidden',
-            background: 'linear-gradient(135deg, #8FA89B 0%, #7C917F 100%)',
+            background: 'linear-gradient(135deg, var(--accent-solid) 0%, var(--accent-2) 100%)',
             color: 'var(--on-accent)',
           }}>
             <div style={{ position: 'absolute', width: 220, height: 220, borderRadius: '50%', background: 'radial-gradient(circle, rgba(255,255,255,0.20) 0%, transparent 60%)', top: -110, right: -70, pointerEvents: 'none' }} />
@@ -427,7 +427,7 @@ export function MemeBotWidget() {
                   {[0, 1, 2].map(i => (
                     <div key={i} style={{
                       width: 7, height: 7, borderRadius: '50%',
-                      background: 'linear-gradient(135deg, #7D9585, #7D9585)',
+                      background: 'linear-gradient(135deg, var(--accent), var(--accent))',
                       animation: `paisaaBounce 1.3s ${i * 0.18}s infinite`,
                     }} />
                   ))}
@@ -558,12 +558,12 @@ function Message({ m }) {
     return (
       <div style={{ alignSelf: 'flex-end', maxWidth: '82%' }}>
         <div style={{
-          background: 'linear-gradient(135deg, #7D9585 0%, #9DB4A6 100%)',
+          background: 'linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%)',
           borderRadius: '18px 18px 6px 18px',
           padding: '12px 16px',
           fontSize: 13.5, lineHeight: 1.55,
           color: 'var(--on-accent)',
-          boxShadow: '0 6px 16px -4px rgba(125,149,133,0.35)',
+          boxShadow: '0 6px 16px -4px rgba(26,58,58,0.35)',
           letterSpacing: '-0.005em',
           wordBreak: 'break-word',
         }}>

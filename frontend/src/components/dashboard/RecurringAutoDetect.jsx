@@ -347,7 +347,7 @@ export function RecurringAutoDetect() {
         display: 'flex', alignItems: 'center', gap: 14,
         padding: '14px 16px', marginBottom: 14,
         borderRadius: 14,
-        background: 'linear-gradient(135deg, rgba(125,149,133,0.08) 0%, rgba(125,149,133,0.06) 100%)',
+        background: 'linear-gradient(135deg, rgba(26,58,58,0.08) 0%, rgba(26,58,58,0.06) 100%)',
         border: '1px solid var(--border)',
       }}>
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -397,7 +397,7 @@ export function RecurringAutoDetect() {
                   width: 38, height: 38, borderRadius: 11, flexShrink: 0,
                   background: urgent
                     ? 'linear-gradient(135deg, rgba(224,77,107,0.18), rgba(225,133,64,0.18))'
-                    : 'linear-gradient(135deg, rgba(125,149,133,0.14), rgba(125,149,133,0.10))',
+                    : 'linear-gradient(135deg, rgba(26,58,58,0.14), rgba(26,58,58,0.10))',
                   color: urgent ? 'var(--danger)' : 'var(--accent)',
                   display: 'grid', placeItems: 'center',
                 }}>

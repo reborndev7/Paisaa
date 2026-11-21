@@ -161,7 +161,7 @@ function DropZone({ onFile }) {
       onDrop={e => { e.preventDefault(); setDrag(false); handle(e.dataTransfer.files[0]) }}
       onClick={() => ref.current?.click()}
       style={{
-        border: `2px dashed ${drag ? 'var(--accent)' : 'rgba(125,149,133,0.30)'}`,
+        border: `2px dashed ${drag ? 'var(--accent)' : 'rgba(26,58,58,0.30)'}`,
         borderRadius: 18, padding: '32px 22px', textAlign: 'center',
         cursor: 'pointer',
         background: drag ? 'var(--accent-light)' : 'var(--surface-2)',
@@ -174,7 +174,7 @@ function DropZone({ onFile }) {
         width: 50, height: 50, borderRadius: 16,
         background: 'var(--accent-light)', color: 'var(--accent)',
         display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-        marginBottom: 12, boxShadow: 'inset 0 0 0 1.5px rgba(125,149,133,0.18)',
+        marginBottom: 12, boxShadow: 'inset 0 0 0 1.5px rgba(26,58,58,0.18)',
       }}>
         <Icon.arrowUp size={24} strokeWidth={2.1} />
       </div>
@@ -278,7 +278,7 @@ function HowTo({ type }) {
       {steps.map((s, i) => (
         <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginBottom: 6 }}>
           <span className="mono" style={{
-            background: 'linear-gradient(135deg, var(--accent), #7D9585)', color: 'var(--on-accent)',
+            background: 'linear-gradient(135deg, var(--accent), var(--accent))', color: 'var(--on-accent)',
             borderRadius: 7, minWidth: 22, height: 22, fontSize: 10.5,
             fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
             flexShrink: 0, letterSpacing: '0.04em',
