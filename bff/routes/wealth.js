@@ -58,7 +58,23 @@ const planSchema = z.object({
   target_debt_pct:   z.number().min(0).max(100),
   target_gold_pct:   z.number().min(0).max(100),
 })
-const PLAN_DEFAULTS = {
+// Neutral starter plan for new accounts. Nothing personal: this is served to
+// anyone who signs up.
+const PLAN_DEFAULTS = () => {
+  const d = new Date()
+  return {
+    goal_name: 'My wealth goal', target_corpus: 10000000,
+    start_month: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, months: 120,
+    current_age: 30, goal_age: 40, stepup_pct: 10, inflation_pct: 5,
+    equity_return: 11, debt_return: 6.5, gold_return: 8, stress_equity: 9,
+    sip_equity: 15000, sip_debt: 5000, sip_gold: 2000,
+    target_equity_pct: 60, target_debt_pct: 30, target_gold_pct: 10,
+  }
+}
+// Accounts created before neutral defaults existed ran on this plan without
+// ever saving it. Server-side only; persisted once for such an account so its
+// numbers don't change under it.
+const LEGACY_PLAN = {
   goal_name: '₹1 Crore by 35', target_corpus: 10000000, start_month: '2026-11', months: 96,
   current_age: 27, goal_age: 35, stepup_pct: 10, inflation_pct: 5.2,
   equity_return: 11, debt_return: 6.5, gold_return: 8, stress_equity: 9,
@@ -125,8 +141,18 @@ export function wealthRouter() {
   })
 
   r.get('/plan', (req, res) => {
-    const s = req.db.prepare(`SELECT value FROM user_settings WHERE key = 'goal_plan'`).get()
-    res.json({ ...PLAN_DEFAULTS, ...(s ? JSON.parse(s.value) : {}) })
+    const saved = req.db.prepare(`SELECT value FROM user_settings WHERE key = 'goal_plan'`).get()
+    if (saved) return res.json({ ...PLAN_DEFAULTS(), ...JSON.parse(saved.value) })
+    // An account with ledger rows from before neutral defaults shipped was
+    // running on the legacy plan — pin it so its numbers stay put. New sign-ups
+    // can't satisfy this (created_at is set by the server, not the client).
+    const existing = req.db.prepare(`SELECT 1 FROM expenses WHERE created_at < '2026-11-22' LIMIT 1`).get()
+    if (existing) {
+      req.db.prepare(`INSERT INTO user_settings (key, value) VALUES ('goal_plan', ?)
+        ON CONFLICT(key) DO NOTHING`).run(JSON.stringify(LEGACY_PLAN))
+      return res.json(LEGACY_PLAN)
+    }
+    res.json(PLAN_DEFAULTS())
   })
 
   r.put('/plan', sanitizeBody, validate(planSchema), (req, res) => {

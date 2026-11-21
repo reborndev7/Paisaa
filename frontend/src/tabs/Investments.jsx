@@ -186,7 +186,7 @@ export default function Investments() {
         <div style={{ marginBottom: 16 }}><HoldingSummary {...summary} /></div>
         {sub === 'Mutual Funds' && (loading ? <InvestmentsSkeleton rows={5} /> : <MFHoldingsTable holdings={mf} />)}
         {sub === 'Stocks'       && (loading ? <InvestmentsSkeleton rows={5} /> : <StocksTable stocks={stocks} />)}
-        {sub === 'Debt & FDs'   && <DebtFds assets={other} onAdd={() => setDebtModal({})} onEdit={setDebtModal} onDelete={w.deleteAsset} onPrefill={w.prefillDebt} />}
+        {sub === 'Debt & FDs'   && <DebtFds assets={other} onAdd={() => setDebtModal({})} onEdit={setDebtModal} onDelete={w.deleteAsset} />}
         {sub === 'Retirement'   && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <NpsSetting value={w.npsMonthly} onSave={w.saveNpsMonthly} />

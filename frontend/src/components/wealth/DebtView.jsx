@@ -78,17 +78,14 @@ export function HoldingSummary({ current, invested, count, countLabel = 'Holding
   )
 }
 
-export function DebtFds({ assets, onAdd, onEdit, onDelete, onPrefill }) {
+export function DebtFds({ assets, onAdd, onEdit, onDelete }) {
   const debt = assets.filter(a => bucketOf(a) === 'debt')
     .sort((x, y) => fdCurrentValue(y) - fdCurrentValue(x))
   if (!debt.length) return (
     <Card>
       <div style={{ textAlign: 'center', padding: '14px 0' }}>
-        <div style={{ fontSize: 14, color: 'var(--text-2)', marginBottom: 16 }}>No debt holdings yet. Add your FDs & bonds, or pre-fill from your records.</div>
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
-          <Btn variant="ghost" onClick={onPrefill}>Pre-fill my FDs</Btn>
-          <Btn onClick={onAdd}><Icon.plus size={13} /> Add FD / bond</Btn>
-        </div>
+        <div style={{ fontSize: 14, color: 'var(--text-2)', marginBottom: 16 }}>No debt holdings yet. Add each FD or bond with its rate and dates.</div>
+        <Btn onClick={onAdd}><Icon.plus size={13} /> Add FD / bond</Btn>
       </div>
     </Card>
   )
@@ -100,14 +97,13 @@ export function DebtFds({ assets, onAdd, onEdit, onDelete, onPrefill }) {
 }
 
 // Plan guidance for the debt pool — shown in Wealth Plan → Instruments.
-export function DebtPlanTable() {
+export function DebtPlanTable({ debtPool = 0 }) {
   return (
     <section>
-      <SectionHeader eyebrow="Debt plan" title="Restructure as FDs mature" action={<span style={{ fontSize: 12.5, color: 'var(--text-2)' }}>Move money only at maturity — never break early</span>} />
+      <SectionHeader eyebrow="Debt plan" title="Restructure as FDs mature" action={<span style={{ fontSize: 12.5, color: 'var(--text-2)' }}>Split of your {fmtINRCompact(debtPool)} debt pool · move only at maturity</span>} />
       <DataTable columns={[
-        { key: 'n', label: 'Instrument' }, { key: 'a', label: 'Amount', align: 'right' },
+        { key: 'n', label: 'Instrument' }, { key: 's', label: 'Share', align: 'right' }, { key: 'a', label: 'Amount', align: 'right' },
         { key: 'r', label: 'Rate', align: 'right' }, { key: 'm', label: 'Matures', align: 'right' },
-        { key: 'p', label: 'At maturity', align: 'right' },
       ]} minWidth={620}>
         {DEBT_PLAN.map((d, i) => (
           <tr key={i} style={{ borderBottom: '1px solid var(--border-soft)' }}>
@@ -115,10 +111,10 @@ export function DebtPlanTable() {
               <div style={{ fontWeight: 600, color: 'var(--text)' }}>{d.name}</div>
               <div style={{ fontSize: 12, color: 'var(--text-3)', marginTop: 2 }}>{d.notes}</div>
             </td>
-            <td style={{ padding: '11px 16px', textAlign: 'right', fontWeight: 700 }}>{fmtINR(d.amount)}</td>
+            <td style={{ padding: '11px 16px', textAlign: 'right', color: 'var(--text-2)' }}>{Math.round(d.share * 100)}%</td>
+            <td style={{ padding: '11px 16px', textAlign: 'right', fontWeight: 700 }}>{debtPool ? fmtINR(Math.round(d.share * debtPool / 1000) * 1000) : '—'}</td>
             <td style={{ padding: '11px 16px', textAlign: 'right', color: 'var(--text-2)' }}>{d.rate}%</td>
             <td style={{ padding: '11px 16px', textAlign: 'right', color: 'var(--text-2)', fontSize: 13 }}>{d.matures}</td>
-            <td style={{ padding: '11px 16px', textAlign: 'right', color: 'var(--success)', fontWeight: 600 }}>{fmtINRCompact(d.projected)}</td>
           </tr>
         ))}
       </DataTable>

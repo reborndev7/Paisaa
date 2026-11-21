@@ -1,9 +1,9 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import { get, post, put, del } from '../api/client.js'
 import { toast } from './useToast.js'
 import {
   bucketTotals, projectRoadmap, computeStandings, allocationRows,
-  SEED_ASSETS, DEBT_SEED, LEGACY_EQUITY_NAME,
+  LEGACY_EQUITY_NAME,
 } from '../utils/wealth.js'
 
 const sum = (rows, k) => rows.reduce((s, r) => s + (Number(r[k]) || 0), 0)
@@ -16,7 +16,6 @@ export function useWealth() {
   const [market, setMarket]   = useState(null)   // { mf, stocks } live holdings
   const [npsMonthly, setNpsMonthly] = useState(0)
   const [loading, setLoading] = useState(true)
-  const [seeding, setSeeding] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -47,30 +46,7 @@ export function useWealth() {
     }
   }, [])
 
-  // On first load, if there are no holdings yet, seed the starter holdings
-  // from the sheet. The ref guard makes this fire exactly once per mount.
-  const didInit = useRef(false)
-  useEffect(() => {
-    if (didInit.current) return
-    didInit.current = true
-    ;(async () => {
-      const { a } = await load()
-      if (a.length === 0) await seedFromSheet(true)
-    })()
-  }, [])  // eslint-disable-line react-hooks/exhaustive-deps
-
-  const seedFromSheet = async (silent = false) => {
-    setSeeding(true)
-    try {
-      for (const body of SEED_ASSETS) await post('/wealth/assets', body)
-      await load()
-      toast(silent ? 'Loaded your starter plan' : 'Loaded your plan from the sheet', 'success')
-    } catch (e) {
-      toast(e.message || 'Seed failed', 'error')
-    } finally {
-      setSeeding(false)
-    }
-  }
+  useEffect(() => { load() }, [load])
 
   const addAsset = async (body) => {
     await post('/wealth/assets', body); toast('Holding added', 'success'); load()
@@ -88,14 +64,6 @@ export function useWealth() {
     await put('/settings', { nps_monthly: Number(amount) || 0 })
     setNpsMonthly(Number(amount) || 0)
     toast('NPS monthly amount saved — added on every salary entry', 'success')
-  }
-
-  // Insert the known FD/debt locations in one go (Debt & FDs empty-state CTA).
-  const prefillDebt = async () => {
-    try {
-      for (const body of DEBT_SEED) await post('/wealth/assets', body)
-      await load(); toast('Pre-filled your FDs', 'success')
-    } catch (e) { toast(e.message || 'Prefill failed', 'error') }
   }
 
   // Assets with live figures folded in (auto rows are read-only in the UI):
@@ -140,9 +108,8 @@ export function useWealth() {
   const allocation = useMemo(() => (plan ? allocationRows(plan, totals.goal) : []), [plan, totals.goal])
 
   return {
-    assets: assetsLive, plan, history, loading, seeding, bankBal, market, npsMonthly,
+    assets: assetsLive, plan, history, loading, bankBal, market, npsMonthly,
     totals, roadmap, standings, allocation,
-    reload: load, addAsset, editAsset, deleteAsset, savePlan, saveSnapshot, seedFromSheet,
-    prefillDebt, saveNpsMonthly,
+    reload: load, addAsset, editAsset, deleteAsset, savePlan, saveSnapshot, saveNpsMonthly,
   }
 }
