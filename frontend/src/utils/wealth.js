@@ -1,0 +1,230 @@
+// Wealth / goal-plan domain logic, ported from the "₹1 Crore by 35" sheet.
+// The server only stores the plan config + raw holdings; every projection
+// (roadmap, standings, allocation drift) is computed here, the same way the
+// spreadsheet did it in formulas.
+
+// ── Buckets ──────────────────────────────────────────────────────────────────
+// Three buckets count toward the goal corpus (equity/debt/gold). The rest
+// (emergency, cash, retirement) are tracked for net worth but excluded, exactly
+// like the sheet's "Counts toward ₹1 Cr?" column.
+export const GOAL_BUCKETS = ['equity', 'debt', 'gold']
+export const ALL_BUCKETS  = ['equity', 'debt', 'gold', 'emergency', 'cash', 'retirement']
+
+export const BUCKET_META = {
+  equity:     { label: 'Equity',     color: '#4F7A5B', emoji: '📈' },
+  debt:       { label: 'Debt',       color: '#C08A3E', emoji: '🏦' },
+  gold:       { label: 'Gold',       color: '#C9A227', emoji: '🪙' },
+  emergency:  { label: 'Emergency',  color: '#6B8CAE', emoji: '🛟' },
+  cash:       { label: 'Cash',       color: '#8A8F98', emoji: '💵' },
+  retirement: { label: 'Retirement', color: '#7A6BAE', emoji: '🪺' },
+}
+
+// kind → default bucket + whether it counts toward the goal by default.
+// A holding can override either via meta.bucket / meta.counts.
+export const KIND_META = {
+  nps:         { label: 'NPS',            emoji: '🪺', bucket: 'retirement', counts: false },
+  epf:         { label: 'EPF',            emoji: '🏢', bucket: 'retirement', counts: false },
+  ppf:         { label: 'PPF',            emoji: '🏛️', bucket: 'retirement', counts: false },
+  fd:          { label: 'Fixed Deposit',  emoji: '🏦', bucket: 'debt',       counts: true  },
+  esop:        { label: 'ESOP',           emoji: '📜', bucket: 'equity',     counts: false },
+  rsu:         { label: 'RSU',            emoji: '📜', bucket: 'equity',     counts: false },
+  gold:        { label: 'Gold',           emoji: '🪙', bucket: 'gold',       counts: true  },
+  silver:      { label: 'Silver',         emoji: '🥈', bucket: 'gold',       counts: false },
+  commodity:   { label: 'Commodity',      emoji: '🛢️', bucket: 'gold',       counts: false },
+  real_estate: { label: 'Real Estate',    emoji: '🏠', bucket: 'other',      counts: false },
+  cash:        { label: 'Cash',           emoji: '💵', bucket: 'cash',       counts: false },
+  other:       { label: 'Other',          emoji: '📊', bucket: 'equity',     counts: true  },
+}
+
+export const ASSET_KINDS = Object.keys(KIND_META)
+
+export const bucketOf = (a) => a?.meta?.bucket ?? KIND_META[a?.kind]?.bucket ?? 'other'
+export const countsToGoal = (a) =>
+  a?.meta?.counts != null ? !!a.meta.counts : (KIND_META[a?.kind]?.counts ?? false)
+
+// Sum current_value per bucket, and the equity/debt/gold goal corpus.
+export function bucketTotals(assets = []) {
+  const byBucket = {}
+  let goalCorpus = 0, netWorth = 0
+  for (const a of assets) {
+    const v = a.current_value ?? 0
+    const b = bucketOf(a)
+    byBucket[b] = (byBucket[b] ?? 0) + v
+    netWorth += v
+    if (countsToGoal(a) && GOAL_BUCKETS.includes(b)) goalCorpus += v
+  }
+  const goal = { equity: 0, debt: 0, gold: 0 }
+  for (const a of assets) {
+    if (!countsToGoal(a)) continue
+    const b = bucketOf(a)
+    if (b in goal) goal[b] += a.current_value ?? 0
+  }
+  return { byBucket, goal, goalCorpus, netWorth }
+}
+
+// ── Projection engine ────────────────────────────────────────────────────────
+// Monthly compounding across the horizon; the SIP steps up every 12 months
+// (each November), matching the sheet's Roadmap tab.
+function growBucket(start, monthlySip, annualPct, stepupPct, months) {
+  const rm = annualPct / 100 / 12
+  let val = start, sip = monthlySip, invested = 0
+  const yearEnd = []           // value at the end of each 12-month block
+  const yearSip = []           // the monthly SIP used during that block
+  const yearInvested = []      // amount contributed during that block
+  let blockInvested = 0
+  for (let m = 1; m <= months; m++) {
+    val = val * (1 + rm) + sip
+    invested += sip
+    blockInvested += sip
+    if (m % 12 === 0) {
+      yearEnd.push(val)
+      yearSip.push(sip)
+      yearInvested.push(blockInvested)
+      blockInvested = 0
+      sip = sip * (1 + stepupPct / 100)   // raise SIP each November
+    }
+  }
+  if (months % 12 !== 0) {               // trailing partial year
+    yearEnd.push(val)
+    yearSip.push(sip)
+    yearInvested.push(blockInvested)
+  }
+  return { final: val, invested, yearEnd, yearSip, yearInvested }
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+function addMonths(ym, n) {
+  const [y, m] = ym.split('-').map(Number)
+  const d = new Date(y, m - 1 + n, 1)
+  return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`
+}
+
+// Returns [{ year, period, age, sipEquity, sipDebt, sipGold, sipTotal,
+//            investedThisYear, equity, debt, gold, corpus, pctTarget,
+//            equityStress, corpusStress }], including a year-0 "today" row.
+export function projectRoadmap(plan, cur) {
+  const { months, stepup_pct, start_month, current_age, target_corpus } = plan
+  const years = Math.ceil(months / 12)
+  const eq  = growBucket(cur.equity, plan.sip_equity, plan.equity_return, stepup_pct, months)
+  const dbt = growBucket(cur.debt,   plan.sip_debt,   plan.debt_return,  stepup_pct, months)
+  const gld = growBucket(cur.gold,   plan.sip_gold,   plan.gold_return,  stepup_pct, months)
+  const eqS = growBucket(cur.equity, plan.sip_equity, plan.stress_equity, stepup_pct, months)
+
+  const rows = [{
+    year: 0, period: `Today (${addMonths(start_month, 0)})`, age: current_age,
+    sipEquity: 0, sipDebt: 0, sipGold: 0, sipTotal: 0, investedThisYear: 0,
+    equity: cur.equity, debt: cur.debt, gold: cur.gold,
+    corpus: cur.equity + cur.debt + cur.gold,
+    pctTarget: (cur.equity + cur.debt + cur.gold) / target_corpus * 100,
+    equityStress: cur.equity, corpusStress: cur.equity + cur.debt + cur.gold,
+  }]
+  for (let i = 0; i < years; i++) {
+    const equity = eq.yearEnd[i], debt = dbt.yearEnd[i], gold = gld.yearEnd[i]
+    const corpus = equity + debt + gold
+    const equityStress = eqS.yearEnd[i]
+    const corpusStress = equityStress + debt + gold
+    rows.push({
+      year: i + 1,
+      period: `${addMonths(start_month, i * 12)} – ${addMonths(start_month, (i + 1) * 12 - 1)}`,
+      age: current_age + i + 1,
+      sipEquity: eq.yearSip[i], sipDebt: dbt.yearSip[i], sipGold: gld.yearSip[i],
+      sipTotal: eq.yearSip[i] + dbt.yearSip[i] + gld.yearSip[i],
+      investedThisYear: eq.yearInvested[i] + dbt.yearInvested[i] + gld.yearInvested[i],
+      equity, debt, gold, corpus,
+      pctTarget: corpus / target_corpus * 100,
+      equityStress, corpusStress,
+    })
+  }
+  return rows
+}
+
+// Headline numbers for the Dashboard-style standings panel.
+export function computeStandings(plan, cur, roadmap) {
+  const goalCorpus = cur.equity + cur.debt + cur.gold
+  const last = roadmap[roadmap.length - 1]
+  const years = plan.months / 12
+  const targetTodayMoney = plan.target_corpus / Math.pow(1 + plan.inflation_pct / 100, years)
+  return {
+    goalCorpus,
+    progressPct: goalCorpus / plan.target_corpus * 100,
+    projectedBase: last.corpus,
+    projectedStress: last.corpusStress,
+    targetTodayMoney,
+    onTrackBase: last.corpus >= plan.target_corpus,
+    onTrackStress: last.corpusStress >= plan.target_corpus,
+    year1Sip: plan.sip_equity + plan.sip_debt + plan.sip_gold,
+  }
+}
+
+// Target vs current allocation, with 5-point drift tolerance (sheet rule).
+export function allocationRows(plan, cur) {
+  const total = cur.equity + cur.debt + cur.gold || 1
+  const targets = { equity: plan.target_equity_pct, debt: plan.target_debt_pct, gold: plan.target_gold_pct }
+  return GOAL_BUCKETS.map(b => {
+    const value = cur[b]
+    const currentPct = value / total * 100
+    const targetPct = targets[b]
+    const targetValue = plan.target_corpus * targetPct / 100
+    return {
+      bucket: b, label: BUCKET_META[b].label, color: BUCKET_META[b].color,
+      value, currentPct, targetPct,
+      targetValue, gap: targetValue - value,
+      onTrack: Math.abs(currentPct - targetPct) <= 5,
+    }
+  })
+}
+
+// Days until an FD / dated asset matures. amber ≤30, red if overdue.
+export function maturityStatus(dateStr) {
+  if (!dateStr) return null
+  const days = Math.ceil((new Date(dateStr) - new Date()) / 86400000)
+  return { days, tone: days < 0 ? 'red' : days <= 30 ? 'amber' : 'green' }
+}
+
+// ── Reference data (Instruments tab) ─────────────────────────────────────────
+export const INSTRUMENTS = [
+  { name: 'RBI Floating Rate Savings Bond', bucket: 'debt', rate: 8.05, postTax: 6.38, real: 1.18, verdict: 'Recommended', where: 'Agency banks (net banking / branch)', use: 'Lump sum from maturing FDs; buy by Oct 2027', watch: 'Rate resets every 6 months. Interest is paid out, so reinvest it.' },
+  { name: 'NSC (National Savings Certificate)', bucket: 'debt', rate: 7.70, postTax: 6.10, real: 0.90, verdict: 'Recommended', where: 'Post office', use: 'Monthly debt option until Oct 2029', watch: 'Locked for 5 years.' },
+  { name: 'Government bonds / state bonds (SDLs)', bucket: 'debt', rate: 7.40, postTax: 5.86, real: 0.66, verdict: 'Recommended', where: 'RBI Retail Direct or broker', use: "Lock today's high yields to 2033–34", watch: 'Price falls if you sell early while rates rise.' },
+  { name: 'AAA / PSU corporate bonds', bucket: 'debt', rate: 7.90, postTax: 6.26, real: 1.06, verdict: 'Optional', where: 'SEBI-registered online bond platforms', use: 'Small yield pickup over govt bonds', watch: 'Only AAA; avoid 11–13% offers.' },
+  { name: 'Small finance bank FD', bucket: 'debt', rate: 8.00, postTax: 6.34, real: 1.14, verdict: 'Optional', where: 'Bank app / FD platforms', use: 'Short ladder, parking money', watch: 'Never more than ₹5L in one bank.' },
+  { name: 'Arbitrage fund', bucket: 'debt', rate: 6.50, postTax: 5.69, real: 0.49, verdict: 'Recommended', where: 'MF app / AMC', use: 'Monthly ₹5k debt SIP', watch: 'Returns vary; can dip in calm markets.' },
+  { name: 'Post office RD', bucket: 'debt', rate: 6.70, postTax: 5.31, real: 0.11, verdict: 'Optional', where: 'Post office', use: 'Fixed monthly habit', watch: 'Lowest rate of the debt options.' },
+  { name: 'Gold ETF', bucket: 'gold', rate: 8.00, postTax: 7.00, real: 1.80, verdict: 'Recommended', where: 'Broker / demat', use: 'Monthly ₹3k gold', watch: 'Volatile; gold is up ~28% in a year.' },
+  { name: 'Gold fund-of-funds', bucket: 'gold', rate: 8.00, postTax: 7.00, real: 1.80, verdict: 'Optional', where: 'MF app / AMC', use: 'Gold SIP without a demat account', watch: 'Slightly higher cost than an ETF.' },
+  { name: 'Digital gold apps', bucket: 'avoid', rate: null, postTax: null, real: null, verdict: 'Avoid', where: '—', use: '—', watch: 'SEBI warning: no investor protection.' },
+]
+
+// Debt-pool restructuring targets (Debt plan tab).
+export const DEBT_PLAN = [
+  { name: 'RBI Floating Rate Savings Bond', amount: 300000, rate: 8.05, matures: '~Late 2033', projected: 557339, notes: 'Govt-backed. Rate resets every 6 months. No early exit.' },
+  { name: 'Government bonds / state bonds (SDLs)', amount: 250000, rate: 7.40, matures: '2033–34', projected: 442562, notes: 'Buy via RBI Retail Direct or broker. Hold to maturity.' },
+  { name: 'AAA / PSU corporate bonds', amount: 200000, rate: 7.90, matures: '2033–34', projected: 367453, notes: 'Only AAA via SEBI-registered bond platforms.' },
+  { name: 'Small finance bank FD (ladder)', amount: 94810, rate: 8.00, matures: '1–3 years', projected: 175487, notes: 'Keep under ₹5L per bank (deposit insurance limit).' },
+]
+
+// Action items (Start here tab).
+export const ACTION_PLAN = [
+  'Now: move ₹3,00,000 from FDs into a liquid fund or sweep-in FD as your emergency fund. Not part of the ₹1 Cr.',
+  'Monthly from Nov 2026: ₹28,000 equity MF SIPs, ₹4,000 direct stocks or Nifty 50 ETF, ₹5,000 arbitrage fund, ₹3,000 Gold ETF.',
+  'As each FD matures: follow the Debt plan. Never break an FD early.',
+  'Deadlines: buy the 7-year RBI Floating Rate Bond by Oct 2027 and 5-year NSCs by Oct 2029.',
+  'Gold: use a Gold ETF or Gold fund-of-funds only. Avoid digital gold apps.',
+  'RSUs: sell on vest, move proceeds into equity funds, log them in the Tracker.',
+  'From Nov 2032: start a glide path — route new money to debt, shift some equity to debt each half-year.',
+]
+
+// ── Seed from the sheet (Holdings tab) ───────────────────────────────────────
+// Posted through the normal API on first load so encryption is handled server
+// side. meta.bucket / meta.counts mirror the sheet's bucket + "counts?" columns.
+export const SEED_ASSETS = [
+  { kind: 'other', name: 'Equity: mutual funds + stocks', current_value: 630707, monthly_contribution: 27000, expected_return: 11, meta: { bucket: 'equity', counts: true, note: '₹22k SIP + direct stocks' } },
+  { kind: 'fd',    name: 'Debt: FDs (after emergency carve-out)', current_value: 1144810, monthly_contribution: 12000, expected_return: 6.5, meta: { bucket: 'debt', counts: true, note: 'Minus ₹3L emergency fund. See Debt plan.' } },
+  { kind: 'gold',  name: 'Gold: ETF / gold fund', current_value: 12000, monthly_contribution: 6000, expected_return: 8, meta: { bucket: 'gold', counts: true } },
+  { kind: 'cash',  name: 'Emergency fund: liquid / sweep FD', current_value: 0, meta: { bucket: 'emergency', counts: false, note: '6 months of expenses. Do not invest.' } },
+  { kind: 'cash',  name: 'Bank balance', current_value: 66176, meta: { bucket: 'cash', counts: false, note: 'Day-to-day buffer' } },
+  { kind: 'epf',   name: 'EPF', current_value: 320033, meta: { bucket: 'retirement', counts: false } },
+  { kind: 'ppf',   name: 'PPF', current_value: 657349, meta: { bucket: 'retirement', counts: false } },
+  { kind: 'nps',   name: 'NPS', current_value: 37217, meta: { bucket: 'retirement', counts: false } },
+  { kind: 'rsu',   name: 'Vested RSUs not yet sold', current_value: 240000, meta: { bucket: 'equity', counts: false, note: 'Sell on vest, then add proceeds to Equity' } },
+]

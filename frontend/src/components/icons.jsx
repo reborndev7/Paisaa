@@ -52,6 +52,13 @@ export const Icon = {
       <path d="M14 7h6v6" />
     </svg>
   ),
+  wealth: ({ size, color, strokeWidth } = {}) => (
+    <svg {...baseProps(size, color, strokeWidth)}>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="5" />
+      <circle cx="12" cy="12" r="1.3" />
+    </svg>
+  ),
   trends: ({ size, color, strokeWidth } = {}) => (
     <svg {...baseProps(size, color, strokeWidth)}>
       <path d="M3 3v18h18" />

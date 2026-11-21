@@ -34,6 +34,37 @@ const snapshotSchema = z.object({
   breakdown: z.record(z.number()),
 })
 
+// Goal plan: the "₹1 Cr by 35" style target + SIP split + return assumptions.
+// Projections (roadmap, standings, allocation drift) are computed client-side
+// from this config + the holdings list, so the server just stores the config.
+const planSchema = z.object({
+  goal_name:        z.string().min(1).max(120).trim(),
+  target_corpus:    z.number().positive(),
+  start_month:      z.string().regex(/^\d{4}-\d{2}$/),      // YYYY-MM, plan month 1
+  months:           z.number().int().min(1).max(600),
+  current_age:      z.number().int().min(10).max(90),
+  goal_age:         z.number().int().min(11).max(100),
+  stepup_pct:       z.number().min(0).max(100),
+  inflation_pct:    z.number().min(0).max(20),
+  equity_return:    z.number().min(-20).max(40),
+  debt_return:      z.number().min(-20).max(40),
+  gold_return:      z.number().min(-20).max(40),
+  stress_equity:    z.number().min(-20).max(40),
+  sip_equity:       z.number().nonnegative(),
+  sip_debt:         z.number().nonnegative(),
+  sip_gold:         z.number().nonnegative(),
+  target_equity_pct: z.number().min(0).max(100),
+  target_debt_pct:   z.number().min(0).max(100),
+  target_gold_pct:   z.number().min(0).max(100),
+})
+const PLAN_DEFAULTS = {
+  goal_name: '₹1 Crore by 35', target_corpus: 10000000, start_month: '2026-11', months: 96,
+  current_age: 27, goal_age: 35, stepup_pct: 10, inflation_pct: 5.2,
+  equity_return: 11, debt_return: 6.5, gold_return: 8, stress_equity: 9,
+  sip_equity: 27000, sip_debt: 12000, sip_gold: 6000,
+  target_equity_pct: 60, target_debt_pct: 30, target_gold_pct: 10,
+}
+
 const row = (req, r) => {
   req.crypto.decryptRows([r], ['name'])
   return { ...r, meta: r.meta ? JSON.parse(r.meta) : null }
@@ -88,6 +119,17 @@ export function wealthRouter() {
 
   r.put('/fire', sanitizeBody, validate(fireSchema), (req, res) => {
     req.db.prepare(`INSERT INTO user_settings (key, value) VALUES ('fire', ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(JSON.stringify(req.body))
+    res.json({ ok: true })
+  })
+
+  r.get('/plan', (req, res) => {
+    const s = req.db.prepare(`SELECT value FROM user_settings WHERE key = 'goal_plan'`).get()
+    res.json({ ...PLAN_DEFAULTS, ...(s ? JSON.parse(s.value) : {}) })
+  })
+
+  r.put('/plan', sanitizeBody, validate(planSchema), (req, res) => {
+    req.db.prepare(`INSERT INTO user_settings (key, value) VALUES ('goal_plan', ?)
       ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(JSON.stringify(req.body))
     res.json({ ok: true })
   })
