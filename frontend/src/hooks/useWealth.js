@@ -3,7 +3,7 @@ import { get, post, put, del } from '../api/client.js'
 import { toast } from './useToast.js'
 import {
   bucketTotals, projectRoadmap, computeStandings, allocationRows,
-  SEED_ASSETS,
+  SEED_ASSETS, DEBT_SEED,
 } from '../utils/wealth.js'
 
 export function useWealth() {
@@ -74,6 +74,14 @@ export function useWealth() {
     await put('/wealth/plan', body); setPlan(body); toast('Plan saved', 'success')
   }
 
+  // Insert the known FD/debt locations in one go (Debt & FDs empty-state CTA).
+  const prefillDebt = async () => {
+    try {
+      for (const body of DEBT_SEED) await post('/wealth/assets', body)
+      await load(); toast('Pre-filled your FDs', 'success')
+    } catch (e) { toast(e.message || 'Prefill failed', 'error') }
+  }
+
   const saveSnapshot = async () => {
     const t = bucketTotals(assets)
     await post('/wealth/snapshot', { total: t.netWorth, breakdown: t.byBucket })
@@ -116,6 +124,6 @@ export function useWealth() {
   return {
     assets: assetsLive, plan, history, loading, seeding, bankBal, ledgerInv,
     totals, roadmap, standings, allocation,
-    reload: load, addAsset, editAsset, deleteAsset, savePlan, saveSnapshot, seedFromSheet,
+    reload: load, addAsset, editAsset, deleteAsset, savePlan, saveSnapshot, seedFromSheet, prefillDebt,
   }
 }
