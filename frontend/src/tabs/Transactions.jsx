@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react'
 import { useExpenses } from '../hooks/useExpenses.js'
 import { ExpenseTable } from '../components/expenses/ExpenseTable.jsx'
 import { AddExpenseModal } from '../components/expenses/AddExpenseModal.jsx'
+import { SelfTransferModal } from '../components/expenses/SelfTransferModal.jsx'
 import { AmountInput } from '../components/AmountInput.jsx'
 import { get, post, put, del } from '../api/client.js'
 import { fmtINR, fmtINRCompact, fmtDate, fmtMonthKey, monthKeyNow } from '../utils/formatters.js'
@@ -327,12 +328,20 @@ export default function Transactions() {
   const deleteIncome = async (id)   => { await del(`/income/${id}`); refreshAfterIncomeChange() }
 
   const openExpAdd    = () => { setEditing(null); setExpModal(true) }
+  // Each ledger row type has its own table, so edit/delete must go to its own
+  // endpoint — a self-transfer id is NOT an expense id.
+  const [stEditing, setStEditing] = useState(null)
   const openExpEdit   = (row) => {
     if (row.row_type === 'income') { setIncEditing(row); setIncModal(true); return }
+    if (row.row_type === 'self_transfer') { setStEditing(row); return }
     setEditing(row); setExpModal(true)
   }
   const openIncAdd    = () => { setIncEditing(null); setIncModal(true) }
-  const handleRowDelete = (id, row) => (row?.row_type === 'income' ? deleteIncome(id) : deleteExpense(id))
+  const handleRowDelete = async (id, row) => {
+    if (row?.row_type === 'income') return deleteIncome(id)
+    if (row?.row_type === 'self_transfer') { await del(`/self-transfers/${id}`); reloadExpenses(); return }
+    return deleteExpense(id)
+  }
   const handleExpSave = async (body) => {
     if (editing) await updateExpense(editing.id, body)
     else await addExpense(body)
@@ -462,6 +471,8 @@ export default function Transactions() {
       {bp.isMobile && <AddPills floating />}
 
       {/* Modals */}
+      <SelfTransferModal open={!!stEditing} initial={stEditing} onClose={() => setStEditing(null)}
+        onSaved={() => { setStEditing(null); reloadExpenses() }} />
       <AddExpenseModal open={expModalOpen} onClose={() => setExpModal(false)} onSave={handleExpSave} initial={editing} />
       <IncomeModal open={incModal} onClose={() => setIncModal(false)}
         onSave={incEditing
