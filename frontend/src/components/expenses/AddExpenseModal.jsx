@@ -150,7 +150,20 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
           placeholder="e.g. Swiggy lunch order"
           suggestions={descSuggestions}
           onChange={e => { set('description', e.target.value); fetchDescSuggestions(e.target.value) }}
-          onSelect={s => { set('description', s); setDescSuggestions([]) }}
+          onSelect={async s => {
+            set('description', s); setDescSuggestions([])
+            // Prefill last amount / category / payment mode for this merchant.
+            try {
+              const last = await get('/expenses/last', { description: s })
+              if (last) setForm(f => ({
+                ...f,
+                description: s,
+                amount: String(last.amount),
+                category: last.category || f.category,
+                payment_mode: last.payment_mode || f.payment_mode,
+              }))
+            } catch { /* ignore */ }
+          }}
         />
       </FormField>
 
