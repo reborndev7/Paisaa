@@ -12,6 +12,8 @@ export const fmtINRCompact = (n) => {
   return `₹${Math.round(n)}`
 }
 
+export const fmtUSD = (n) => `$${Number(n ?? 0).toFixed(2)}`
+
 export const fmtPct = (n) => `${(n ?? 0).toFixed(1)}%`
 
 export const fmtDate = (d) => dayjs(d).format('DD MMM YYYY')

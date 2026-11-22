@@ -5,13 +5,14 @@ import { toast } from './useToast.js'
 export function useInvestments() {
   const [mf, setMf]         = useState([])
   const [stocks, setStocks] = useState([])
+  const [rsu, setRsu]       = useState([])
   const [loading, setLoading] = useState(true)
 
   const load = async () => {
     setLoading(true)
     try {
-      const [m, s] = await Promise.all([get('/investments/mf'), get('/investments/stocks')])
-      setMf(m); setStocks(s)
+      const [m, s, u] = await Promise.all([get('/investments/mf'), get('/investments/stocks'), get('/investments/rsu').catch(() => [])])
+      setMf(m); setStocks(s); setRsu(u)
     } catch (e) {
       toast(e.message, 'error')
     } finally {
@@ -91,8 +92,20 @@ export function useInvestments() {
              retPct: invested > 0 ? ((total - invested) / invested * 100) : 0 }
   }
 
+  // ─── RSUs (US-listed vest lots, valued in ₹ at live USD/INR) ─────────────
+  const addRsu = async (body) => { await post('/investments/rsu', body); toast('RSU vest added', 'success'); load() }
+  const editRsu = async (id, body) => { await put(`/investments/rsu/${id}`, body); toast('RSU vest updated', 'success'); load() }
+  const deleteRsu = async (id) => { await del(`/investments/rsu/${id}`); toast('RSU vest removed', 'success'); load() }
+  const refreshRsu = async () => {
+    try {
+      const r = await post('/investments/rsu/refresh', {})
+      toast(`RSU prices updated${r.fx ? ` · $1 = ₹${r.fx.toFixed(2)}` : ''}`, 'success'); load()
+    } catch (e) { toast(e.message || 'Could not refresh RSU prices', 'error') }
+  }
+
   return {
-    mf, stocks, loading, reload: load,
+    mf, stocks, rsu, loading, reload: load,
+    addRsu, editRsu, deleteRsu, refreshRsu,
     addStock, editStock, deleteStock, tradeStock, refreshPrices,
     addMf, editMf, deleteMf, tradeMf, refreshNavs,
     portfolioTotals,

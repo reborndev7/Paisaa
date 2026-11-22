@@ -121,6 +121,24 @@ CREATE TABLE IF NOT EXISTS stock_transactions (
   notes         TEXT
 );
 
+-- RSU vest lots (US-listed, priced in USD). One row per vest so each lot keeps
+-- its own cost basis: vest price × USD/INR on the vest date. Current value uses
+-- the live price × live USD/INR, refreshed from Yahoo via the Python service.
+CREATE TABLE IF NOT EXISTS rsu_holdings (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  symbol            TEXT    NOT NULL,
+  quantity          REAL    NOT NULL CHECK(quantity > 0),
+  vest_price        REAL    NOT NULL CHECK(vest_price > 0),   -- USD per share
+  vest_date         TEXT    NOT NULL,
+  vest_fx           REAL    NOT NULL CHECK(vest_fx > 0),      -- USD/INR on vest date
+  current_price     REAL,                                     -- USD
+  prev_close        REAL,                                     -- USD
+  fx_rate           REAL,                                     -- live USD/INR
+  last_price_fetched TEXT,
+  notes             TEXT,
+  created_at        TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS ai_reports (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   month_key     TEXT    NOT NULL,
