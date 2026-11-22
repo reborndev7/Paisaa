@@ -2,7 +2,7 @@ from __future__ import annotations
 import asyncio
 from typing import Optional
 from fastapi import APIRouter, HTTPException
-from models.schemas import StockRefreshRequest
+from models.schemas import StockRefreshRequest, UsQuoteRequest
 from services import stock_prices
 
 router = APIRouter(prefix='/investments', tags=['investments'])
@@ -95,3 +95,37 @@ async def stock_sparkline(symbol: str, days: int = 3, company: str = ''):
             pass
 
     raise HTTPException(status_code=404, detail=f'No price history for {symbol}')
+
+
+# ─── US-listed stocks (RSUs) ─────────────────────────────────────────────────
+@router.post('/us-quotes')
+async def us_quotes(req: UsQuoteRequest):
+    """Latest price per ticker plus the live USD/INR rate to value it in ₹."""
+    prices = await asyncio.to_thread(stock_prices.fetch_us_quotes, req.symbols)
+    fx = await asyncio.to_thread(stock_prices.usd_inr)
+    return {'prices': prices, 'fx': fx}
+
+
+@router.get('/fx/usdinr')
+async def usdinr_on(date: str):
+    """USD/INR on a given date (vest-date cost basis for RSUs)."""
+    import re
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', date):
+        raise HTTPException(status_code=400, detail='date must be YYYY-MM-DD')
+    rate = await asyncio.to_thread(stock_prices.usd_inr_on, date)
+    if rate is None:
+        raise HTTPException(status_code=404, detail=f'No USD/INR rate for {date}')
+    return {'date': date, 'rate': rate}
+
+
+@router.get('/sparkline/us/{symbol}')
+async def us_sparkline(symbol: str, days: int = 3):
+    days = min(max(days, 1), 14)
+    try:
+        hist = await asyncio.to_thread(_fetch_history, symbol.upper(), days + 4)
+        closes = [round(float(v), 2) for v in hist['Close'].dropna().tolist()] if not hist.empty else []
+    except Exception:
+        closes = []
+    if not closes:
+        raise HTTPException(status_code=404, detail=f'No price history for {symbol}')
+    return {'symbol': symbol.upper(), 'prices': closes}

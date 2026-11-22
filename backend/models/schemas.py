@@ -24,3 +24,7 @@ class StockRefreshRequest(BaseModel):
     symbols: List[constr(pattern=r'^[A-Z]{1,20}$')]
 
 
+
+
+class UsQuoteRequest(BaseModel):
+    symbols: List[constr(pattern=r'^[A-Z][A-Z.\-]{0,11}$')]

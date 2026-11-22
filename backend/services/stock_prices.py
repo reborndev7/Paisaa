@@ -41,3 +41,40 @@ def fetch_prices(symbols: list[str]) -> dict[str, dict | None]:
                 continue
         out[sym] = result
     return out
+
+
+# ── US-listed tickers (RSUs) ────────────────────────────────────────────────
+# No exchange suffix and no Indian market-hours gate: NASDAQ trades overnight
+# IST, and the last traded price is what an RSU is worth right now.
+
+def _quote(yahoo_ticker: str) -> dict | None:
+    try:
+        fast = yf.Ticker(yahoo_ticker).fast_info
+        price = float(fast.last_price) if fast.last_price else None
+        try:
+            prev = float(fast.previous_close) if fast.previous_close else None
+        except Exception:
+            prev = None
+        if price:
+            return {'price': round(price, 4), 'prev_close': round(prev, 4) if prev else None}
+    except Exception:
+        pass
+    return None
+
+
+def fetch_us_quotes(symbols: list[str]) -> dict[str, dict | None]:
+    return {sym: _quote(sym) for sym in symbols}
+
+
+def usd_inr() -> dict | None:
+    return _quote('USDINR=X')
+
+
+def usd_inr_on(day: str) -> float | None:
+    """USD/INR close on `day` (YYYY-MM-DD), or the last close before it
+    (weekends / holidays). Used to value an RSU vest in rupees."""
+    start = datetime.strptime(day, '%Y-%m-%d') - timedelta(days=7)
+    end   = datetime.strptime(day, '%Y-%m-%d') + timedelta(days=1)
+    hist = yf.Ticker('USDINR=X').history(start=start.strftime('%Y-%m-%d'), end=end.strftime('%Y-%m-%d'), interval='1d')
+    closes = hist['Close'].dropna() if not hist.empty else []
+    return round(float(closes.iloc[-1]), 4) if len(closes) else None

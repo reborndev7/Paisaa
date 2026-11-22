@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import { z } from 'zod'
 import { validate, stockSchema } from '../middleware/validate.js'
 import { sanitizeBody } from '../middleware/security.js'
 
@@ -600,6 +601,111 @@ export function investmentsRouter() {
     }
     return null
   }
+
+  // ─── RSUs (US-listed vest lots) ─────────────────────────────────────────────
+  // Stored in USD; every ₹ figure is derived: invested = qty × vest price ×
+  // USD/INR on the vest date, value = qty × live price × live USD/INR.
+  const rsuSchema = z.object({
+    symbol:     z.string().trim().toUpperCase().regex(/^[A-Z][A-Z.\-]{0,11}$/, 'ticker like ENPH'),
+    quantity:   z.number().positive(),
+    vest_price: z.number().positive(),
+    vest_date:  z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    notes:      z.string().max(200).nullable().optional(),
+  })
+
+  const pyJson = async (path, init) => {
+    const r = await fetch(`${PY()}${path}`, { ...init, headers: { 'Content-Type': 'application/json', ...internalHeaders(), ...(init?.headers || {}) }, signal: AbortSignal.timeout(30_000) })
+    if (!r.ok) throw new Error(`price service ${r.status}`)
+    return r.json()
+  }
+  const quotes = (symbols) => pyJson('/investments/us-quotes', { method: 'POST', body: JSON.stringify({ symbols }) })
+
+  // USD/INR on the vest date; falls back to today's rate if history is missing.
+  async function vestFx(date) {
+    try { return (await pyJson(`/investments/fx/usdinr?date=${date}`)).rate }
+    catch { return (await quotes([])).fx?.price }
+  }
+
+  const rsuView = (x) => {
+    const invested = x.quantity * x.vest_price * x.vest_fx
+    const value    = x.current_price != null && x.fx_rate ? x.quantity * x.current_price * x.fx_rate : null
+    const prevVal  = x.prev_close != null && x.fx_rate ? x.quantity * x.prev_close * x.fx_rate : null
+    return {
+      ...x,
+      notes: x.notes ? (x.__crypto?.decrypt(x.notes) ?? null) : null,
+      __crypto: undefined,
+      avg_buy_price: x.vest_price,
+      invested_amt:  invested,
+      current_value: value,
+      pnl:     value != null ? value - invested : null,
+      pnl_pct: value != null && invested > 0 ? Math.round((value - invested) / invested * 1000) / 10 : null,
+      day_change: value != null && prevVal != null ? value - prevVal : null,
+    }
+  }
+  const listRsu = (req) => req.db.prepare('SELECT * FROM rsu_holdings ORDER BY vest_date DESC, id DESC').all()
+    .map(x => rsuView({ ...x, __crypto: req.crypto }))
+
+  // Pull live prices + FX for every RSU ticker and stamp all lots.
+  async function refreshRsu(db, symbols) {
+    if (!symbols.length) return { updated: 0 }
+    const q = await quotes(symbols)
+    const fx = q.fx?.price ?? null
+    const upd = db.prepare(`UPDATE rsu_holdings SET current_price = @price, prev_close = @prev,
+      fx_rate = COALESCE(@fx, fx_rate), last_price_fetched = datetime('now') WHERE symbol = @symbol`)
+    let updated = 0
+    db.transaction(() => {
+      for (const [symbol, info] of Object.entries(q.prices || {})) {
+        if (!info?.price) continue
+        upd.run({ symbol, price: info.price, prev: info.prev_close ?? null, fx }); updated++
+      }
+    })()
+    return { updated, fx }
+  }
+
+  r.get('/rsu', (req, res) => res.json(listRsu(req)))
+
+  r.post('/rsu', sanitizeBody, validate(rsuSchema), async (req, res) => {
+    const b = req.body
+    try {
+      const fx = await vestFx(b.vest_date)
+      if (!fx) return res.status(502).json({ error: 'Could not get the USD/INR rate for that date' })
+      const info = req.db.prepare(`INSERT INTO rsu_holdings (symbol, quantity, vest_price, vest_date, vest_fx, notes)
+        VALUES (?, ?, ?, ?, ?, ?)`).run(b.symbol, b.quantity, b.vest_price, b.vest_date, fx, b.notes ? req.crypto.encrypt(b.notes) : null)
+      await refreshRsu(req.db, [b.symbol]).catch(() => {})
+      res.status(201).json({ id: info.lastInsertRowid, vest_fx: fx })
+    } catch (e) { res.status(502).json({ error: e.message }) }
+  })
+
+  r.put('/rsu/:id', sanitizeBody, validate(rsuSchema), async (req, res) => {
+    const b = req.body
+    const row = req.db.prepare('SELECT * FROM rsu_holdings WHERE id = ?').get(req.params.id)
+    if (!row) return res.status(404).json({ error: 'RSU lot not found' })
+    try {
+      // Re-price the cost basis only when the vest date changes.
+      const fx = b.vest_date === row.vest_date ? row.vest_fx : await vestFx(b.vest_date)
+      req.db.prepare(`UPDATE rsu_holdings SET symbol=?, quantity=?, vest_price=?, vest_date=?, vest_fx=?, notes=? WHERE id=?`)
+        .run(b.symbol, b.quantity, b.vest_price, b.vest_date, fx, b.notes ? req.crypto.encrypt(b.notes) : null, row.id)
+      if (b.symbol !== row.symbol) await refreshRsu(req.db, [b.symbol]).catch(() => {})
+      res.json({ ok: true })
+    } catch (e) { res.status(502).json({ error: e.message }) }
+  })
+
+  r.delete('/rsu/:id', (req, res) => {
+    req.db.prepare('DELETE FROM rsu_holdings WHERE id = ?').run(req.params.id)
+    res.json({ ok: true })
+  })
+
+  r.post('/rsu/refresh', async (req, res) => {
+    const symbols = req.db.prepare('SELECT DISTINCT symbol FROM rsu_holdings').all().map(x => x.symbol)
+    try { res.json({ ok: true, ...(await refreshRsu(req.db, symbols)) }) }
+    catch (e) { res.status(502).json({ error: e.message }) }
+  })
+
+  r.get('/sparkline/rsu/:symbol', async (req, res) => {
+    const days = Math.min(Math.max(parseInt(req.query.days) || 3, 1), 14)
+    try { res.json(await pyJson(`/investments/sparkline/us/${encodeURIComponent(req.params.symbol)}?days=${days}`)) }
+    catch (e) { res.status(502).json({ error: e.message }) }
+  })
 
   // Stock sparkline — proxied through Python/yfinance
   r.get('/sparkline/stock/:symbol', async (req, res) => {

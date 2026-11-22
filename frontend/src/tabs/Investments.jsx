@@ -5,12 +5,13 @@ import { MFHoldingsTable } from '../components/investments/MFHoldingsTable.jsx'
 import { StocksTable } from '../components/investments/StocksTable.jsx'
 import { AddStockModal } from '../components/investments/AddStockModal.jsx'
 import { AddMfModal } from '../components/investments/AddMfModal.jsx'
+import { RsuModal } from '../components/investments/RsuModal.jsx'
 import { GrowwImportModal } from '../components/investments/GrowwImportModal.jsx'
 import { AssetModal } from '../components/wealth/AssetModal.jsx'
 import { DebtHoldingModal } from '../components/wealth/DebtHoldingModal.jsx'
 import { DebtFds, HoldingSummary } from '../components/wealth/DebtView.jsx'
 import { SubTabs, Btn, Card, EmptyState, PInput } from '../components/ui.jsx'
-import { fmtINR, fmtINRCompact, fmtPct, fmtDate } from '../utils/formatters.js'
+import { fmtINR, fmtINRCompact, fmtPct, fmtDate, fmtUSD } from '../utils/formatters.js'
 import { Icon } from '../components/icons.jsx'
 import { PageHero, StatCards, SectionHeader } from '../components/PageHero.jsx'
 import { InvestmentsSkeleton } from '../components/Skeletons.jsx'
@@ -102,7 +103,7 @@ const ASSET_SUBS = {
     preset: { kind: 'cash', bucket: 'cash', counts: false },
   },
 }
-const SUBS = ['Mutual Funds', 'Stocks', 'Debt & FDs', ...Object.keys(ASSET_SUBS)]
+const SUBS = ['Mutual Funds', 'Stocks', 'RSUs', 'Debt & FDs', ...Object.keys(ASSET_SUBS)]
 
 export default function Investments() {
   const [sub, setSub]               = useState('Mutual Funds')
@@ -113,9 +114,11 @@ export default function Investments() {
   const [navRefreshing, setNavRefreshing] = useState(false)
   const [assetModal, setAssetModal] = useState(null)   // null | {} new | asset edit
   const [debtModal, setDebtModal]   = useState(null)
+  const [rsuModal, setRsuModal]     = useState(null)   // null | {} new | lot edit
 
   const {
-    mf, stocks, loading, reload,
+    mf, stocks, rsu, loading, reload,
+    addRsu, editRsu, deleteRsu, refreshRsu,
     addStock: saveStock, refreshPrices,
     addMf: saveMf, refreshNavs,
     portfolioTotals,
@@ -123,31 +126,34 @@ export default function Investments() {
   const w = useWealth()
 
   // Wealth holdings minus the synthetic MF/stock rows (shown in their own tabs).
-  const other = w.assets.filter(a => !['mf', 'stocks'].includes(a.meta?.auto))
+  const other = w.assets.filter(a => !['mf', 'stocks', 'rsu'].includes(a.meta?.auto))
+  const rsuTotal = rsu.reduce((s, r) => s + (r.current_value ?? r.invested_amt ?? 0), 0)
   const totals = portfolioTotals()
   const totalPnl = totals.total - totals.invested
   const pnlPct = totals.invested > 0 ? ((totalPnl / totals.invested) * 100) : 0
   const otherTotal = other.reduce((s, a) => s + fdCurrentValue(a), 0)
-  const grandTotal = totals.total + otherTotal
+  const grandTotal = totals.total + rsuTotal + otherTotal
 
 
   // Every subtab shares one layout: header (with its actions) → summary → content.
   const sumOf = (rows, cur, inv) => ({ current: rows.reduce((s, r) => s + (cur(r) || 0), 0), invested: rows.reduce((s, r) => s + (inv(r) || 0), 0), count: rows.length })
   const summary = sub === 'Mutual Funds' ? { ...sumOf(mf, r => r.current_value, r => r.invested_amt), countLabel: 'Funds' }
     : sub === 'Stocks' ? { ...sumOf(stocks, r => r.current_value, r => r.invested_amt), countLabel: 'Stocks' }
+    : sub === 'RSUs' ? { ...sumOf(rsu, r => r.current_value ?? r.invested_amt, r => r.invested_amt), countLabel: 'Vests' }
     : sub === 'Debt & FDs' ? { ...sumOf(other.filter(a => bucketOf(a) === 'debt'), fdCurrentValue, a => a.invested ?? fdCurrentValue(a)), countLabel: 'Locations' }
     : { ...sumOf(other.filter(ASSET_SUBS[sub].filter), fdCurrentValue, a => a.invested ?? fdCurrentValue(a)), countLabel: 'Holdings' }
 
   const TAB_HEAD = {
     'Mutual Funds': { eyebrow: 'Mutual funds', title: 'Your mutual funds' },
     'Stocks':       { eyebrow: 'Stocks',       title: 'Your stocks' },
+    'RSUs':         { eyebrow: 'RSUs',         title: 'Your vested RSUs' },
     'Debt & FDs':   { eyebrow: 'Debt & FDs',   title: 'Your debt, by location' },
     'Commodities':  { eyebrow: 'Commodities',  title: 'Your commodities' },
     'Retirement':   { eyebrow: 'Retirement',   title: 'Your retirement savings' },
     'Other':        { eyebrow: 'Other',        title: 'Cash, RSUs and the rest' },
   }
-  const addLabel = { 'Mutual Funds': 'Add fund', 'Stocks': 'Add stock', 'Debt & FDs': 'Add FD / bond', 'Commodities': 'Add commodity', 'Retirement': 'Add retirement', 'Other': 'Add holding' }
-  const onAdd = { 'Mutual Funds': () => setAddMf(true), 'Stocks': () => setAddStock(true), 'Debt & FDs': () => setDebtModal({}) }[sub] ?? (() => setAssetModal({}))
+  const addLabel = { 'Mutual Funds': 'Add fund', 'Stocks': 'Add stock', 'RSUs': 'Add vest', 'Debt & FDs': 'Add FD / bond', 'Commodities': 'Add commodity', 'Retirement': 'Add retirement', 'Other': 'Add holding' }
+  const onAdd = { 'Mutual Funds': () => setAddMf(true), 'Stocks': () => setAddStock(true), 'RSUs': () => setRsuModal({}), 'Debt & FDs': () => setDebtModal({}) }[sub] ?? (() => setAssetModal({}))
   const tabActions = (
     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
       {sub === 'Mutual Funds' && <>
@@ -155,6 +161,7 @@ export default function Investments() {
         <Btn size="sm" variant="ghost" onClick={async () => { setNavRefreshing(true); await refreshNavs(); setNavRefreshing(false) }} disabled={navRefreshing}>{navRefreshing ? 'Refreshing…' : 'Refresh NAVs'}</Btn>
       </>}
       {sub === 'Stocks' && <Btn size="sm" variant="ghost" onClick={async () => { setRefreshing(true); await refreshPrices(); setRefreshing(false) }} disabled={refreshing}>{refreshing ? 'Refreshing…' : 'Live prices'}</Btn>}
+      {sub === 'RSUs' && <Btn size="sm" variant="ghost" onClick={async () => { setRefreshing(true); await refreshRsu(); setRefreshing(false) }} disabled={refreshing}>{refreshing ? 'Refreshing…' : 'Live prices'}</Btn>}
       <Btn size="sm" onClick={onAdd}><Icon.plus size={13} /> {addLabel[sub]}</Btn>
     </div>
   )
@@ -186,6 +193,18 @@ export default function Investments() {
         <div style={{ marginBottom: 16 }}><HoldingSummary {...summary} /></div>
         {sub === 'Mutual Funds' && (loading ? <InvestmentsSkeleton rows={5} /> : <MFHoldingsTable holdings={mf} />)}
         {sub === 'Stocks'       && (loading ? <InvestmentsSkeleton rows={5} /> : <StocksTable stocks={stocks} />)}
+        {sub === 'RSUs'         && (loading ? <InvestmentsSkeleton rows={3} /> : (
+          // Same table as stocks; per-share prices in USD, totals in ₹.
+          <StocksTable
+            stocks={rsu.map(r => ({ ...r, company_name: `${r.symbol} · RSU`, subline: `Vested ${fmtDate(r.vest_date)}` }))}
+            unitFmt={fmtUSD} unitHead="Current $"
+            sparkUrl={r => `/investments/sparkline/rsu/${encodeURIComponent(r.symbol)}`}
+            chartUrl={r => `https://finance.yahoo.com/chart/${encodeURIComponent(r.symbol)}`}
+            empty="No RSUs yet — click Add vest and enter the ticker, quantity and vesting price."
+            onEdit={setRsuModal}
+            onDelete={r => deleteRsu(r.id)}
+          />
+        ))}
         {sub === 'Debt & FDs'   && <DebtFds assets={other} onAdd={() => setDebtModal({})} onEdit={setDebtModal} onDelete={w.deleteAsset} />}
         {sub === 'Retirement'   && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -208,6 +227,8 @@ export default function Investments() {
         onClose={() => setAssetModal(null)}
         onSave={saveAsset}
       />
+      <RsuModal open={rsuModal != null} lot={rsuModal?.id ? rsuModal : null} onClose={() => setRsuModal(null)}
+        onSave={body => (rsuModal?.id ? editRsu(rsuModal.id, body) : addRsu(body))} />
       <DebtHoldingModal
         open={debtModal != null}
         asset={debtModal?.id ? debtModal : null}

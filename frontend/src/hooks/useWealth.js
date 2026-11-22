@@ -20,12 +20,13 @@ export function useWealth() {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [a, p, h, bb, mf, st, settings] = await Promise.all([
+      const [a, p, h, bb, mf, st, settings, rsu] = await Promise.all([
         get('/wealth/assets'), get('/wealth/plan'), get('/wealth/history'),
         get('/wealth/bank-balance').catch(() => null),
         get('/investments/mf').catch(() => []),
         get('/investments/stocks').catch(() => []),
         get('/settings').catch(() => ({})),
+        get('/investments/rsu').catch(() => []),
       ])
       // The old manual "Equity" lump double-counts real MF + Stocks; remove it.
       const lump = a.find(x => x.name === LEGACY_EQUITY_NAME)
@@ -35,7 +36,7 @@ export function useWealth() {
       }
       setAssets(lump ? a.filter(x => x.id !== lump.id) : a)
       setPlan(p); setHistory(h); setBankBal(bb)
-      setMarket({ mf, stocks: st })
+      setMarket({ mf, stocks: st, rsu })
       setNpsMonthly(Number(settings?.nps_monthly) || 0)
       return { a, p }
     } catch (e) {
@@ -88,6 +89,12 @@ export function useWealth() {
       const mfVal = sum(market.mf, 'current_value'), mfInv = sum(market.mf, 'invested_amt')
       const stVal = sum(market.stocks, 'current_value'), stInv = sum(market.stocks, 'invested_amt')
       if (market.mf.length) out = [...out, { id: 'auto-mf', kind: 'other', name: 'Mutual funds', invested: mfInv, current_value: mfVal, meta: { bucket: 'equity', counts: true, auto: 'mf', note: `${market.mf.length} funds · Holdings tab` } }]
+      // Real RSU vest lots supersede any manually entered RSU value.
+      if (market.rsu?.length) {
+        out = out.filter(a => a.kind !== 'rsu')
+        const rVal = sum(market.rsu.map(r => ({ v: r.current_value ?? r.invested_amt })), 'v'), rInv = sum(market.rsu, 'invested_amt')
+        out = [...out, { id: 'auto-rsu', kind: 'rsu', name: 'RSUs', invested: rInv, current_value: rVal, meta: { bucket: 'equity', counts: false, auto: 'rsu', note: `${market.rsu.length} vests · sell on vest, reinvest in equity funds` } }]
+      }
       if (market.stocks.length) out = [...out, { id: 'auto-stocks', kind: 'other', name: 'Stocks', invested: stInv, current_value: stVal, meta: { bucket: 'equity', counts: true, auto: 'stocks', note: `${market.stocks.length} stocks · Holdings tab` } }]
     }
     return out
