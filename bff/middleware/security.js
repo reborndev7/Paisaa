@@ -37,7 +37,7 @@ export const helmetConfig = helmet({
 
 export const apiLimiter = rateLimit({
   windowMs:        15 * 60 * 1000,
-  max:             parseInt(process.env.RATE_LIMIT_MAX ?? '300', 10),
+  max:             parseInt(process.env.RATE_LIMIT_MAX ?? '3000', 10),
   standardHeaders: true,
   legacyHeaders:   false,
   message:         { error: 'Too many requests' },
