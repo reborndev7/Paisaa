@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { z } from 'zod'
+import { bestScheme, schemeTable } from '../services/investRouting.js'
 import { validate, stockSchema } from '../middleware/validate.js'
 import { sanitizeBody } from '../middleware/security.js'
 
@@ -538,10 +539,8 @@ export function investmentsRouter() {
       return res.status(502).json({ error: `mfapi.in fetch failed: ${e.message}` })
     }
 
-    // Build a normalised lookup
-    const norm = s => (s || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
-    const byName = new Map()
-    for (const s of schemeIndex) byName.set(norm(s.schemeName), s.schemeCode)
+    // Token-matched lookup (Groww vs AMFI naming differs; see bestScheme).
+    const schemes = schemeTable(schemeIndex)
 
     const update = db.prepare(`
       UPDATE mf_holdings
@@ -553,16 +552,7 @@ export function investmentsRouter() {
 
     let updated = 0
     for (const h of holdings) {
-      const needle = norm(h.fund_name)
-      // Exact match first, then fuzzy starts-with / contains
-      let code = byName.get(needle)
-      if (!code) {
-        for (const [name, c] of byName) {
-          if (name.startsWith(needle) || needle.startsWith(name) || name.includes(needle)) {
-            code = c; break
-          }
-        }
-      }
+      const code = bestScheme(schemes, h.fund_name)
       if (!code) continue
       try {
         const r2 = await fetch(`https://api.mfapi.in/mf/${code}/latest`, { signal: AbortSignal.timeout(8_000) })
@@ -581,26 +571,17 @@ export function investmentsRouter() {
   // ─── Sparklines ──────────────────────────────────────────────────────────────
 
   // In-memory cache: fund_name (normalised) → mfapi schemeCode
-  const _mfCodeCache = new Map()
-  const _norm = s => (s || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
 
+  let _mfSchemes = null
   async function resolveMfCode(fundName) {
-    const key = _norm(fundName)
-    if (_mfCodeCache.has(key)) return _mfCodeCache.get(key)
-    const resp = await fetch('https://api.mfapi.in/mf', { signal: AbortSignal.timeout(15_000) })
-    if (!resp.ok) return null
-    const list = await resp.json()
-    for (const s of list) _mfCodeCache.set(_norm(s.schemeName), s.schemeCode)
-    if (_mfCodeCache.has(key)) return _mfCodeCache.get(key)
-    // fuzzy fallback
-    for (const [name, code] of _mfCodeCache) {
-      if (name.startsWith(key) || key.startsWith(name) || name.includes(key)) {
-        _mfCodeCache.set(key, code)
-        return code
-      }
+    if (!_mfSchemes) {
+      const resp = await fetch('https://api.mfapi.in/mf', { signal: AbortSignal.timeout(15_000) })
+      if (!resp.ok) return null
+      _mfSchemes = schemeTable(await resp.json())
     }
-    return null
+    return bestScheme(_mfSchemes, fundName)
   }
+
 
   // ─── RSUs (US-listed vest lots) ─────────────────────────────────────────────
   // Stored in USD; every ₹ figure is derived: invested = qty × vest price ×

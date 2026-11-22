@@ -304,7 +304,7 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
               <FormField label="Fund">
                 <PSelect value={invest.id} onChange={e => setInv('id', e.target.value)}
                   options={[{ value: '', label: targets.mf.length ? 'Choose fund…' : 'No funds — add in Holdings' },
-                    ...targets.mf.map(f => ({ value: String(f.id), label: f.fund_name }))]} />
+                    ...targets.mf.map(f => ({ value: String(f.id), label: targets.mf.filter(g => g.fund_name === f.fund_name).length > 1 ? `${f.fund_name} · ${f.folio_no ? `Folio …${String(f.folio_no).slice(-4)}` : `${(+f.units || 0).toFixed(1)} units`}` : f.fund_name }))]} />
               </FormField>
             )}
             {invest.type === 'stock' && (

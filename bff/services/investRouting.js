@@ -15,21 +15,42 @@ const r2 = n => Math.round((n + Number.EPSILON) * 100) / 100
 const norm = s => (s || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
 
 // ── mfapi.in: scheme code + NAV history (cached per process) ─────────────────
-let _schemes = null          // Map normName → code
+let _schemes = null          // [{ code, tokens: Set }]
 const _history = new Map()   // code → [{ date: 'YYYY-MM-DD', nav }], newest first
+
+// Names differ by source: Groww says "Bandhan Small Cap Fund Direct Growth",
+// AMFI/mfapi says "Bandhan Small Cap Fund - Direct Plan - Growth". Compare
+// meaningful words only; filler words carry no identity.
+const FILLER = new Set(['fund', 'plan', 'option', 'scheme', 'the', 'and', 'of', 'an', 'a', 'mf', 'mutual'])
+const tokens = (s) => new Set(norm(s).replace(/&/g, ' ').split(' ').filter(t => t && !FILLER.has(t)))
+
+/** mfapi.in scheme list → matchable table. */
+export const schemeTable = (list) => list.map(s => ({ code: s.schemeCode, tokens: tokens(s.schemeName) }))
+
+/** Best scheme for a fund name: every meaningful word of the name must be in
+ *  the scheme name (so Direct ≠ Regular, Growth ≠ IDCW); among those, the one
+ *  with the fewest extra words wins. */
+export function bestScheme(schemes, fundName) {
+  const want = tokens(fundName)
+  if (!want.size) return null
+  let best = null, bestExtra = Infinity
+  for (const s of schemes) {
+    let ok = true
+    for (const t of want) if (!s.tokens.has(t)) { ok = false; break }
+    if (!ok) continue
+    const extra = s.tokens.size - want.size
+    if (extra < bestExtra) { best = s.code; bestExtra = extra }
+  }
+  return best
+}
 
 async function schemeCode(fundName) {
   if (!_schemes) {
     const r = await fetch('https://api.mfapi.in/mf', { signal: AbortSignal.timeout(15_000) })
     if (!r.ok) return null
-    _schemes = new Map((await r.json()).map(s => [norm(s.schemeName), s.schemeCode]))
+    _schemes = schemeTable(await r.json())
   }
-  const key = norm(fundName)
-  if (_schemes.has(key)) return _schemes.get(key)
-  for (const [name, code] of _schemes) {
-    if (name.startsWith(key) || key.startsWith(name) || name.includes(key)) return code
-  }
-  return null
+  return bestScheme(_schemes, fundName)
 }
 
 /** NAV on `date` (or the nearest earlier published NAV). null if unresolvable. */
