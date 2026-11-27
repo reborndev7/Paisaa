@@ -56,3 +56,6 @@ Plan.md
 # ── Android signing key (never commit) ──
 .keys/
 *.apk
+
+# Kotlin package named "data" — not the database folder above
+!mobile/composeApp/src/commonMain/kotlin/com/paisaa/tracker/data/
