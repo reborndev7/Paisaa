@@ -31,3 +31,15 @@ CREATE TABLE IF NOT EXISTS oauth_states (
   created_at    TEXT NOT NULL DEFAULT (datetime('now')),
   redirect_to   TEXT
 );
+
+-- Native-app sign-in handoff (PKCE-style). The app opens /api/auth/google?app=1
+-- with sha256(verifier); the callback stores the user and hands the app a
+-- one-time code via paisaa://auth, which /api/auth/app/exchange swaps for a
+-- session id only when the matching verifier is presented.
+CREATE TABLE IF NOT EXISTS app_logins (
+  state         TEXT PRIMARY KEY,
+  challenge     TEXT NOT NULL,
+  code          TEXT UNIQUE,
+  user_id       TEXT REFERENCES users(id) ON DELETE CASCADE,
+  created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+);
