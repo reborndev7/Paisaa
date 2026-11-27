@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import com.paisaa.tracker.data.User
 
 enum class MorePage(val title: String, val emoji: String, val sub: String) {
+    Chat("paisaa bolega", "💬", "Ask the AI about your money"),
     Trends("Trends", "📈", "Spending patterns over time"),
     People("People", "🤝", "Loans and splits with friends"),
     Recurring("Recurring", "🔁", "Monthly bills, one-tap posting"),
@@ -43,12 +44,9 @@ fun MoreScreen(user: User, contentPadding: PaddingValues, page: Pair<MorePage?, 
             when (open) {
                 MorePage.Recurring -> RecurringScreen(inner)
                 MorePage.Trends -> TrendsScreen(inner)
+                MorePage.Chat -> ChatScreen(inner)
                 MorePage.People -> PeopleScreen(inner)
                 MorePage.Settings -> SettingsScreen(user, inner)
-                else -> Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(open.title, style = displayStyle(28))
-                    Text("Coming in the next build.", color = p.text2, modifier = Modifier.padding(top = 8.dp))
-                }
             }
         }
         return
