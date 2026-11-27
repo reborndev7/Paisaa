@@ -1,8 +1,12 @@
+import { lazy, Suspense } from 'react'
 import { googleLoginUrl } from '../../api/client.js'
 import { FloatingBadge } from '../paisaa.jsx'
 import { useBreakpoint } from '../ui.jsx'
 
-// Character illustration in a soft circle, ringed by floating badges.
+// three.js only loads on the login page, in its own chunk.
+const ArcanAvatar = lazy(() => import('./ArcanAvatar.jsx'))
+
+// Live 3D Arcan in a soft circle, ringed by floating badges.
 function Illustration({ size }) {
   return (
     <div style={{ position: 'relative', width: size, height: size, margin: '0 auto' }}>
@@ -10,8 +14,9 @@ function Illustration({ size }) {
         position: 'absolute', inset: 0, borderRadius: '50%', overflow: 'hidden',
         background: '#EFE9D8', boxShadow: '0 30px 70px -30px rgba(42,44,43,0.25)',
       }}>
-        <img src="/welcome-illustration.png" alt="" aria-hidden
-          style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+        <Suspense fallback={<img src="/arcan-portrait.png" alt="" aria-hidden style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}>
+          <ArcanAvatar />
+        </Suspense>
       </div>
       <FloatingBadge emoji="₹" label="Balance" style={{ position: 'absolute', top: '4%', left: '-6%' }} />
       <FloatingBadge emoji="🌱" label="Savings" tint="sage" style={{ position: 'absolute', top: '-2%', right: '-8%' }} />

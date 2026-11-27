@@ -1,5 +1,5 @@
 import { motion } from 'motion/react'
-import { useBreakpoint } from './ui.jsx'
+import { useBreakpoint, useCardTilt } from './ui.jsx'
 
 /**
  * Editorial split hero used at the top of every tab.
@@ -145,8 +145,10 @@ export function PageHero({
  */
 export function HeroStatStrip({ items = [] }) {
   const { isMobile } = useBreakpoint()
+  const { ref, tiltStyle } = useCardTilt(4)
   return (
-    <div style={{
+    <div ref={ref} style={{
+      ...tiltStyle,
       // Grid with minmax(0,1fr) columns so cells always share the width and
       // never push the strip past the viewport (the flexbox min-width:auto trap).
       display: 'grid',
@@ -220,47 +222,53 @@ export function StatCards({ items = [], minCol = 200 }) {
       gap: isMobile ? 12 : 16,
       minWidth: 0,
     }}>
-      {items.map((it, i) => {
-        const t = TINTS[it.tint || 'plain']
-        return (
-          <div key={i} style={{
-            background: t.bg,
-            border: `1px solid ${t.bd}`,
-            borderRadius: 18,
-            padding: it.icon ? '16px 18px' : '20px 22px',
-            minWidth: 0,
-            display: 'flex',
-            gap: 12,
-            alignItems: it.icon ? 'center' : 'flex-start',
-            flexDirection: it.icon ? 'row' : 'column',
-          }}>
-            {it.icon && (
-              <span style={{
-                width: 40, height: 40, borderRadius: 12, flexShrink: 0,
-                background: 'color-mix(in srgb, var(--surface) 70%, transparent)', border: `1px solid ${t.bd}`,
-                display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20,
-              }}>{it.icon}</span>
-            )}
-            <div style={{ minWidth: 0 }}>
-              <div style={{
-                fontSize: 13, fontWeight: 500, color: 'var(--text-2)',
-                letterSpacing: '-0.005em', whiteSpace: 'nowrap',
-                overflow: 'hidden', textOverflow: 'ellipsis',
-              }}>{it.label}</div>
-              <div className="font-display" style={{
-                marginTop: it.icon ? 2 : 8,
-                fontSize: it.icon ? 20 : 'clamp(22px, 2.2vw, 30px)',
-                fontWeight: 800, letterSpacing: '-0.03em', lineHeight: 1.05,
-                color: it.accent || 'var(--text)',
-                overflowWrap: 'anywhere',
-              }}>{it.value}</div>
-              {it.sub && (
-                <div style={{ marginTop: 5, fontSize: 12, color: 'var(--text-2)' }}>{it.sub}</div>
-              )}
-            </div>
-          </div>
-        )
-      })}
+      {items.map((it, i) => <StatTile key={i} it={it} />)}
+    </div>
+  )
+}
+
+function StatTile({ it }) {
+  const t = TINTS[it.tint || 'plain']
+  const { ref, tiltStyle, shimmer } = useCardTilt(8)
+  return (
+    <div ref={ref} style={{
+      ...tiltStyle,
+      position: 'relative', overflow: 'hidden',
+      background: t.bg,
+      border: `1px solid ${t.bd}`,
+      borderRadius: 18,
+      padding: it.icon ? '16px 18px' : '20px 22px',
+      minWidth: 0,
+      display: 'flex',
+      gap: 12,
+      alignItems: it.icon ? 'center' : 'flex-start',
+      flexDirection: it.icon ? 'row' : 'column',
+    }}>
+      {it.icon && (
+        <span style={{
+          width: 40, height: 40, borderRadius: 12, flexShrink: 0,
+          background: 'color-mix(in srgb, var(--surface) 70%, transparent)', border: `1px solid ${t.bd}`,
+          display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20,
+        }}>{it.icon}</span>
+      )}
+      <div style={{ minWidth: 0 }}>
+        <div style={{
+          fontSize: 13, fontWeight: 500, color: 'var(--text-2)',
+          letterSpacing: '-0.005em', whiteSpace: 'nowrap',
+          overflow: 'hidden', textOverflow: 'ellipsis',
+        }}>{it.label}</div>
+        <div className="font-display" style={{
+          marginTop: it.icon ? 2 : 8,
+          fontSize: it.icon ? 20 : 'clamp(22px, 2.2vw, 30px)',
+          fontWeight: 800, letterSpacing: '-0.03em', lineHeight: 1.05,
+          color: it.accent || 'var(--text)',
+          overflowWrap: 'anywhere',
+        }}>{it.value}</div>
+        {it.sub && (
+          <div style={{ marginTop: 5, fontSize: 12, color: 'var(--text-2)' }}>{it.sub}</div>
+        )}
+      </div>
+      <div aria-hidden style={{ position: 'absolute', inset: 0, background: shimmer, opacity: 0.5, pointerEvents: 'none' }} />
     </div>
   )
 }
