@@ -2,8 +2,9 @@
  * Session-based auth using opaque session ids stored in master.db.
  *
  * Cookie: `sid=<sessionId>; HttpOnly; Secure (prod); SameSite=Lax|None`.
+ * The native app sends the same session id as `Authorization: Bearer <sid>`.
  * On every request, requireAuth():
- *   1. Reads sid cookie.
+ *   1. Reads the Bearer header, else the sid cookie.
  *   2. Looks up session in master.db; rejects if missing/expired.
  *   3. Loads user, unwraps DEK, attaches { user, db, crypto } to req.
  */
@@ -79,6 +80,12 @@ export function readSessionCookie(req) {
   return cookies[COOKIE_NAME] || null
 }
 
+/** Session id from `Authorization: Bearer` (native app) or the sid cookie (web). */
+export function readSessionId(req) {
+  const m = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? '')
+  return m ? m[1] : readSessionCookie(req)
+}
+
 export function createSession({ userId, userAgent, ip }) {
   const master = getMasterDb()
   const sessionId = randomBytes(32).toString('base64url')
@@ -146,7 +153,7 @@ function devUserAuth(req, res, next) {
 
 export function requireAuth(req, res, next) {
   if (authDisabled()) return devUserAuth(req, res, next)
-  const sid = readSessionCookie(req)
+  const sid = readSessionId(req)
   const row = sid ? loadSession(sid) : null
   if (!row) {
     return res.status(401).json({ error: 'Not authenticated' })
