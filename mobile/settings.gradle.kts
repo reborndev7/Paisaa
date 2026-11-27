@@ -5,3 +5,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "paisaa"
+include(":composeApp")

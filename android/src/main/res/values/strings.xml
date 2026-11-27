@@ -1,5 +1,0 @@
-<resources>
-    <string name="app_name">PAISAA</string>
-    <color name="icon_bg">#C48BF8</color>
-    <string name="asset_statements">[{"relation": ["delegate_permission/common.handle_all_urls"], "target": {"namespace": "web", "site": "https://paisaa-tracker.vercel.app"}}]</string>
-</resources>

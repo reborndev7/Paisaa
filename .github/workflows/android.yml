@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['android/**', '.github/workflows/android.yml']
+    paths: ['mobile/**', '.github/workflows/android.yml']
 
 permissions:
   contents: write
@@ -35,10 +35,11 @@ jobs:
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/release.p12
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          VERSION_CODE: ${{ github.run_number }}
         run: |
-          gradle -p android assembleRelease
-          cp android/build/outputs/apk/release/*-release.apk paisaa.apk
+          # Native app builds start at 100 so they install over the old wrapper (1-99).
+          export VERSION_CODE=$((GITHUB_RUN_NUMBER + 100))
+          gradle -p mobile :composeApp:assembleRelease
+          cp mobile/composeApp/build/outputs/apk/release/composeApp-release.apk paisaa.apk
 
       - uses: actions/upload-artifact@v4
         with:
