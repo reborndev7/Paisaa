@@ -16,23 +16,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.paisaa.tracker.data.Auth
 import com.paisaa.tracker.data.User
 
 enum class MorePage(val title: String, val emoji: String, val sub: String) {
     Trends("Trends", "📈", "Spending patterns over time"),
     People("People", "🤝", "Loans and splits with friends"),
     Recurring("Recurring", "🔁", "Monthly bills, one-tap posting"),
-    Settings("Settings", "⚙️", "Theme, account"),
+    Settings("Settings", "⚙️", "Budgets, categories, banks, theme"),
 }
 
 /** Trends, People, Recurring, Settings — the tabs that don't fit the bottom bar. */
@@ -47,6 +42,8 @@ fun MoreScreen(user: User, contentPadding: PaddingValues, page: Pair<MorePage?, 
             val inner = PaddingValues(bottom = contentPadding.calculateBottomPadding())
             when (open) {
                 MorePage.Recurring -> RecurringScreen(inner)
+                MorePage.Trends -> TrendsScreen(inner)
+                MorePage.People -> PeopleScreen(inner)
                 MorePage.Settings -> SettingsScreen(user, inner)
                 else -> Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(open.title, style = displayStyle(28))
@@ -78,36 +75,4 @@ fun MoreScreen(user: User, contentPadding: PaddingValues, page: Pair<MorePage?, 
             }
         }
     }
-}
-
-@Composable
-fun SettingsScreen(user: User, contentPadding: PaddingValues) {
-    var confirmLogout by rememberSaveable { mutableStateOf(false) }
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = contentPadding.calculateBottomPadding() + 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item { Text("Settings", style = displayStyle(32)) }
-        item {
-            SoftCard {
-                Text("Signed in as", fontSize = 12.sp, color = p.text2)
-                Text(user.name ?: user.email, fontWeight = FontWeight.Bold, color = p.text, fontSize = 16.sp)
-                Text(user.email, fontSize = 13.sp, color = p.text2)
-            }
-        }
-        item {
-            SoftCard {
-                CardTitle("Appearance")
-                val mode = ThemePref.mode.value
-                SelectInput("Theme", mode ?: "system", listOf("system", "light", "dark"), { ThemePref.set(it.takeIf { v -> v != "system" }) },
-                    display = { mapOf("system" to "Match phone", "light" to "Light", "dark" to "Dark")[it] ?: it })
-            }
-        }
-        item {
-            SoftCard(onClick = { confirmLogout = true }) { Text("Sign out", color = p.danger, fontWeight = FontWeight.Bold) }
-        }
-    }
-    if (confirmLogout) ConfirmDialog("Sign out?", "You'll need to sign in with Google again on this phone. Your other devices stay signed in.", "Sign out",
-        onConfirm = { Auth.logout() }, onDismiss = { confirmLogout = false })
 }
