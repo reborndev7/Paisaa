@@ -1,6 +1,7 @@
 import { fmtINR, fmtINRCompact } from '../utils/formatters.js'
 import { getCategoryColor } from '../utils/categoryColors.js'
 import { Sparkline } from './charts.jsx'
+import { useCardTilt } from './ui.jsx'
 import { getVocabCache } from '../hooks/useVocabulary.js'
 
 // ── Centralized category → emoji (used by cards, chips, badges) ───────────────
@@ -84,9 +85,11 @@ export function TrendMiniCard({ title = "This week's trend", data = [], labels =
   const xTicks = hasData && named
     ? [labels[0], labels[Math.floor((labels.length - 1) / 2)], labels[labels.length - 1]]
     : []
+  const { ref, tiltStyle } = useCardTilt(6)
 
   return (
-    <div style={{
+    <div ref={ref} style={{
+      ...tiltStyle,
       background: 'var(--surface)', border: '1px solid var(--border)',
       borderRadius: 20, padding: '16px 18px', boxShadow: 'var(--shadow-xs)',
     }}>

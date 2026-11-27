@@ -5,9 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#7D9585" />
     <meta name="description" content="PAISAA — your premium personal money tracking system." />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="mask-icon" href="/favicon.svg" color="#7D9585" />
-    <link rel="apple-touch-icon" href="/favicon.svg" />
+    <!-- href set by the theme script below: favicon-light-* or favicon-dark-* -->
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-light-32.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/favicon-light-192.png" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="PAISAA" />
     <title>PAISAA · Money Tracker</title>
     <script>
       // Applied before first paint so a dark-mode user never sees a light flash.
@@ -21,6 +25,17 @@
           }
           document.documentElement.dataset.theme = s
         } catch (e) { document.documentElement.dataset.theme = 'light' }
+
+        // Favicon follows the app theme (in-app toggle included), not just the OS.
+        var root = document.documentElement
+        function syncIcon() {
+          var t = root.dataset.theme === 'dark' ? 'dark' : 'light'
+          document.querySelectorAll('link[rel="icon"]').forEach(function (l) {
+            l.href = '/icons/favicon-' + t + '-' + l.getAttribute('sizes').split('x')[0] + '.png'
+          })
+        }
+        syncIcon()
+        new MutationObserver(syncIcon).observe(root, { attributes: true, attributeFilter: ['data-theme'] })
       })()
     </script>
   </head>
