@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "com.paisaa.tracker",
+    "sha256_cert_fingerprints": ["EC:24:A2:64:35:36:A6:9E:39:24:36:E2:7B:A9:4D:9C:94:B7:87:3E:AA:FB:D5:14:52:B6:9F:D2:02:3C:74:A2"]
+  }
+}]
