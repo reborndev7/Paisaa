@@ -36,12 +36,14 @@ import com.paisaa.tracker.data.AuthState
 import com.paisaa.tracker.data.Auth
 import com.paisaa.tracker.data.User
 import com.paisaa.tracker.ui.ErrorBox
+import com.paisaa.tracker.ui.HoldingsScreen
 import com.paisaa.tracker.ui.HomeScreen
 import com.paisaa.tracker.ui.LedgerScreen
 import com.paisaa.tracker.ui.MorePage
 import com.paisaa.tracker.ui.MoreScreen
 import com.paisaa.tracker.ui.SystemBack
 import com.paisaa.tracker.ui.Toast
+import com.paisaa.tracker.ui.WealthScreen
 import com.paisaa.tracker.ui.LoadingBox
 import com.paisaa.tracker.ui.LoginScreen
 import com.paisaa.tracker.ui.PaisaaTheme
@@ -102,20 +104,9 @@ private fun MainShell(user: User) {
         when (tab) {
             Tab.Home -> HomeScreen(user, padding) { tab = Tab.Ledger }
             Tab.Ledger -> LedgerScreen(padding)
+            Tab.Holdings -> HoldingsScreen(padding)
+            Tab.Wealth -> WealthScreen(padding)
             Tab.More -> MoreScreen(user, padding, morePage to { morePage = it })
-            else -> ComingSoon(tab.label, padding)
         }
-    }
-}
-
-/** Placeholder until that tab's phase lands. */
-@Composable
-private fun ComingSoon(title: String, padding: PaddingValues) {
-    Column(
-        Modifier.fillMaxSize().padding(padding).padding(24.dp),
-        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(title, style = displayStyle(28))
-        Text("Coming in the next build.", color = p.text2, modifier = Modifier.padding(top = 8.dp))
     }
 }
