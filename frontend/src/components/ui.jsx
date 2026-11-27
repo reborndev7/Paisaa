@@ -15,12 +15,13 @@ export function useBreakpoint() {
 }
 
 // ── 3D Tilt Hook ──────────────────────────────────────────────────────────────
-function useCardTilt(maxTilt = 9) {
+// Pointer-reactive tilt + light spot. Mouse only (touch has no hover), off for reduced motion.
+export function useCardTilt(maxTilt = 9) {
   const ref = useRef(null)
   const [t, setT] = useState({ rx: 0, ry: 0, gx: 50, gy: 50 })
   useEffect(() => {
     const el = ref.current
-    if (!el) return
+    if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const onMove = (e) => {
       const r = el.getBoundingClientRect()
       const x = (e.clientX - r.left) / r.width
