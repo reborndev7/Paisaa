@@ -6,19 +6,28 @@
  *                                    set session cookie, redirect to frontend
  *   GET  /api/auth/me             → current user (or 401)
  *   POST /api/auth/logout         → destroy session
+ *
+ * Native app (Android): GET /api/auth/google?app=1&challenge=<b64url sha256(verifier)>
+ * ends at paisaa://auth?code=<one-time code> instead of a cookie; the app then
+ * POSTs /api/auth/app/exchange { code, verifier } and gets { sid } back, which
+ * it sends as `Authorization: Bearer <sid>`.
  */
 import { Router } from 'express'
-import { randomBytes, randomUUID } from 'crypto'
+import { randomBytes, randomUUID, createHash, timingSafeEqual } from 'crypto'
 import { OAuth2Client } from 'google-auth-library'
 import { getMasterDb } from '../db/master.js'
 import { getUserDb } from '../db/userDb.js'
 import {
   createSession, setSessionCookie, clearSessionCookie,
-  readSessionCookie, destroySession, requireAuth, invalidateDekCache,
+  readSessionId, destroySession, requireAuth, invalidateDekCache,
 } from '../middleware/auth.js'
+import { strictLimiter } from '../middleware/security.js'
 import { generateDek, wrapDek } from '../services/crypto.js'
 
 const STATE_TTL_MIN = 10
+const APP_CODE_TTL_MIN = 2
+const APP_REDIRECT = 'paisaa://auth'
+const B64URL_SHA256 = /^[A-Za-z0-9_-]{43}$/
 
 function getOAuthClient() {
   const clientId     = process.env.GOOGLE_CLIENT_ID
@@ -64,6 +73,11 @@ export function authRouter() {
     master.prepare(
       'INSERT INTO oauth_states (state, redirect_to) VALUES (?, ?)',
     ).run(state, safeRedirectTo)
+    if (req.query.app === '1') {
+      const challenge = String(req.query.challenge ?? '')
+      if (!B64URL_SHA256.test(challenge)) return res.status(400).json({ error: 'Invalid challenge' })
+      master.prepare('INSERT INTO app_logins (state, challenge) VALUES (?, ?)').run(state, challenge)
+    }
 
     const url = client.generateAuthUrl({
       access_type: 'online',
@@ -163,9 +177,16 @@ export function authRouter() {
       getUserDb(userId)
     }
 
-    // Invalidate all prior sessions for this user so old tokens can't linger.
-    master.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId)
-    invalidateDekCache(userId)
+    // Other devices stay signed in (phone app + desktop web side by side);
+    // sessions still expire after SESSION_DAYS and logout ends its own session.
+
+    // Native app: hand over a one-time code instead of a cookie.
+    const appLogin = master.prepare('SELECT state FROM app_logins WHERE state = ?').get(state)
+    if (appLogin) {
+      const appCode = randomBytes(32).toString('base64url')
+      master.prepare("UPDATE app_logins SET code = ?, user_id = ?, created_at = datetime('now') WHERE state = ?").run(appCode, userId, state)
+      return res.redirect(`${APP_REDIRECT}?code=${appCode}`)
+    }
 
     const sid = createSession({
       userId,
@@ -185,8 +206,39 @@ export function authRouter() {
     })
   })
 
+  r.post('/app/exchange', strictLimiter, (req, res) => {
+    const { code, verifier } = req.body ?? {}
+    if (typeof code !== 'string' || typeof verifier !== 'string' || verifier.length < 43 || verifier.length > 128) {
+      return res.status(400).json({ error: 'Missing code or verifier' })
+    }
+    const row = master.prepare(`
+      SELECT state, challenge, user_id,
+             (julianday('now') - julianday(created_at)) * 24 * 60 as age_min
+      FROM app_logins WHERE code = ?
+    `).get(code)
+    if (row) master.prepare('DELETE FROM app_logins WHERE state = ?').run(row.state) // one-time use
+    master.prepare(
+      `DELETE FROM app_logins WHERE (julianday('now') - julianday(created_at)) * 24 * 60 > ?`,
+    ).run(STATE_TTL_MIN)
+    // created_at is reset when the code is issued, so this is the code's own age.
+    if (!row || !row.user_id || row.age_min > APP_CODE_TTL_MIN) {
+      return res.status(400).json({ error: 'Invalid or expired code' })
+    }
+    const got = createHash('sha256').update(verifier).digest()
+    const want = Buffer.from(row.challenge, 'base64url')
+    if (want.length !== got.length || !timingSafeEqual(got, want)) {
+      return res.status(400).json({ error: 'Invalid or expired code' })
+    }
+    const sid = createSession({
+      userId: row.user_id,
+      userAgent: req.headers['user-agent'] ?? null,
+      ip: req.ip ?? req.socket?.remoteAddress ?? null,
+    })
+    res.json({ sid })
+  })
+
   r.post('/logout', (req, res) => {
-    const sid = readSessionCookie(req)
+    const sid = readSessionId(req)
     if (sid) {
       try {
         const row = master.prepare('SELECT user_id FROM sessions WHERE id = ?').get(sid)
