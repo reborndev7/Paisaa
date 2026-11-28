@@ -69,6 +69,11 @@ services:
       - GROK_API_KEY=${GROK_API_KEY}
       - GROK_MODEL=${GROK_MODEL:-grok-3-mini}
       - GROK_BASE_URL=${GROK_BASE_URL}
+      # Optional separate meme model (any OpenAI-compatible endpoint) and the desi-stills switch.
+      - MEME_MODEL=${MEME_MODEL:-}
+      - MEME_BASE_URL=${MEME_BASE_URL:-}
+      - MEME_API_KEY=${MEME_API_KEY:-}
+      - DESI_MEMES=${DESI_MEMES:-1}
       # MUST stay empty, not omitted. ollama_client.py defaults to
       # localhost:11434 when this is UNSET, and the backend would then hang
       # on every fallback attempt. No Ollama on a 2GB box — Grok only.
