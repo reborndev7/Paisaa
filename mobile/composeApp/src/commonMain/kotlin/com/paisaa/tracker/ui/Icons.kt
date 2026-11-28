@@ -30,6 +30,8 @@ import kotlinx.coroutines.launch
  * single-contour paths so they can be drawn on stroke by stroke (the micro-animation).
  */
 enum class Glyph(vararg val d: String) {
+    Eye("M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z", "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"),
+    EyeOff("M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a18 18 0 0 1-2.4 3.4", "M6.6 6.6A18 18 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6", "M9.9 9.9a3 3 0 0 0 4.2 4.2", "M3 3l18 18"),
     // navigation
     Home("M4 11 12 4l8 7", "M6 10v9h12v-9", "M10 19v-5h4v5"),
     Ledger("M6 3h12v18l-3-2-3 2-3-2-3 2z", "M9 8h6", "M9 12h6", "M9 16h3"),

@@ -1,5 +1,7 @@
 package com.paisaa.tracker.ui
 
+import com.paisaa.tracker.data.Privacy
+import com.paisaa.tracker.data.MASKED
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -167,7 +169,7 @@ fun HoldingsScreen(contentPadding: PaddingValues) {
                 tab == HTab.Stocks -> if (d.stocks.isEmpty()) item { EmptyNote("No stocks yet") } else item { Group(d.stocks, inset = 16.dp) { s ->
                     val value = s.currentValue ?: s.investedAmt ?: 0.0
                     val gain = s.pnl ?: (value - (s.investedAmt ?: 0.0))
-                    HoldingCard(s.symbol, "${num(s.quantity)} @ ₹${num(s.avgBuyPrice)}", value,
+                    HoldingCard(s.symbol, "${num(s.quantity)} @ ${if (Privacy.hidden) MASKED else "₹" + num(s.avgBuyPrice)}", value,
                         s.investedAmt, gain, s.pnlPct ?: pct(gain, s.investedAmt ?: 0.0)) { editing = HEdit.Stk(s) }
                 } }
                 tab == HTab.Rsus -> if (d.rsu.isEmpty()) item { EmptyNote("No RSU vests yet") } else item { Group(d.rsu, inset = 16.dp) { r ->

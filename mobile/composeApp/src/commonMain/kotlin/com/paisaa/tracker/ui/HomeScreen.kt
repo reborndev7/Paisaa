@@ -1,5 +1,6 @@
 package com.paisaa.tracker.ui
 
+import com.paisaa.tracker.data.Privacy
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
@@ -103,7 +104,14 @@ fun HomeScreen(user: User, contentPadding: PaddingValues, openLedger: () -> Unit
             item { Greeting(user) }
             item {
                 Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FitText("Net worth", labelStyle())
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        FitText("Net worth", labelStyle())
+                        Spacer(Modifier.width(4.dp))
+                        // Privacy: hides every amount in the app (percentages and chart shapes stay).
+                        Box(Modifier.size(36.dp).clip(CircleShape).pressable({ Privacy.toggle() }), contentAlignment = Alignment.Center) {
+                            AnimatedIcon(if (Privacy.hidden) Glyph.EyeOff else Glyph.Eye, 20.dp, p.text2, replayKey = Privacy.hidden)
+                        }
+                    }
                     if (netWorth == null) Bone(200.dp, 52.dp)
                     else HeroAmount(netWorth!!, 46, if (netWorth!! < 0) p.danger else p.text, modifier = Modifier.fillMaxWidth(0.85f))
                 }
