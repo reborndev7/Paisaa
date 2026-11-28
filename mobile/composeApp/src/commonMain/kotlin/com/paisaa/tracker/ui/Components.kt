@@ -336,8 +336,10 @@ fun CategoryDonut(items: List<Pair<String, Double>>, sizeDp: Dp = 184.dp) {
     val total = data.sumOf { it.second }
     if (total <= 0) { EmptyNote("No spending this month"); return }
     val grow = rememberGrow(data)
-    val top = data.take(6)
-    val rest = data.drop(6).sumOf { it.second }
+    // Fold the tail into "Other" only when that hides two or more slices; one leftover keeps its own name.
+    val keep = if (data.size <= 7) data.size else 6
+    val top = data.take(keep)
+    val rest = data.drop(keep).sumOf { it.second }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(sizeDp), contentAlignment = Alignment.Center) {
             val colors = data.map { Color(categoryColor(it.first)) }

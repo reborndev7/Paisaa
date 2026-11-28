@@ -78,8 +78,11 @@ export function DonutChart({ data, size, centerLabel = 'spent' }) {
   const all = (data ?? []).filter(d => d.amount > 0).sort((a, b) => b.amount - a.amount)
   const total = all.reduce((s, d) => s + d.amount, 0)
   if (!total) return null
-  const top = all.slice(0, 6)
-  const rest = all.slice(6).reduce((s, d) => s + d.amount, 0)
+  // Fold the tail into "Other" only when that hides two or more slices; a single leftover keeps its own name
+  // (folding one slice just renamed it, e.g. Commodities showed up as a second "Other").
+  const keep = all.length <= 7 ? all.length : 6
+  const top = all.slice(0, keep)
+  const rest = all.slice(keep).reduce((s, d) => s + d.amount, 0)
   const rows = rest > 0 ? [...top, { category: 'Other', amount: rest, emoji: '📦' }] : top
   const stroke = S * 0.1, r = (S - stroke) / 2, C = 2 * Math.PI * r, gap = all.length > 1 ? Math.min(6, C * 0.012) : 0
   let offset = 0
