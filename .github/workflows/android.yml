@@ -69,3 +69,13 @@ jobs:
           git config user.email "actions@users.noreply.github.com"
           git add -f frontend/public/app/paisaa.apk frontend/public/app/version.json
           git commit -m "chore(app): publish Android build $VERSION_CODE" && git pull --rebase && git push
+
+      # Vercel (Hobby, private repo) doesn't auto-deploy commits authored by this bot, so the feed above would never
+      # go live. A Vercel Deploy Hook builds the latest main regardless of author. Set the repo secret
+      # VERCEL_DEPLOY_HOOK (Vercel → Project → Settings → Git → Deploy Hooks, branch main) to enable it.
+      - name: Deploy website with the new feed
+        env:
+          HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$HOOK" ]; then echo "::warning::VERCEL_DEPLOY_HOOK not set: the update feed won't go live until the next manual deploy"; exit 0; fi
+          curl -fsS -X POST "$HOOK" > /dev/null && echo "Vercel deploy triggered"
