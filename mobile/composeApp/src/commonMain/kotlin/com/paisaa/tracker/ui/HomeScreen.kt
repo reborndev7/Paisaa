@@ -2,6 +2,8 @@ package com.paisaa.tracker.ui
 
 import com.paisaa.tracker.data.Privacy
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -187,7 +189,14 @@ private fun Greeting(user: User, openPage: (MorePage) -> Unit) {
         var menu by remember { mutableStateOf(false) }
         Box {
             AsyncImage(model = user.pictureUrl, contentDescription = "Menu",
-                modifier = Modifier.size(48.dp).clip(CircleShape).glass(CircleShape, elevation = 0.dp).pressable({ menu = true }))
+                modifier = Modifier.size(56.dp).clip(CircleShape).glass(CircleShape, elevation = 0.dp).pressable({ menu = true }))
+            // Small hamburger badge: says "this opens a menu".
+            Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-2).dp).size(22.dp).clip(CircleShape).background(p.surface)
+                .border(1.dp, p.border, CircleShape), contentAlignment = Alignment.Center) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    repeat(3) { Box(Modifier.size(width = 10.dp, height = 1.6.dp).clip(RoundedCornerShape(1.dp)).background(p.text)) }
+                }
+            }
             ProfileMenu(menu, { menu = false }, openPage)
         }
     }
