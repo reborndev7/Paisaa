@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { strictLimiter } from '../middleware/security.js'
+import { userAiLimiter, aiDailyQuota } from '../middleware/quotas.js'
 import { buildChatContext } from '../services/chatContext.js'
 
 const PY = () => process.env.PYTHON_BACKEND_URL ?? 'http://localhost:8000'
@@ -22,7 +23,7 @@ export function aiRouter() {
     }
   })
 
-  r.post('/monthly-report', strictLimiter, async (req, res) => {
+  r.post('/monthly-report', strictLimiter, userAiLimiter, aiDailyQuota, async (req, res) => {
     const db = req.db
     const { month_key } = req.body
     if (!month_key) return res.status(400).json({ error: 'month_key required' })
@@ -51,7 +52,7 @@ export function aiRouter() {
     }
   })
 
-  r.post('/chat', strictLimiter, async (req, res) => {
+  r.post('/chat', strictLimiter, userAiLimiter, aiDailyQuota, async (req, res) => {
     const { message, session_id, month_key } = req.body
     if (!message || !session_id) return res.status(400).json({ error: 'message and session_id required' })
 
@@ -100,7 +101,7 @@ export function aiRouter() {
     }
   })
 
-  r.get('/anomalies/:month', strictLimiter, async (req, res) => {
+  r.get('/anomalies/:month', strictLimiter, userAiLimiter, aiDailyQuota, async (req, res) => {
     // Goes into an internal URL that carries the internal token: never let it be a path.
     if (!/^\d{4}-\d{2}$/.test(req.params.month)) return res.status(400).json({ error: 'month must be YYYY-MM' })
     try {
@@ -115,7 +116,7 @@ export function aiRouter() {
     }
   })
 
-  r.post('/roast', strictLimiter, async (req, res) => {
+  r.post('/roast', strictLimiter, userAiLimiter, aiDailyQuota, async (req, res) => {
     try {
       const resp = await fetch(`${PY()}/ai/roast`, {
         method:  'POST',
@@ -132,7 +133,7 @@ export function aiRouter() {
 
   // Called after Excel import: takes {labels:[...], type:'expense'|'income'} and
   // asks the AI to assign an emoji to each. Seeds results into custom_categories.
-  r.post('/suggest-category-emojis', strictLimiter, async (req, res) => {
+  r.post('/suggest-category-emojis', strictLimiter, userAiLimiter, aiDailyQuota, async (req, res) => {
     const db = req.db
     const { labels = [], type = 'expense' } = req.body
     if (!Array.isArray(labels) || labels.length === 0) return res.status(400).json({ error: 'labels array required' })
@@ -186,7 +187,7 @@ export function aiRouter() {
     res.json({ ok: true, seeded: suggestions })
   })
 
-  r.post('/investment-analysis', strictLimiter, async (req, res) => {
+  r.post('/investment-analysis', strictLimiter, userAiLimiter, aiDailyQuota, async (req, res) => {
     try {
       const resp = await fetch(`${PY()}/ai/investment-analysis`, {
         method:  'POST',

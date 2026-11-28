@@ -1,5 +1,7 @@
 package com.paisaa.tracker.ui
 
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.unit.em
 import androidx.compose.runtime.getValue
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -382,18 +384,24 @@ private fun ShareRow(cat: String, v: Double, total: Double) {
 
 // ── Reference-style pieces ────────────────────────────────────────────────────
 
-/** "₹12,480" big and bold with ".50" smaller and lighter (the reference's hero figure). */
+/**
+ * "₹12,480" big and bold with ".50" smaller and lighter. Shrinks to fit its width (sizes are in em, so the
+ * paise scale with the rupees); [size] is the largest it gets.
+ */
 @Composable
-fun HeroAmount(value: Double, size: Int = 40, color: Color = p.text, decimals: Boolean = true) {
+fun HeroAmount(value: Double, size: Int = 40, color: Color = p.text, decimals: Boolean = true, modifier: Modifier = Modifier) {
     val whole = fmtINR(kotlin.math.floor(abs(value)) * (if (value < 0) -1 else 1))
     val paise = ((abs(value) * 100).roundToLong() % 100).toString().padStart(2, '0')
-    Text(
+    val muted = p.text3
+    androidx.compose.foundation.text.BasicText(
         androidx.compose.ui.text.buildAnnotatedString {
-            withStyle(androidx.compose.ui.text.SpanStyle(fontSize = size.sp, fontWeight = FontWeight.Bold)) { append(whole) }
-            if (decimals) withStyle(androidx.compose.ui.text.SpanStyle(fontSize = (size * 0.5).sp, fontWeight = FontWeight.Medium, color = p.text3)) { append(".$paise") }
+            append(whole)
+            if (decimals) withStyle(androidx.compose.ui.text.SpanStyle(fontSize = 0.5.em, fontWeight = FontWeight.Medium, color = muted)) { append(".$paise") }
         },
-        style = TextStyle(fontFamily = fonts.body, color = color, letterSpacing = (-0.02 * size).sp, fontFeatureSettings = "tnum"),
+        modifier,
+        style = TextStyle(fontFamily = fonts.body, fontSize = size.sp, fontWeight = FontWeight.Bold, color = color, letterSpacing = (-0.02).em, fontFeatureSettings = "tnum"),
         maxLines = 1,
+        autoSize = TextAutoSize.StepBased(minFontSize = 20.sp, maxFontSize = size.sp, stepSize = 1.sp),
     )
 }
 

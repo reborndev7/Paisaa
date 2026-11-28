@@ -68,6 +68,7 @@ import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import io.ktor.client.statement.bodyAsText
 import io.ktor.utils.io.readUTF8Line
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -112,7 +113,12 @@ fun ChatScreen(contentPadding: PaddingValues) {
                     contentType(ContentType.Application.Json)
                     setBody(JsonObject(mapOf("message" to JsonPrimitive(q), "session_id" to JsonPrimitive(session), "month_key" to JsonPrimitive(monthKeyNow()))))
                 }.execute { resp ->
-                    if (!resp.status.isSuccess()) { messages[idx] = Msg(false, "Couldn't reach the AI right now (HTTP ${resp.status.value})."); return@execute }
+                    if (!resp.status.isSuccess()) {
+                        // Show the server's reason (daily AI limit, rate limit) when it sends one.
+                        val reason = runCatching { Api.json.parseToJsonElement(resp.bodyAsText()).jsonObject["error"]?.jsonPrimitive?.contentOrNull }.getOrNull()
+                        messages[idx] = Msg(false, reason ?: "Couldn't reach the AI right now (HTTP ${resp.status.value}).")
+                        return@execute
+                    }
                     val ch = resp.bodyAsChannel()
                     while (true) {
                         val line = ch.readUTF8Line() ?: break

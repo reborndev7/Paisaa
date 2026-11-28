@@ -47,13 +47,14 @@ function frontendUrl() {
 }
 
 /**
- * Who may create a NEW account. Existing users always sign in. In production sign-up is closed unless the email is
- * listed in ALLOWED_EMAILS (comma-separated); locally anyone can sign up so a fresh dev DB still works.
+ * Who may create a NEW account (existing users always sign in). Open to anyone. Optional knobs, off unless set:
+ * ALLOWED_EMAILS (comma-separated) restricts sign-up to a list; MAX_USERS caps the number of accounts.
  */
 function signupAllowed(email) {
   const list = (process.env.ALLOWED_EMAILS ?? '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
   if (list.length) return list.includes(String(email).toLowerCase())
-  return process.env.NODE_ENV !== 'production'
+  const max = parseInt(process.env.MAX_USERS ?? '', 10)
+  return !(max > 0) || getMasterDb().prepare('SELECT COUNT(*) AS n FROM users').get().n < max
 }
 
 // The OAuth state is also set as a cookie on this browser and must match in the callback, so a callback URL
@@ -187,7 +188,7 @@ export function authRouter() {
         payload.email_verified ? 1 : 0, userId,
       )
     } else {
-      if (!signupAllowed(payload.email)) return res.status(403).send('PAISAA is invite-only. This Google account is not on the list.')
+      if (!signupAllowed(payload.email)) return res.status(403).send('PAISAA is not accepting new accounts right now.')
       userId = randomUUID().replace(/-/g, '')
       const dek = generateDek()
       const wrapped = wrapDek(dek)
