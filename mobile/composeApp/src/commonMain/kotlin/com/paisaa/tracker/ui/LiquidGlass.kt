@@ -80,7 +80,7 @@ fun LiquidGlass(
             val r = minOf(cornerRadius.toPx(), size.minDimension / 2)
             val cr = CornerRadius(r)
             // body tint: barely there, so the refracted scene stays the hero
-            drawRoundRect(if (dark) Color(0xFF15233A).copy(alpha = frost) else Color.White.copy(alpha = frost), cornerRadius = cr)
+            drawRoundRect(if (dark) Color(0xFF1C1C1C).copy(alpha = frost) else Color.White.copy(alpha = frost), cornerRadius = cr)
             if (tint != Color.Transparent) drawRoundRect(tint, cornerRadius = cr)
             // inner glow along the top (light hitting the glass), fading downward
             drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.10f else 0.32f), Color.Transparent), 0f, size.height * 0.55f), cornerRadius = cr)
