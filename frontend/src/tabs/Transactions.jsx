@@ -1,4 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
+import { Icon3D } from '../components/Icon3D.jsx'
+import { CategoryIcon } from '../components/Icon3D.jsx'
 import { motion, AnimatePresence } from 'motion/react'
 import { useExpenses } from '../hooks/useExpenses.js'
 import { ExpenseTable } from '../components/expenses/ExpenseTable.jsx'
@@ -53,7 +55,7 @@ function IncomeModal({ open, onClose, onSave, initial }) {
     <Modal open={open} onClose={onClose} title={initial ? 'Edit income' : 'Add income'}>
       {noCategories && !initial ? (
         <div style={{ padding: '24px 20px', textAlign: 'center' }}>
-          <div style={{ fontSize: 36, marginBottom: 12 }}>⚙️</div>
+          <Icon3D name="tile_settings" size={56} style={{ margin: '0 auto 12px' }} />
           <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--text)', marginBottom: 6 }}>Set up income categories first</div>
           <div style={{ fontSize: 13, color: 'var(--text-2)', lineHeight: 1.6, marginBottom: 20 }}>Add income categories in Settings before recording income.</div>
           <Btn onClick={onClose}>Go to Settings</Btn>
@@ -146,7 +148,7 @@ function AnnualView({ income, fy, setFy }) {
                   {m.total > 0 && (
                     <motion.div initial={{ width: 0 }} animate={{ width: `${Math.max(pct, 2)}%` }}
                       transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-                      style={{ position: 'absolute', inset: '0 auto 0 0', background: 'linear-gradient(90deg, #8fa89b, #5BAFC4)', borderRadius: 8 }} />
+                      style={{ position: 'absolute', inset: '0 auto 0 0', background: '#8fa89b', borderRadius: 8 }} />
                   )}
                   <span className="mono" style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', fontSize: 11.5, fontWeight: 700, color: m.total > 0 ? (pct > 60 ? '#fff' : '#2a2c2b') : '#6c6e6d' }}>
                     {m.total > 0 ? fmtINRCompact(m.total) : '—'}
@@ -159,12 +161,12 @@ function AnnualView({ income, fy, setFy }) {
       </div>
       {/* By source */}
       {byCat.length > 0 && (
-        <div style={{ display: 'flex', gap: 10, overflowX: 'auto', paddingBottom: 4, scrollbarWidth: 'none' }}>
+        <div className="chip-strip">
           {byCat.map(c => {
             const color = getCategoryColor(c.cat)
             return (
               <div key={c.cat} style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', borderRadius: 16, background: 'var(--surface)', border: '1px solid var(--border)' }}>
-                <span style={{ width: 32, height: 32, borderRadius: 10, background: `${color}18`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 16 }}>{catEmoji(c.cat)}</span>
+                <CategoryIcon category={c.cat} size={32} />
                 <div>
                   <div style={{ fontSize: 11, color: '#6c6e6d', fontWeight: 500, whiteSpace: 'nowrap' }}>{c.cat}</div>
                   <div className="mono" style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--accent-deep)', whiteSpace: 'nowrap' }}>{fmtINR(c.total)}</div>
@@ -182,7 +184,7 @@ function AnnualView({ income, fy, setFy }) {
 function CategoryChips({ breakdown, total, activeCat, onSelect }) {
   if (!breakdown.length) return null
   return (
-    <div style={{ display: 'flex', gap: 10, overflowX: 'auto', paddingBottom: 4, scrollbarWidth: 'none' }}>
+    <div className="chip-strip">
       {breakdown.slice(0, 8).map(c => {
         const amt = c.total ?? c.amount ?? 0
         const color = getCategoryColor(c.category)
@@ -196,11 +198,7 @@ function CategoryChips({ breakdown, total, activeCat, onSelect }) {
               outline: isActive ? `1.5px solid ${color}` : '1px solid var(--border)',
               outlineOffset: -1, transition: 'all 0.2s',
             }}>
-            <span style={{
-              width: 32, height: 32, borderRadius: 10, background: `${color}18`,
-              display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: 16, flexShrink: 0,
-            }}>{catEmoji(c.category)}</span>
+            <CategoryIcon category={c.category} size={32} />
             <div style={{ textAlign: 'left' }}>
               <div style={{ fontSize: 11, color: 'var(--text-2)', fontWeight: 500, whiteSpace: 'nowrap' }}>{c.category}</div>
               <div className="mono" style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap', letterSpacing: '-0.01em' }}>{fmtINR(amt)}</div>
@@ -265,9 +263,7 @@ function IncomeRow({ row, onEdit, onDelete }) {
       <td className="mono" style={{ padding: '12px 14px', fontSize: 12, color: 'var(--text-2)', whiteSpace: 'nowrap' }}>{fmtDate(row.date)}</td>
       <td style={{ padding: '12px 12px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ width: 26, height: 26, borderRadius: 8, background: `${getCategoryColor(row.category)}18`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, flexShrink: 0 }}>
-            {catEmoji(row.category)}
-          </span>
+          <CategoryIcon category={row.category} size={26} />
           <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--text)' }}>{row.description}</span>
         </div>
       </td>
@@ -292,9 +288,7 @@ function IncomeCard({ row, onEdit, onDelete }) {
       padding: '13px 15px', display: 'flex', flexDirection: 'column', gap: 10,
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <span style={{ width: 38, height: 38, borderRadius: 12, background: `${color}18`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flexShrink: 0 }}>
-          {catEmoji(row.category)}
-        </span>
+        <CategoryIcon category={row.category} size={38} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 14.5, fontWeight: 600, color: 'var(--text)', letterSpacing: '-0.01em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{row.description}</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 3, flexWrap: 'wrap' }}>
@@ -565,7 +559,7 @@ export default function Transactions() {
               <>
                 {/* By source chips */}
                 {byCategory.length > 0 && (
-                  <div style={{ display: 'flex', gap: 10, overflowX: 'auto', paddingBottom: 4, scrollbarWidth: 'none' }}>
+                  <div className="chip-strip">
                     {byCategory.map(c => {
                       const color = getCategoryColor(c.cat)
                       return (
@@ -577,9 +571,7 @@ export default function Transactions() {
                             outline: catFilter === c.cat ? `1.5px solid ${color}` : '1px solid var(--border)',
                             outlineOffset: -1, transition: 'all 0.2s',
                           }}>
-                          <span style={{ width: 32, height: 32, borderRadius: 10, background: `${color}18`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, flexShrink: 0 }}>
-                            {catEmoji(c.cat)}
-                          </span>
+                          <CategoryIcon category={c.cat} size={32} />
                           <div style={{ textAlign: 'left' }}>
                             <div style={{ fontSize: 11, color: 'var(--text-2)', fontWeight: 500, whiteSpace: 'nowrap' }}>{c.cat}</div>
                             <div className="mono" style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--accent-deep)', whiteSpace: 'nowrap' }}>{fmtINR(c.total)}</div>

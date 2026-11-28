@@ -1,4 +1,5 @@
 import { Card, Btn, DataTable } from '../ui.jsx'
+import { Icon3D } from '../Icon3D.jsx'
 import { SectionHeader } from '../PageHero.jsx'
 import { Icon } from '../icons.jsx'
 import { fmtINR, fmtINRCompact, fmtPct, fmtDate } from '../../utils/formatters.js'
@@ -24,7 +25,7 @@ export function DebtCard({ a, onEdit, onDelete }) {
   return (
     <Card>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-        <span style={{ width: 34, height: 34, borderRadius: 10, background: 'var(--tint-sage)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 17, flexShrink: 0 }}>🏦</span>
+        <Icon3D emoji="🏦" size={34} />
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ fontWeight: 700, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.meta?.bank || a.name}</div>
           <span style={{ display: 'inline-block', marginTop: 3, fontSize: 10.5, fontWeight: 700, color: 'var(--accent-deep)', background: 'var(--accent-light)', borderRadius: 6, padding: '2px 7px' }}>{a.meta?.instrument || 'FD'}</span>

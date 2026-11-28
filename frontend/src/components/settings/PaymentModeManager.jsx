@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { Icon3D } from '../Icon3D.jsx'
 import { createPortal } from 'react-dom'
 import { get, post, patch, del } from '../../api/client.js'
 import { Card, CardTitle, Btn, PInput } from '../ui.jsx'
@@ -67,7 +68,7 @@ function EmojiPicker({ emojis, value, anchorRef, onChange, onClose }) {
             cursor: 'pointer', fontSize: 20, display: 'grid', placeItems: 'center',
             transition: 'background 0.1s',
           }}>
-          {e}
+          <Icon3D emoji={e} size={26} />
         </button>
       ))}
     </div>,
@@ -130,7 +131,7 @@ function ModeRow({ item, onSave, onDelete }) {
           cursor: editing ? 'pointer' : 'default',
           fontSize: 20, display: 'grid', placeItems: 'center',
         }}>
-        {emoji}
+        <Icon3D emoji={emoji} size={24} />
       </button>
       {pickerOpen && (
         <EmojiPicker emojis={MODE_EMOJIS} value={emoji} anchorRef={emojiAnchor}
@@ -227,7 +228,7 @@ export function PaymentModeManager() {
             background: 'var(--surface)', cursor: 'pointer', fontSize: 20,
             display: 'grid', placeItems: 'center', flexShrink: 0,
           }}>
-          {newEmoji}
+          <Icon3D emoji={newEmoji} size={24} />
         </button>
         {pickerOpen && (
           <EmojiPicker emojis={MODE_EMOJIS} value={newEmoji} anchorRef={pickerRef}

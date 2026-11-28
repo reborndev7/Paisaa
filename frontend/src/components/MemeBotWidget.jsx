@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { stripEmoji } from '../utils/formatters.js'
 import { buildMemeFromRoast } from './MemeBot.jsx'
 import { monthKeyNow } from '../utils/formatters.js'
 import { Icon, CoinSpinner } from './icons.jsx'
@@ -94,6 +95,7 @@ function renderRich(text) {
   return <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>{out}</div>
 }
 function boldify(s) {
+  s = stripEmoji(s)
   // Escape FIRST so any HTML the LLM emits becomes inert. Then add the only
   // markup we want — <strong> from **bold** markdown. The replacement target
   // captures the inner text from the escaped string, which is itself already
@@ -145,11 +147,10 @@ export function MemeBotWidget() {
   const bp = useBreakpoint()
   const { theme } = useTheme()
   const isDark = theme === 'dark'
-  const fabSparkle = '#FFE580'
   const [open, setOpen] = useState(false)
   const [view, setView] = useState('normal')   // 'normal' | 'min' | 'max'
   const [messages, setMessages] = useState([
-    { role: 'bot', type: 'text', content: "Hey — ask anything about your money. I'll dig into your actual transactions and give you a real answer." },
+    { role: 'bot', type: 'text', content: "Ask me anything about your money. I'll dig into your actual transactions and give you a real answer." },
   ])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
@@ -259,7 +260,7 @@ export function MemeBotWidget() {
       memeResolve(memeGen)
       const meme = await memeGen
       if (!botInserted) {
-        setMessages(prev => [...prev, { role: 'bot', type: 'text', content: '(No response — is Ollama running?)' }])
+        setMessages(prev => [...prev, { role: 'bot', type: 'text', content: 'No response from the AI right now. Try again in a moment.' }])
       } else {
         setMessages(prev => prev.map(m =>
           m.id === botIdx
@@ -323,13 +324,13 @@ export function MemeBotWidget() {
           right: bp.isMobile ? 16 : 28,
           bottom: bp.isMobile ? 'calc(86px + var(--safe-bottom))' : 28,
           zIndex: 9998,
-          width: bp.isMobile ? 50 : 62, height: bp.isMobile ? 50 : 62,
-          borderRadius: '50%',
-          border: 'none',
+          width: bp.isMobile ? 58 : 68, height: bp.isMobile ? 58 : 68,
+          borderRadius: 18,
+          border: 'none', padding: 0,
           cursor: 'pointer',
           color: 'var(--on-accent)',
-          background: 'var(--fab-bg)',
-          boxShadow: '0 2px 8px 4px rgba(26,58,58,0.15), 0 4px 12px rgba(0,0,0,0.24)',
+          background: open ? 'var(--fab-bg)' : 'transparent',
+          boxShadow: '0 14px 30px -10px rgba(47,116,224,0.45)',
           display: 'grid', placeItems: 'center',
           transition: 'transform 0.4s var(--ease-spring), box-shadow 0.3s var(--ease-liquid)',
           // No rotation on open — the glyph is already an X, and rotating an X
@@ -338,14 +339,9 @@ export function MemeBotWidget() {
           animation: 'paisaaFabPop 0.6s var(--ease-out) 0.35s backwards',
         }}
       >
-        <span style={{
-          position: 'absolute', inset: -4, borderRadius: '50%',
-          background: 'conic-gradient(from 0deg, transparent, rgba(26,58,58,0.4), transparent)',
-          animation: 'spinSlow 6s linear infinite', filter: 'blur(8px)', zIndex: -1, opacity: open ? 0 : 1,
-        }} />
         {open
           ? <Icon.close size={22} color="var(--fab-fg)" strokeWidth={2.2} />
-          : <Icon.aiChat size={22} color="var(--fab-fg)" sparkle={fabSparkle} />
+          : <img src="/ai-pig.webp" alt="" aria-hidden style={{ width: '100%', height: '100%', borderRadius: 18, display: 'block' }} />
         }
       </button>
       )}
@@ -373,11 +369,11 @@ export function MemeBotWidget() {
             padding: '20px 22px',
             position: 'relative',
             overflow: 'hidden',
-            background: 'linear-gradient(135deg, var(--accent-solid) 0%, var(--accent-2) 100%)',
+            background: 'var(--accent-solid)',
             color: 'var(--on-accent)',
           }}>
-            <div style={{ position: 'absolute', width: 220, height: 220, borderRadius: '50%', background: 'radial-gradient(circle, rgba(255,255,255,0.20) 0%, transparent 60%)', top: -110, right: -70, pointerEvents: 'none' }} />
-            <div style={{ position: 'absolute', width: 180, height: 180, borderRadius: '50%', background: 'radial-gradient(circle, rgba(255,255,255,0.14) 0%, transparent 60%)', bottom: -110, left: -60, pointerEvents: 'none' }} />
+            <div style={{ position: 'absolute', width: 220, height: 220, borderRadius: '50%', background: 'transparent', top: -110, right: -70, pointerEvents: 'none' }} />
+            <div style={{ position: 'absolute', width: 180, height: 180, borderRadius: '50%', background: 'transparent', bottom: -110, left: -60, pointerEvents: 'none' }} />
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 14, position: 'relative', zIndex: 2 }}>
               <div style={{
@@ -388,7 +384,7 @@ export function MemeBotWidget() {
                 boxShadow: 'inset 0 0 0 1.5px rgba(255,255,255,0.35)',
                 flexShrink: 0,
               }}>
-                <Icon.aiChat size={22} color="#fff" sparkle="#FFE580" />
+                <img src="/mascot.webp" alt="" aria-hidden style={{ width: 38, height: 38 }} />
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="font-display" style={{ fontWeight: 800, fontSize: 18, letterSpacing: '-0.022em', lineHeight: 1.1 }}>
@@ -430,7 +426,7 @@ export function MemeBotWidget() {
                   {[0, 1, 2].map(i => (
                     <div key={i} style={{
                       width: 7, height: 7, borderRadius: '50%',
-                      background: 'linear-gradient(135deg, var(--accent), var(--accent))',
+                      background: 'var(--accent)',
                       animation: `paisaaBounce 1.3s ${i * 0.18}s infinite`,
                     }} />
                   ))}
@@ -561,7 +557,7 @@ function Message({ m }) {
     return (
       <div style={{ alignSelf: 'flex-end', maxWidth: '82%' }}>
         <div style={{
-          background: 'linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%)',
+          background: 'var(--accent)',
           borderRadius: '18px 18px 6px 18px',
           padding: '12px 16px',
           fontSize: 13.5, lineHeight: 1.55,
@@ -570,7 +566,7 @@ function Message({ m }) {
           letterSpacing: '-0.005em',
           wordBreak: 'break-word',
         }}>
-          {m.content}
+          {stripEmoji(m.content)}
         </div>
       </div>
     )
@@ -580,9 +576,10 @@ function Message({ m }) {
     <div style={{
       alignSelf: 'flex-start',
       width: m.type === 'llm' ? '94%' : '88%',
-      display: 'flex', gap: 10, alignItems: 'flex-start',
+      display: 'flex', gap: 8, alignItems: 'flex-end',
       animation: 'paisaaSlideUp 0.3s var(--ease-spring)',
     }}>
+      <img src="/mascot.webp" alt="" aria-hidden style={{ width: 30, height: 30, flexShrink: 0 }} />
       <div style={{ minWidth: 0, flex: 1 }}>
 
         {/* Plain text — error / greeting */}
@@ -596,7 +593,7 @@ function Message({ m }) {
             fontSize: 13.5, lineHeight: 1.55, color: 'var(--text)',
             letterSpacing: '-0.005em',
           }}>
-            {m.content}
+            {stripEmoji(m.content)}
           </div>
         )}
 

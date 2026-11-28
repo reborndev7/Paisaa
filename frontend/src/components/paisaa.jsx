@@ -1,4 +1,5 @@
 import { fmtINR, fmtINRCompact } from '../utils/formatters.js'
+import { CategoryIcon, Icon3D } from './Icon3D.jsx'
 import { getCategoryColor } from '../utils/categoryColors.js'
 import { Sparkline } from './charts.jsx'
 import { useCardTilt } from './ui.jsx'
@@ -47,13 +48,14 @@ export function GreetingHeader({ name, avatarUrl }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
       <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: 'clamp(14px, 1.7vw, 22px)', color: 'var(--text-2)', fontWeight: 500 }}>{timeGreeting()},</div>
+        <div style={{ fontSize: 'clamp(15px, 1.4vw, 18px)', color: 'var(--text-2)', fontWeight: 500 }}>{timeGreeting().replace(/^./, c => c.toUpperCase())}</div>
         <div className="font-display" style={{
-          fontSize: 'clamp(34px, 6.4vw, 80px)', fontWeight: 800, color: 'var(--text)',
-          letterSpacing: '-0.04em', lineHeight: 1.02, marginTop: 4,
+          // Name is secondary to the money below it: clearly smaller than the net-worth figure.
+          fontSize: 'clamp(30px, 3vw, 40px)', fontWeight: 700, color: 'var(--text)',
+          letterSpacing: '-0.03em', lineHeight: 1.1, marginTop: 2,
           whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
         }}>
-          {first} <span aria-hidden>👋</span>
+          {first}
         </div>
       </div>
       <img
@@ -177,7 +179,7 @@ export function FloatingBadge({ emoji, label, tint = 'plain', style }) {
       boxShadow: '0 6px 18px -8px rgba(42,44,43,0.18)', whiteSpace: 'nowrap',
       ...style,
     }}>
-      <span aria-hidden>{emoji}</span>{label}
+      <Icon3D emoji={emoji} size={20} />{label}
     </span>
   )
 }
@@ -195,10 +197,7 @@ export function TxnCard({ title, category, mode, amount, kind = 'debit', balance
         borderRadius: 16, padding: '12px 14px',
         display: 'flex', alignItems: 'center', gap: 12,
       }}>
-      <span style={{
-        width: 40, height: 40, borderRadius: 999, flexShrink: 0,
-        background: `${color}1e`, display: 'grid', placeItems: 'center', fontSize: 19,
-      }}>{catEmoji(category)}</span>
+      <CategoryIcon category={category} size={40} />
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--text)', letterSpacing: '-0.01em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {title}

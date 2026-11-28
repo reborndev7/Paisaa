@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react'
+import { Icon3D } from '../components/Icon3D.jsx'
+import { DonutChart } from '../components/charts.jsx'
 import { useInvestments } from '../hooks/useInvestments.js'
 import { useWealth } from '../hooks/useWealth.js'
 import { MFHoldingsTable } from '../components/investments/MFHoldingsTable.jsx'
@@ -40,7 +42,7 @@ function AssetCard({ a, onEdit, onDelete }) {
   return (
     <Card>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-        <span style={{ width: 34, height: 34, borderRadius: 10, background: 'var(--tint-sage)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 17, flexShrink: 0 }}>{emoji}</span>
+        <Icon3D emoji={emoji} size={34} />
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ fontWeight: 700, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.name}</div>
           {tag && <span style={{ display: 'inline-block', marginTop: 3, fontSize: 10.5, fontWeight: 700, color: 'var(--accent-deep)', background: 'var(--accent-light)', borderRadius: 6, padding: '2px 7px' }}>{tag}</span>}
@@ -185,6 +187,23 @@ export default function Investments() {
           tint: 'peach', accent: totalPnl >= 0 ? 'var(--accent-deep)' : 'var(--danger)' },
         { label: 'Other Assets', value: fmtINRCompact(otherTotal), tint: 'blue', sub: 'FDs, commodities, retirement…' },
       ]} />
+
+      {grandTotal > 0 && (
+        <Card>
+          <div className="font-display" style={{ fontWeight: 800, fontSize: 18, letterSpacing: '-0.025em', marginBottom: 18 }}>Where it's held</div>
+          <div style={{ maxWidth: 880, margin: '0 auto' }}>
+            <DonutChart centerLabel="total value" size={200} data={[
+              { category: 'Mutual Funds', emoji: '📈', color: '#2F74E0', amount: mf.reduce((s, r) => s + (r.current_value || 0), 0) },
+              { category: 'Stocks', emoji: '📊', color: '#7C8CF0', amount: stocks.reduce((s, r) => s + (r.current_value || 0), 0) },
+              { category: 'RSUs', emoji: '📜', color: '#D9A441', amount: rsuTotal },
+              { category: 'Debt & FDs', emoji: '🏦', color: '#5C7FB8', amount: other.filter(a => bucketOf(a) === 'debt').reduce((s, a) => s + fdCurrentValue(a), 0) },
+              { category: 'Commodities', emoji: '🪙', color: '#E8B94A', amount: other.filter(a => bucketOf(a) === 'gold').reduce((s, a) => s + fdCurrentValue(a), 0) },
+              { category: 'Retirement', emoji: '🪺', color: '#8C7BEA', amount: other.filter(a => bucketOf(a) === 'retirement').reduce((s, a) => s + fdCurrentValue(a), 0) },
+              { category: 'Other', emoji: '📦', color: '#94A1B8', amount: other.filter(ASSET_SUBS.Other.filter).reduce((s, a) => s + fdCurrentValue(a), 0) },
+            ]} />
+          </div>
+        </Card>
+      )}
 
       <section>
         <div style={{ marginBottom: 24 }}><SubTabs tabs={SUBS} active={sub} onChange={setSub} /></div>
