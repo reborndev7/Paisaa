@@ -128,7 +128,7 @@ export default function Dashboard({ user, setPage }) {
     <div className="page-stagger" style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 22 : 28, minWidth: 0 }}>
 
       {/* Greeting hero — identical on mobile + desktop */}
-      <GreetingHeader name={user?.name} avatarUrl={user?.picture_url} />
+      <GreetingHeader name={user?.name} avatarUrl={user?.picture_url} user={user} page="dashboard" setPage={setPage} />
 
       <InsightsPanel insights={insights} setPage={setPage} limit={4} />
 

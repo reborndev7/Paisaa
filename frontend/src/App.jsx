@@ -18,11 +18,12 @@ const Wealth      = lazy(() => import('./tabs/Wealth.jsx'))
 const Trends      = lazy(() => import('./tabs/Trends.jsx'))
 const Settings    = lazy(() => import('./tabs/Settings.jsx'))
 const People      = lazy(() => import('./tabs/People.jsx'))
+const Recurring   = lazy(() => import('./tabs/Recurring.jsx'))
 
 const PAGE_COMPONENTS = {
   dashboard: Dashboard, transactions: Transactions,
   investments: Investments, wealth: Wealth, trends: Trends, settings: Settings,
-  people: People,
+  people: People, recurring: Recurring,
 }
 
 function PageFallback() {
