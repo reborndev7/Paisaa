@@ -71,9 +71,9 @@ fun HomeScreen(user: User, contentPadding: PaddingValues, openLedger: () -> Unit
             if (month !in it) month = it.first()
         }
     }
-    LaunchedEffect(reloadKey, DataVersion.value) { netWorth = runCatching { loadNetWorth() }.getOrNull() }
+    LaunchedEffect(reloadKey, DataVersion.value) { netWorth = runCatching { loadNetWorth() }.getOrNull() ?: netWorth }
     LaunchedEffect(month, reloadKey, DataVersion.value) {
-        while (true) { // refresh every 60 s while visible, like the web
+        while (true) { // refresh in place while visible
             try {
                 data = coroutineScope {
                     val s = async { Api.get<Summary>("/analytics/summary/$month") }
@@ -90,11 +90,11 @@ fun HomeScreen(user: User, contentPadding: PaddingValues, openLedger: () -> Unit
                 if (data == null) error = e.message ?: "Couldn't load"
             }
             refreshing = false
-            delay(60_000)
+            delay(com.paisaa.tracker.data.ApiCache.TTL_MS)   // refresh in place on the cache interval
         }
     }
 
-    PullToRefreshBox(isRefreshing = refreshing, onRefresh = { refreshing = true; reloadKey++ }, modifier = Modifier.fillMaxSize()) {
+    PullToRefreshBox(isRefreshing = refreshing, onRefresh = { refreshing = true; com.paisaa.tracker.data.ApiCache.invalidate(); reloadKey++ }, modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = Dim.gutter, end = Dim.gutter, top = contentPadding.calculateTopPadding() + 8.dp, bottom = contentPadding.calculateBottomPadding()),

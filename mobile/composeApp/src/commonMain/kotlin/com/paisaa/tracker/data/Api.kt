@@ -1,5 +1,9 @@
 package com.paisaa.tracker.data
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
 import com.paisaa.tracker.Platform
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -56,8 +60,35 @@ object Api {
     /** Called on any 401 so the app drops back to the login screen. */
     var onUnauthorized: () -> Unit = {}
 
+    /** True while the last read had to fall back to cached data because the server was unreachable. */
+    var offline by mutableStateOf(false)
+
     suspend inline fun <reified T> get(path: String, vararg params: Pair<String, Any?>): T =
-        decode(client.get(BASE + path) { auth(); params.forEach { (k, v) -> if (v != null) parameter(k, v) } })
+        json.decodeFromString<T>(getText(path, params.toList()))
+
+    /**
+     * Cached GET: a response younger than [ApiCache.TTL_MS] is served without a request, so the server is queried at
+     * most once per interval per screen. With no connection the last saved copy is served instead of an error.
+     */
+    suspend fun getText(path: String, params: List<Pair<String, Any?>>): String {
+        val key = path + "?" + params.filter { it.second != null }.joinToString("&") { "${it.first}=${it.second}" }
+        ApiCache.fresh(key)?.let { return it }
+        val r = try {
+            client.get(BASE + path) { auth(); params.forEach { (k, v) -> if (v != null) parameter(k, v) } }
+        } catch (e: Exception) {
+            ApiCache.stale(key)?.let { offline = true; return it }
+            offline = true
+            throw e
+        }
+        offline = false
+        val text = r.bodyAsText()
+        if (!r.status.isSuccess()) {
+            if (r.status.value == 401) onUnauthorized()
+            throw ApiException(r.status.value, errorMessage(text) ?: "Request failed (${r.status.value})")
+        }
+        ApiCache.put(key, text)
+        return text
+    }
 
     suspend inline fun <reified T> post(path: String, body: JsonElement = JsonObject(emptyMap())): T =
         decode(client.post(BASE + path) { auth(); jsonBody(body) })

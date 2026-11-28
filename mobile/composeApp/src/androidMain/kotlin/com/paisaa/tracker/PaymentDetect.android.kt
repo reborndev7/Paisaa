@@ -30,6 +30,7 @@ import com.paisaa.tracker.MainActivity
 import com.paisaa.tracker.Platform
 import com.paisaa.tracker.data.DetectedTxn
 import com.paisaa.tracker.data.parseBankSms
+import com.paisaa.tracker.data.ReviewQueue
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.lang.ref.WeakReference
@@ -65,7 +66,7 @@ actual object PaymentDetect {
     private var shown: View? = null
     private val main = Handler(Looper.getMainLooper())
 
-    fun show(ctx: Context, txn: DetectedTxn) {
+    fun show(ctx: Context, txn: DetectedTxn, key: String) {
         val c = ctx.applicationContext
         if (!Settings.canDrawOverlays(c)) return
         val wm = c.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -77,12 +78,13 @@ actual object PaymentDetect {
                 PaisaaTheme {
                     PaymentPopupCard(txn,
                         onAdd = {
+                            ReviewQueue.remove(key)
                             dismiss(wm)
                             c.startActivity(Intent(c, MainActivity::class.java)
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                                 .putExtra(EXTRA, Json.encodeToString(txn)))
                         },
-                        onIgnore = { dismiss(wm) })
+                        onIgnore = { ReviewQueue.remove(key); dismiss(wm) })
                 }
             }
         }
@@ -120,8 +122,10 @@ class SmsReceiver : BroadcastReceiver() {
         if (!PaymentDetect.enabled()) return
         Telephony.Sms.Intents.getMessagesFromIntent(intent).groupBy { it.originatingAddress.orEmpty() }.forEach { (sender, parts) ->
             val txn = parseBankSms(parts.joinToString("") { it.messageBody.orEmpty() }, sender) ?: return@forEach
-            if (PaymentDetect.seen(txn.ref ?: "${txn.amount}|${txn.account}|${parts.first().timestampMillis / 60_000}")) return@forEach
-            PaymentDetect.show(context, txn)
+            val key = txn.ref ?: "${txn.amount}|${txn.account}|${parts.first().timestampMillis / 60_000}"
+            if (PaymentDetect.seen(key)) return@forEach
+            ReviewQueue.add(key, txn)   // stays in Ledger → To review until added or dismissed
+            PaymentDetect.show(context, txn, key)
         }
     }
 }
