@@ -13,6 +13,7 @@ import { getMasterDb }                              from './db/master.js'
 import { helmetConfig, apiLimiter, sanitizeBody }   from './middleware/security.js'
 import { errorHandler }                             from './middleware/errorHandler.js'
 import { requireAuth, purgeExpiredSessions, authDisabled } from './middleware/auth.js'
+import { alertsIngestRouter, registerAlerts } from './routes/alerts.js'
 import { authRouter }                               from './routes/auth.js'
 import { expensesRouter }                           from './routes/expenses.js'
 import { incomeRouter }                             from './routes/income.js'
@@ -67,10 +68,12 @@ app.use('/api', apiLimiter)
 // ── Public routes ───────────────────────────────────────────────────────────
 app.get('/api/health', (_req, res) => res.json({ ok: true, ts: new Date().toISOString() }))
 app.use('/api/auth', authRouter())
+app.use('/api/alerts', alertsIngestRouter())   // Gmail Apps Script, token auth
 
 // ── Authenticated routes ────────────────────────────────────────────────────
 const userArea = express.Router()
 userArea.use(requireAuth)
+registerAlerts(userArea)
 
 userArea.use('/expenses',    expensesRouter())
 userArea.use('/income',      incomeRouter())

@@ -1,5 +1,7 @@
 package com.paisaa.tracker.ui
 
+import com.paisaa.tracker.data.DetectedTxn
+import com.paisaa.tracker.data.guessCategory
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Text
@@ -49,17 +51,17 @@ private fun rememberSaver(onDone: () -> Unit): Pair<Boolean, (String, suspend ()
 
 /** Add / edit an expense — the core of AddExpenseModal.jsx (credit-card + lent-to-someone flags). */
 @Composable
-fun ExpenseSheet(initial: LedgerRow?, onDismiss: () -> Unit) {
+fun ExpenseSheet(initial: LedgerRow?, prefill: DetectedTxn? = null, onDismiss: () -> Unit) {
     LaunchedEffect(Unit) { Vocab.load() }
     val vocab = Vocab.current
     val cats = vocab?.expense?.map { it.label }.orEmpty()
     val modes = vocab?.modes.orEmpty()
     var date by remember { mutableStateOf(initial?.date?.take(10) ?: todayIso()) }
-    var desc by remember { mutableStateOf(initial?.description ?: "") }
-    var amount by remember { mutableStateOf(initial?.amount?.plain() ?: "") }
-    var category by remember(cats) { mutableStateOf(initial?.category ?: cats.firstOrNull() ?: "") }
-    var mode by remember(modes) { mutableStateOf(initial?.paymentMode ?: modes.firstOrNull() ?: "") }
-    var credit by remember { mutableStateOf(initial?.credit ?: false) }
+    var desc by remember { mutableStateOf(initial?.description ?: prefill?.payee ?: "") }
+    var amount by remember { mutableStateOf(initial?.amount?.plain() ?: prefill?.amount?.plain() ?: "") }
+    var category by remember(cats) { mutableStateOf(initial?.category ?: guessCategory(prefill?.payee, cats) ?: cats.firstOrNull() ?: "") }
+    var mode by remember(modes) { mutableStateOf(initial?.paymentMode ?: prefill?.let { modeFor(it, modes) } ?: modes.firstOrNull() ?: "") }
+    var credit by remember { mutableStateOf(initial?.credit ?: prefill?.creditCard ?: false) }
     var loan by remember { mutableStateOf(initial?.loan ?: false) }
     var person by remember { mutableStateOf(initial?.loanPerson ?: "") }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -102,14 +104,14 @@ fun ExpenseSheet(initial: LedgerRow?, onDismiss: () -> Unit) {
 
 /** Add / edit income (IncomeModal in Transactions.jsx). */
 @Composable
-fun IncomeSheet(initial: LedgerRow?, onDismiss: () -> Unit) {
+fun IncomeSheet(initial: LedgerRow?, prefill: DetectedTxn? = null, onDismiss: () -> Unit) {
     LaunchedEffect(Unit) { Vocab.load() }
     val cats = Vocab.current?.income?.map { it.label }.orEmpty().ifEmpty { listOf("Salary", "Refund", "Cashback", "Dividend", "Gift", "Other Income") }
     var date by remember { mutableStateOf(initial?.date?.take(10) ?: todayIso()) }
-    var desc by remember { mutableStateOf(initial?.description ?: "") }
-    var amount by remember { mutableStateOf(initial?.amount?.plain() ?: "") }
-    var category by remember(cats) { mutableStateOf(initial?.category ?: cats.first()) }
-    var account by remember { mutableStateOf(initial?.account ?: "HDFC") }
+    var desc by remember { mutableStateOf(initial?.description ?: prefill?.payee ?: "") }
+    var amount by remember { mutableStateOf(initial?.amount?.plain() ?: prefill?.amount?.plain() ?: "") }
+    var category by remember(cats) { mutableStateOf(initial?.category ?: guessCategory(prefill?.payee, cats) ?: cats.first()) }
+    var account by remember { mutableStateOf(initial?.account ?: INCOME_ACCOUNTS.firstOrNull { a -> prefill?.bank?.equals(a, true) == true } ?: "HDFC") }
     var confirmDelete by remember { mutableStateOf(false) }
     val (busy, save) = rememberSaver(onDismiss)
     val valid = desc.isNotBlank() && (amount.toDoubleOrNull() ?: 0.0) > 0 && category.isNotBlank()
@@ -166,4 +168,10 @@ fun TransferSheet(initial: LedgerRow?, primary: String, secondary: String, onDis
     }
     if (confirmDelete && initial != null) ConfirmDialog("Delete transfer?", "This self-transfer will be removed.", "Delete",
         onConfirm = { save("Transfer deleted") { Api.delete<JsonElement>("/self-transfers/${initial.id}") } }, onDismiss = { confirmDelete = false })
+}
+
+/** The user's payment mode that matches how a detected payment was made (UPI / card / netbanking). */
+private fun modeFor(t: DetectedTxn, modes: List<String>): String? {
+    val keys = when (t.mode) { "Card" -> if (t.creditCard) listOf("credit", "card") else listOf("debit", "card"); "Netbanking" -> listOf("net", "neft", "imps"); else -> listOf("upi") }
+    return keys.firstNotNullOfOrNull { k -> modes.firstOrNull { it.lowercase().contains(k) } }
 }

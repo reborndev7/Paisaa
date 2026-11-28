@@ -144,12 +144,9 @@ fun TrendsScreen(contentPadding: PaddingValues) {
             SoftCard {
                 CardTitle("Savings rate")
                 d.savings.forEach { s ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(fmtMonthKey(s.monthKey), fontSize = 12.sp, color = p.text2, modifier = Modifier.width(72.dp))
-                        Box(Modifier.weight(1f).height(18.dp).clip(RoundedCornerShape(6.dp)).background(p.surface2)) {
-                            Box(Modifier.fillMaxWidth((s.rate / 100).toFloat().coerceIn(0f, 1f)).height(18.dp).clip(RoundedCornerShape(6.dp))
-                                .background(if (s.rate >= 20) p.success else if (s.rate >= 0) p.warning else p.danger))
-                        }
+                        ProgressBar((s.rate / 100).toFloat(), if (s.rate >= 20) p.success else if (s.rate >= 0) p.warning else p.danger, Modifier.weight(1f))
                         Text("${s.rate.roundToLong()}%", fontFamily = fonts.mono, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                             color = if (s.rate < 0) p.danger else p.text, modifier = Modifier.width(48.dp).padding(start = 8.dp))
                     }

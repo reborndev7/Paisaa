@@ -77,7 +77,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-private data class Msg(val fromUser: Boolean, val text: String)
+private data class Msg(val fromUser: Boolean, val text: String, val meme: Meme? = null)
 
 /** Hide reasoning: drop complete <think>…</think> blocks and anything after an unclosed <think>. */
 internal fun stripThink(s: String): String {
@@ -128,6 +128,9 @@ fun ChatScreen(contentPadding: PaddingValues) {
             } catch (e: Exception) {
                 if (messages[idx].text == "…") messages[idx] = Msg(false, "Could not reach the AI right now.")
             } finally { job = null }
+            // Meme under the answer, like the website. Only for real answers, not error notes.
+            val answer = stripThink(raw)
+            if (answer.isNotEmpty()) runCatching { buildMeme(q, answer) }.getOrNull()?.let { m -> if (idx < messages.size) messages[idx] = messages[idx].copy(meme = m) }
         }
     }
 
@@ -145,6 +148,7 @@ fun ChatScreen(contentPadding: PaddingValues) {
                             fontSize = 14.5.sp, lineHeight = 21.sp, fontFamily = fonts.body)
                     }
                 }
+                m.meme?.let { MemeImage(it) }
             }
             if (messages.size == 1) item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp, start = 40.dp)) {
@@ -168,6 +172,15 @@ fun ChatScreen(contentPadding: PaddingValues) {
             }
         }
     }
+}
+
+/** Meme under an AI answer; swaps to the plain fallback image if memegen fails to load. */
+@Composable
+private fun MemeImage(meme: Meme) {
+    var url by remember(meme) { mutableStateOf(meme.url) }
+    coil3.compose.AsyncImage(url, "Meme", Modifier.padding(start = 40.dp, top = 8.dp).widthIn(max = 280.dp).fillMaxWidth()
+        .clip(RoundedCornerShape(Dim.radiusSm)), contentScale = androidx.compose.ui.layout.ContentScale.FillWidth,
+        onError = { if (url != meme.fallback) url = meme.fallback })
 }
 
 /** Icons only in the app: strip emoji from AI replies. */
