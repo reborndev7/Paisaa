@@ -260,7 +260,7 @@ export function MemeBotWidget() {
       memeResolve(memeGen)
       const meme = await memeGen
       if (!botInserted) {
-        setMessages(prev => [...prev, { role: 'bot', type: 'text', content: 'No response from the AI right now. Try again in a moment.' }])
+        setMessages(prev => [...prev, { role: 'bot', type: 'text', content: 'The AI stepped out for chai. Try again in a moment.' }])
       } else {
         setMessages(prev => prev.map(m =>
           m.id === botIdx

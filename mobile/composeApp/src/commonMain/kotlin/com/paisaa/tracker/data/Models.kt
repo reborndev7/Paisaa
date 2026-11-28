@@ -137,6 +137,7 @@ data class LedgerRow(
     @SerialName("account_bal") val accountBal: Double? = null,
     @SerialName("sbi_bal") val sbiBal: Double? = null,
     val emoji: String? = null, // per-row emoji override; must round-trip on edit or the BFF clears it
+    @SerialName("card_key") val cardKey: String? = null,    // card a Credit Card Bill payment paid
 ) {
     val isIncome get() = rowType == "income"
     val isTransfer get() = rowType == "self_transfer"
@@ -179,7 +180,10 @@ data class Bank(val name: String = "", val role: String? = null)
 data class UserSettings(
     val banks: List<Bank> = emptyList(),
     @SerialName("nps_monthly") val npsMonthly: Double? = null,
+    @SerialName("credit_groups") val creditGroups: List<CreditCard> = emptyList(),
 ) {
+    /** Cards set up with payment modes (older regex-only entries have none and are skipped). */
+    val cards get() = creditGroups.filter { it.modes.isNotEmpty() }
     val primaryBank get() = banks.firstOrNull { it.role == "primary" }?.name ?: "Primary"
     val secondaryBank get() = banks.firstOrNull { it.role == "secondary" }?.name ?: "Secondary"
 }
@@ -195,7 +199,46 @@ data class ExpenseBody(
     @SerialName("is_loan") val isLoan: Boolean = false,
     @SerialName("loan_person") val loanPerson: String? = null,
     val emoji: String? = null,
+    /** Card a "Credit Card Bill" payment paid; null is omitted, so an edit keeps the stored card. */
+    @SerialName("card_key") val cardKey: String? = null,
 )
+
+/** A credit card with its billing cycle (user_settings.credit_groups). */
+@Serializable
+data class CreditCard(
+    val key: String = "",
+    val label: String = "",
+    val modes: List<String> = emptyList(),
+    @SerialName("statement_day") val statementDay: Int = 1,
+    @SerialName("due_day") val dueDay: Int = 20,
+)
+
+/** GET /dues: each card's cycle and recurring bills' due dates. */
+@Serializable
+data class Dues(val cards: List<CardDue> = emptyList(), val bills: List<BillDue> = emptyList(), val unassigned: Unassigned = Unassigned())
+
+@Serializable
+data class CardDue(
+    val key: String = "", val label: String = "",
+    @SerialName("last_statement_date") val lastStatement: String = "",
+    @SerialName("due_date") val dueDate: String = "",
+    @SerialName("days_to_due") val daysToDue: Int = 0,
+    @SerialName("billed_due") val billedDue: Double = 0.0,
+    val unbilled: Double = 0.0,
+    val status: String = "due",
+)
+
+@Serializable
+data class BillDue(
+    val id: String = "", val name: String = "", val amount: Double = 0.0,
+    val category: String? = null, @SerialName("payment_mode") val paymentMode: String? = null,
+    @SerialName("due_date") val dueDate: String = "",
+    @SerialName("days_to_due") val daysToDue: Int = 0,
+    val status: String = "due",
+)
+
+@Serializable
+data class Unassigned(val count: Int = 0, val total: Double = 0.0)
 
 @Serializable
 data class IncomeBody(val date: String, val amount: Double, val description: String, val category: String, val account: String, val emoji: String? = null)

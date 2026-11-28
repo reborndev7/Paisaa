@@ -14,10 +14,17 @@ actual object Platform {
     fun init(context: Context) { app = context.applicationContext }
 
     actual fun openUrl(url: String) {
-        // Custom Tab = real browser, so Google allows sign-in (it blocks embedded WebViews).
-        val tab = CustomTabsIntent.Builder().setShowTitle(true).build()
-        tab.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        tab.launchUrl(app, Uri.parse(url))
+        val uri = Uri.parse(url)
+        if (uri.scheme == "http" || uri.scheme == "https") {
+            // Custom Tab = real browser, so Google allows sign-in (it blocks embedded WebViews).
+            val tab = CustomTabsIntent.Builder().setShowTitle(true).build()
+            tab.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            tab.launchUrl(app, uri)
+        } else {
+            // mailto:, upi:// and the like go to whichever app handles them (mail app, GPay/PhonePe/Paytm...).
+            val chooser = Intent.createChooser(Intent(Intent.ACTION_VIEW, uri), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { app.startActivity(chooser) }
+        }
     }
 
     actual fun sha256(data: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(data)

@@ -74,7 +74,7 @@ export function RecurringTemplates() {
             </tbody>
           </table>
           {templates.length === 0 && (
-            <div style={{ padding: 20, textAlign: 'center', color: 'var(--text-3)', fontSize: 13 }}>No recurring templates</div>
+            <div style={{ padding: 20, textAlign: 'center', color: 'var(--text-3)', fontSize: 13 }}>No recurring payments yet. Lucky you.</div>
           )}
         </div>
       )}

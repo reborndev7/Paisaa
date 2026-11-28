@@ -8,6 +8,7 @@ import { Icon } from '../components/icons.jsx'
 import { StatCards } from '../components/PageHero.jsx'
 import { GreetingHeader, TrendMiniCard, TxnCard } from '../components/paisaa.jsx'
 import { RecurringAutoDetect } from '../components/dashboard/RecurringAutoDetect.jsx'
+import { UpcomingDues } from '../components/dashboard/UpcomingDues.jsx'
 import { SkelWrap } from '../components/Skeletons.jsx'
 import { useWealth } from '../hooks/useWealth.js'
 import { useInsights } from '../hooks/useInsights.js'
@@ -154,7 +155,7 @@ export default function Dashboard({ user, setPage }) {
       </div>
 
       {/* Spending trend */}
-      <TrendMiniCard title="Spending trend" data={spendSeries} labels={spendLabels}
+      <TrendMiniCard title="The damage, over time" data={spendSeries} labels={spendLabels}
         caption={avgSpend ? `${fmtINRCompact(avgSpend)} avg/mo` : undefined} />
 
       {/* Tinted stat cards */}
@@ -168,35 +169,38 @@ export default function Dashboard({ user, setPage }) {
         </SkelWrap>
       ) : (
         <StatCards minCol={200} items={[
-          { label: 'Income this Month',   value: fmtINRCompact(income),           tint: 'sage' },
-          { label: 'Expenses this Month', value: fmtINRCompact(expense),          tint: 'peach' },
-          { label: 'Savings Balance',     value: fmtINRCompact(income - expense), tint: 'lavender', accent: (income - expense) < 0 ? 'var(--danger)' : 'var(--success)' },
+          { label: 'Came in this month',   value: fmtINRCompact(income),           tint: 'sage' },
+          { label: 'Went out this month', value: fmtINRCompact(expense),          tint: 'peach' },
+          { label: 'Survived the month with',     value: fmtINRCompact(income - expense), tint: 'lavender', accent: (income - expense) < 0 ? 'var(--danger)' : 'var(--success)' },
         ]} />
       )}
+
+      {/* Card statements and bills, soonest first */}
+      <UpcomingDues />
 
       {/* Flow + Category mix */}
       <div style={{ display: 'grid', gridTemplateColumns: stackCharts ? '1fr' : '1.5fr 1fr', gap: 20, minWidth: 0 }}>
         <Card style={{ minWidth: 0, overflow: 'hidden' }}>
-          <CardTitle>Flow Analysis</CardTitle>
+          <CardTitle>Money in vs money out</CardTitle>
           {barData.length > 0 ? <BarChart data={barData} height={210} /> : null}
         </Card>
         <Card style={{ minWidth: 0, overflow: 'hidden' }}>
-          <CardTitle>Category Mix</CardTitle>
-          {catData.length > 0 ? <DonutChart data={catData} size={170} /> : <div style={{ padding: '50px 0', textAlign: 'center', color: 'var(--text-3)', fontSize: 13 }}>No expenses this month</div>}
+          <CardTitle>Where it all went</CardTitle>
+          {catData.length > 0 ? <DonutChart data={catData} size={170} /> : <div style={{ padding: '50px 0', textAlign: 'center', color: 'var(--text-3)', fontSize: 13 }}>Nothing spent this month. Suspicious, but okay.</div>}
         </Card>
       </div>
 
       {/* Recent activity */}
       <div>
         <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 12 }}>
-          <span className="font-display" style={{ fontSize: 20, fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--text)' }}>Recent activity</span>
+          <span className="font-display" style={{ fontSize: 20, fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--text)' }}>Latest crimes</span>
           <button onClick={() => setPage?.('transactions')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--accent-deep)', fontWeight: 700, fontSize: 13.5 }}>
-            View ledger
+            See the full ledger
           </button>
         </div>
         <div className="stagger-list" style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 8 }}>
           {recent.length === 0
-            ? <div style={{ color: 'var(--text-3)', fontSize: 13, padding: '8px 2px' }}>No transactions this month yet.</div>
+            ? <div style={{ color: 'var(--text-3)', fontSize: 13, padding: '8px 2px' }}>No transactions yet. Enjoy it while it lasts.</div>
             : recent.map(r => (
               <TxnCard key={r._k} title={r.description} category={r.category}
                 mode={r.kind === 'credit' ? r.account : r.payment_mode}
