@@ -47,6 +47,8 @@ services:
       - AI_PER_MIN=${AI_PER_MIN:-10}
       - UPLOADS_PER_HOUR=${UPLOADS_PER_HOUR:-10}
       - MAX_UPLOAD_MB=${MAX_UPLOAD_MB:-10}
+      # CI uploads each Android build to /api/app/release with this token (same value as the GitHub secret).
+      - RELEASE_TOKEN=${RELEASE_TOKEN:-}
       - USER_STORAGE_MB=${USER_STORAGE_MB:-50}
       - EXTRA_CSP_CONNECT=${EXTRA_CSP_CONNECT}
       # One proxy hop: Caddy. Keeps req.ip and express-rate-limit honest.
