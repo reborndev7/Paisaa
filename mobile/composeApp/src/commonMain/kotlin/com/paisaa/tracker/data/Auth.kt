@@ -38,7 +38,13 @@ object Auth {
         if (Api.token == null) { _state.value = AuthState.SignedOut(); return@launch }
         _state.value = AuthState.Loading
         _state.value = try {
-            AuthState.SignedIn(Api.get<User>("/auth/me"))
+            val me = Api.get<User>("/auth/me")
+            // A session can expire without logout(), leaving the last account's cache and unsynced queue on the phone.
+            // If a different account signs in, drop them before anything is shown or synced.
+            val owner = Platform.getPref("owner")
+            if (owner != null && owner != me.id) { ApiCache.clear(); Outbox.clear(); ReviewQueue.clear() }
+            Platform.setPref("owner", me.id)
+            AuthState.SignedIn(me)
         } catch (e: ApiException) {
             if (e.status == 401) AuthState.SignedOut() else AuthState.Offline(e.message ?: "Server error")
         } catch (e: Exception) {
