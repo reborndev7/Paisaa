@@ -48,14 +48,15 @@ val LightPalette = Palette(
     expenseBar = Color(0xFFB7C8EE), selection = Color(0xFF3A86E8), isDark = false,
 )
 
+// Neutral dark gray (no blue cast); azure stays only as the accent. Same scale as the website's dark theme.
 val DarkPalette = Palette(
-    bg = Color(0xFF0C1526), bg2 = Color(0xFF101C31), surface = Color(0xFF15233A), surface2 = Color(0xFF1A2A44),
-    surface3 = Color(0xFF22344F), border = Color(0xFF2A3D5A), text = Color(0xFFE8EFFA), text2 = Color(0xFFA2B1C9),
-    text3 = Color(0xFF6E7F9A), accent = Color(0xFF5AA2F5), accentDeep = Color(0xFFB7D6FB), accentLight = Color(0xFF173055),
-    onAccent = Color.White, success = Color(0xFF4FD19A), danger = Color(0xFFF07B7B), dangerLight = Color(0xFF3A1F25),
-    warning = Color(0xFFE9C062), tintSage = Color(0xFF12302A), tintPeach = Color(0xFF132B48),
-    tintLavender = Color(0xFF1B2348), tintBlue = Color(0xFF10303D), ctaBg = Color(0xFF5AA2F5), ctaFg = Color.White,
-    expenseBar = Color(0xFF3E5C8C), selection = Color(0xFF4C93EC), isDark = true,
+    bg = Color(0xFF121212), bg2 = Color(0xFF171717), surface = Color(0xFF1C1C1C), surface2 = Color(0xFF232323),
+    surface3 = Color(0xFF2C2C2C), border = Color(0xFF333333), text = Color(0xFFEDEDED), text2 = Color(0xFFA6A6A6),
+    text3 = Color(0xFF737373), accent = Color(0xFF5AA2F5), accentDeep = Color(0xFFB7D6FB), accentLight = Color(0xFF1F2733),
+    onAccent = Color.White, success = Color(0xFF4FD19A), danger = Color(0xFFF07B7B), dangerLight = Color(0xFF2C1C1C),
+    warning = Color(0xFFE9C062), tintSage = Color(0xFF17261F), tintPeach = Color(0xFF2A2119),
+    tintLavender = Color(0xFF221F2C), tintBlue = Color(0xFF1C2430), ctaBg = Color(0xFF5AA2F5), ctaFg = Color.White,
+    expenseBar = Color(0xFF4A5A73), selection = Color(0xFF4C93EC), isDark = true,
 )
 
 @Immutable
