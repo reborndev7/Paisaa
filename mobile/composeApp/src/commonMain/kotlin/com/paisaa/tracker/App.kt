@@ -1,5 +1,6 @@
 package com.paisaa.tracker
 
+import androidx.compose.animation.core.animateFloatAsState
 import com.paisaa.tracker.ui.ExpenseSheet
 import com.paisaa.tracker.ui.IncomeSheet
 import kotlinx.coroutines.launch
@@ -169,7 +170,7 @@ private fun MainShell(user: User) {
                 }
             }
         }
-        GlassTabBar(tab, backdrop, Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = bottomInset + 14.dp),
+        GlassTabBar(tab, tab == Tab.More && morePage == MorePage.Chat, backdrop, Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = bottomInset + 14.dp),
             onAi = { tab = Tab.More; morePage = MorePage.Chat }) {
             if (tab == it && it == Tab.More) morePage = null
             tab = it
@@ -183,7 +184,7 @@ private fun MainShell(user: User) {
  * for the AI assistant.
  */
 @Composable
-private fun GlassTabBar(selected: Tab, backdrop: Backdrop, modifier: Modifier, onAi: () -> Unit, onSelect: (Tab) -> Unit) {
+private fun GlassTabBar(selected: Tab, aiOpen: Boolean, backdrop: Backdrop, modifier: Modifier, onAi: () -> Unit, onSelect: (Tab) -> Unit) {
     val shadow = Color(0xFF3A5E99).copy(alpha = if (p.isDark) 0.45f else 0.18f)
     Row(modifier.fillMaxWidth().height(72.dp), verticalAlignment = Alignment.CenterVertically) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().shadow(16.dp, RoundedCornerShape(22.dp), ambientColor = shadow, spotColor = shadow)) {
@@ -192,18 +193,20 @@ private fun GlassTabBar(selected: Tab, backdrop: Backdrop, modifier: Modifier, o
             val orb = 56.dp
             val target = with(LocalDensity.current) { (cell * selected.ordinal + (cell - orb) / 2).toPx() }
             val x = remember { Animatable(target) }
-            LaunchedEffect(target) { x.animateTo(target, spring(0.6f, 360f)) }
+            // While the AI chat is open the lens stays put and fades out: the pig button is the selection then.
+            LaunchedEffect(target, aiOpen) { if (!aiOpen) x.animateTo(target, spring(0.6f, 360f)) }
+            val lensAlpha by animateFloatAsState(if (aiOpen) 0f else 1f, tween(180))
             val stretch = (abs(x.velocity) / 3600f).coerceAtMost(0.45f)
             Box(Modifier.padding(6.dp).fillMaxSize(), contentAlignment = Alignment.CenterStart) {
                 // Selection is a clear magnifying lens sliding over the bar, not a painted pill.
                 LiquidGlass(backdrop, Modifier.offset { IntOffset(x.value.roundToInt(), 0) }
-                    .graphicsLayer { scaleX = 1f + stretch; scaleY = 1f - stretch * 0.3f }
+                    .graphicsLayer { scaleX = 1f + stretch; scaleY = 1f - stretch * 0.3f; alpha = lensAlpha }
                     .size(orb), cornerRadius = 16.dp, refraction = 12.dp, blur = 2.dp, magnify = 1.18f,
                     tint = p.accent.copy(alpha = 0.16f), frost = 0.30f)
             }
             Row(Modifier.fillMaxSize().padding(6.dp)) {
                 Tab.entries.forEach { t ->
-                    val on = t == selected
+                    val on = !aiOpen && t == selected
                     Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).pressable({ onSelect(t) }), contentAlignment = Alignment.Center) {
                         AnimatedIcon(t.icon, 25.dp, if (on) p.accentDeep else p.text, stroke = if (on) 2.2f else 1.8f, replayKey = on)
                     }
@@ -212,10 +215,15 @@ private fun GlassTabBar(selected: Tab, backdrop: Backdrop, modifier: Modifier, o
         }
         Spacer(Modifier.width(12.dp))
         // Glass pig: the artwork's blue body is translucent, so the refracted content shows through it.
-        Box(Modifier.size(72.dp).shadow(16.dp, RoundedCornerShape(20.dp), ambientColor = shadow, spotColor = shadow).clip(RoundedCornerShape(20.dp)).pressable(onAi),
+        val aiScale by animateFloatAsState(if (aiOpen) 1.06f else 1f, tween(200))
+        val ring by animateFloatAsState(if (aiOpen) 1f else 0f, tween(200))
+        Box(Modifier.size(72.dp).graphicsLayer { scaleX = aiScale; scaleY = aiScale }
+            .shadow(if (aiOpen) 22.dp else 16.dp, RoundedCornerShape(20.dp), ambientColor = shadow, spotColor = shadow).clip(RoundedCornerShape(20.dp)).pressable(onAi),
             contentAlignment = Alignment.Center) {
             LiquidGlass(backdrop, Modifier.fillMaxSize(), cornerRadius = 20.dp, refraction = 16.dp, blur = 8.dp, frost = 0.25f)
             Image(painterResource(Res.drawable.ai_pig), "Paisaa bolega", Modifier.fillMaxSize())
+            // Selected: accent ring, same role as the lens on the tabs.
+            if (ring > 0f) Box(Modifier.fillMaxSize().border(2.5.dp, p.accent.copy(alpha = ring), RoundedCornerShape(20.dp)))
         }
     }
 }
