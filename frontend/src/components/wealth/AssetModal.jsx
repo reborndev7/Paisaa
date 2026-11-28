@@ -2,8 +2,8 @@ import { useState, useEffect } from 'react'
 import { Modal, FormField, PInput, PSelect, Btn } from '../ui.jsx'
 import { ASSET_KINDS, ALL_BUCKETS, KIND_META, BUCKET_META, bucketOf, countsToGoal } from '../../utils/wealth.js'
 
-const KIND_OPTS   = ASSET_KINDS.map(k => ({ value: k, label: `${KIND_META[k].emoji}  ${KIND_META[k].label}` }))
-const BUCKET_OPTS = ALL_BUCKETS.map(b => ({ value: b, label: `${BUCKET_META[b].emoji}  ${BUCKET_META[b].label}` }))
+const KIND_OPTS   = ASSET_KINDS.map(k => ({ value: k, label: KIND_META[k].label }))
+const BUCKET_OPTS = ALL_BUCKETS.map(b => ({ value: b, label: BUCKET_META[b].label }))
 
 const blank = { kind: 'fd', name: '', current_value: '', invested: '', monthly_contribution: '', expected_return: '', maturity_date: '', bucket: 'debt', counts: true, note: '' }
 

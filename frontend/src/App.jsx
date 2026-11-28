@@ -1,4 +1,5 @@
-import { useState, useRef, useEffect, lazy, Suspense } from 'react'
+import { useState, useRef, useEffect, useReducer, lazy, Suspense } from 'react'
+import { privacy } from './utils/formatters.js'
 import { Sidebar, BottomNav } from './components/layout/Sidebar.jsx'
 import { ToastProvider } from './components/layout/ToastProvider.jsx'
 import { ThemeToggle } from './components/ThemeToggle'
@@ -46,6 +47,9 @@ function FullScreenLoader() {
 
 export default function App() {
   const [page, setPage] = useState('dashboard')
+  // Privacy eye: re-render the whole tree so every amount masks/unmasks at once.
+  const [, rerender] = useReducer(x => x + 1, 0)
+  useEffect(() => privacy.subscribe(rerender), [])
   const bp = useBreakpoint()
   const { user, status, logout } = useAuth()
   useTheme()  // activate saved/OS theme app-wide (login + all screens)

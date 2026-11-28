@@ -139,7 +139,7 @@ export default function Expenses() {
           eyebrow="HDFC → SBI"
           title="Self Transfers"
           action={
-            <Btn onClick={openAddTransfer} style={{ background: 'linear-gradient(135deg,#1a7bbf 0%,#2496d8 100%)', color: 'var(--on-accent)', border: 'none' }}>
+            <Btn onClick={openAddTransfer} style={{ background: '#1a7bbf', color: 'var(--on-accent)', border: 'none' }}>
               <Icon.plus size={14} strokeWidth={2.4} /> Transfer
             </Btn>
           }
@@ -147,7 +147,7 @@ export default function Expenses() {
         {sbiBal && (
           <div style={{ display: 'flex', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
             <div style={{
-              background: 'linear-gradient(135deg,#e8f4fd 0%,#dff0fb 100%)',
+              background: '#e8f4fd',
               border: '1px solid #b3d9f5', borderRadius: 14, padding: '14px 20px',
               minWidth: 160,
             }}>
@@ -208,7 +208,7 @@ function CategoryAccordion({ breakdown, total, activeCat, onSelect }) {
               cursor: 'pointer',
               padding: 0,
               overflow: 'hidden',
-              background: `linear-gradient(180deg, ${color}24 0%, ${color}10 100%)`,
+              background: `${color}24`,
               outline: isActive ? `2px solid ${color}` : 'none',
               outlineOffset: -2,
               textAlign: 'left',
@@ -218,7 +218,7 @@ function CategoryAccordion({ breakdown, total, activeCat, onSelect }) {
             {/* Liquid wash */}
             <div aria-hidden style={{
               position: 'absolute', inset: 0,
-              background: `radial-gradient(140% 80% at 50% 100%, ${color}30 0%, transparent 60%)`,
+              background: `transparent`,
               opacity: expanded ? 1 : 0.4,
               transition: 'opacity 0.45s',
             }} />

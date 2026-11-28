@@ -116,7 +116,7 @@ function MoMTable({ months, categories, matrix }) {
                     const cellBg = v === 0 ? 'transparent' : isHigh ? 'rgba(255,79,79,0.07)' : isMed ? 'rgba(255,176,32,0.06)' : 'rgba(0,200,150,0.05)'
                     return (
                       <td key={m} style={{ padding: '11px 12px', textAlign: 'right', background: cellBg, transition: 'background 0.15s' }}>
-                        <div style={{ fontSize: 13, fontWeight: 700, fontFamily: "'Bricolage Grotesque Variable',sans-serif", color: v === 0 ? 'var(--text-3)' : 'var(--text)' }}>
+                        <div style={{ fontSize: 13, fontWeight: 700, fontFamily: "'Plus Jakarta Sans Variable',sans-serif", color: v === 0 ? 'var(--text-3)' : 'var(--text)' }}>
                           {fmtMoMAmount(v)}
                         </div>
                         {delta !== null && v > 0 && (
@@ -127,7 +127,7 @@ function MoMTable({ months, categories, matrix }) {
                       </td>
                     )
                   })}
-                  <td style={{ padding: '11px 12px', textAlign: 'right', borderLeft: '1px solid var(--border)', fontSize: 13, fontWeight: 800, fontFamily: "'Bricolage Grotesque Variable',sans-serif", color: 'var(--text)' }}>
+                  <td style={{ padding: '11px 12px', textAlign: 'right', borderLeft: '1px solid var(--border)', fontSize: 13, fontWeight: 800, fontFamily: "'Plus Jakarta Sans Variable',sans-serif", color: 'var(--text)' }}>
                     {fmtMoMAmount(avg[cat])}
                   </td>
                   <td style={{ padding: '11px 12px', textAlign: 'right', whiteSpace: 'nowrap' }}>
@@ -410,17 +410,17 @@ export default function Trends() {
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 16 }}>
             <div style={{ textAlign: 'center' }}>
               <div style={{ fontSize: 11, color: 'var(--text-2)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Best month saved</div>
-              <div style={{ fontSize: 18, fontWeight: 800, fontFamily: "'Bricolage Grotesque Variable',sans-serif", color: 'var(--success)' }}>{bestSaving ? fmtINRCompact(bestSaving.net) : '—'}</div>
+              <div style={{ fontSize: 18, fontWeight: 800, fontFamily: "'Plus Jakarta Sans Variable',sans-serif", color: 'var(--success)' }}>{bestSaving ? fmtINRCompact(bestSaving.net) : '—'}</div>
               <div style={{ fontSize: 11, color: 'var(--text-2)' }}>{bestSaving?.month ?? ''}</div>
             </div>
             <div style={{ textAlign: 'center' }}>
               <div style={{ fontSize: 11, color: 'var(--text-2)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Avg saved / mo</div>
-              <div style={{ fontSize: 18, fontWeight: 800, fontFamily: "'Bricolage Grotesque Variable',sans-serif", color: 'var(--accent)' }}>{avgSaving != null ? fmtINRCompact(avgSaving) : '—'}</div>
+              <div style={{ fontSize: 18, fontWeight: 800, fontFamily: "'Plus Jakarta Sans Variable',sans-serif", color: 'var(--accent)' }}>{avgSaving != null ? fmtINRCompact(avgSaving) : '—'}</div>
               <div style={{ fontSize: 11, color: 'var(--text-2)' }}>Last {range}m</div>
             </div>
             <div style={{ textAlign: 'center' }}>
               <div style={{ fontSize: 11, color: 'var(--text-2)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Worst month</div>
-              <div style={{ fontSize: 18, fontWeight: 800, fontFamily: "'Bricolage Grotesque Variable',sans-serif", color: (worstSaving?.net ?? 0) < 0 ? 'var(--danger)' : 'var(--text)' }}>{worstSaving ? fmtINRCompact(worstSaving.net) : '—'}</div>
+              <div style={{ fontSize: 18, fontWeight: 800, fontFamily: "'Plus Jakarta Sans Variable',sans-serif", color: (worstSaving?.net ?? 0) < 0 ? 'var(--danger)' : 'var(--text)' }}>{worstSaving ? fmtINRCompact(worstSaving.net) : '—'}</div>
               <div style={{ fontSize: 11, color: 'var(--text-2)' }}>{worstSaving?.month ?? ''}</div>
             </div>
           </div>

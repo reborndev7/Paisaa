@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
+import { CategoryIcon } from '../Icon3D.jsx'
 import { fmtDate, fmtINR } from '../../utils/formatters.js'
 import { Badge, ModePill, useBreakpoint, IconBtn, WideActionBtn } from '../ui.jsx'
 import { ExpenseTableSkeleton } from '../Skeletons.jsx'
@@ -53,6 +54,17 @@ function fmtINR2(n) {
 
 export function ExpenseTable({ rows = [], onEdit, onDelete, loading, hasSbi: hasSbiProp, primaryBank = 'HDFC', secondaryBank = 'SBI', creditGroups = [] }) {
   const { isMobile } = useBreakpoint()
+  // Columns follow the space the table actually has: below ~1040px the Category column goes (each row's
+  // 3D icon already shows the category), so the description keeps room and nothing scrolls sideways.
+  const boxRef = useRef(null)
+  const [narrow, setNarrow] = useState(false)
+  useEffect(() => {
+    const el = boxRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(([e]) => setNarrow(e.contentRect.width < 1040))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [isMobile, loading])
 
   if (loading) return <ExpenseTableSkeleton rows={6} isMobile={isMobile} />
 
@@ -89,18 +101,19 @@ export function ExpenseTable({ rows = [], onEdit, onDelete, loading, hasSbi: has
   }
 
   const COLS = BASE_COLS.map(c => c === '__PRI__' ? primaryBank : c === '__SEC__' ? secondaryBank : c)
-  const cols = hasBalance
+  const allCols = hasBalance
     ? (hasSbi ? COLS : COLS.filter(c => c !== secondaryBank))
     : COLS.filter(c => c !== primaryBank && c !== secondaryBank && c !== 'Credit Dues')
+  const cols = narrow ? allCols.filter(c => c !== 'Category') : allCols
 
   return (
-    <div style={{ minWidth: 0, overflowX: 'auto' }}>
+    <div ref={boxRef} style={{ minWidth: 0, overflowX: 'auto' }}>
       <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'auto' }}>
           <thead>
             <tr style={{ background: 'var(--surface-2)', borderBottom: '1px solid var(--border)' }}>
               {cols.map((h, i) => (
                 <th key={h || `c-${i}`} className="mono" style={{
-                  padding: '11px 14px',
+                  padding: '11px 12px',
                   textAlign: ['Amount', primaryBank, secondaryBank, 'Credit Dues'].includes(h) ? 'right' : 'left',
                   fontSize: 10, fontWeight: 700,
                   color: '#6c6e6d', textTransform: 'uppercase', letterSpacing: '0.14em',
@@ -114,7 +127,7 @@ export function ExpenseTable({ rows = [], onEdit, onDelete, loading, hasSbi: has
               <tr><td colSpan={cols.length} style={{ padding: '56px', textAlign: 'center', color: 'var(--text-3)', fontSize: 14 }}>No transactions match these filters</td></tr>
             ) : (
               rows.map(row => (
-                <ExpRow key={`${row.row_type ?? 'expense'}-${row.id}`} row={row} showBalance={hasBalance} showSbi={hasSbi} creditGroups={creditGroups}
+                <ExpRow key={`${row.row_type ?? 'expense'}-${row.id}`} row={row} showCategory={!narrow} showBalance={hasBalance} showSbi={hasSbi} creditGroups={creditGroups}
                   onEdit={() => onEdit(row)} onDelete={() => onDelete(row.id, row)} />
               ))
             )}
@@ -124,7 +137,7 @@ export function ExpenseTable({ rows = [], onEdit, onDelete, loading, hasSbi: has
   )
 }
 
-function ExpRow({ row, showBalance, showSbi, onEdit, onDelete, creditGroups = [] }) {
+function ExpRow({ row, showCategory = true, showBalance, showSbi, onEdit, onDelete, creditGroups = [] }) {
   const [hov, setHov] = useState(false)
   const isSelfTransfer = row.row_type === 'self_transfer'
   const isIncome = row.row_type === 'income'
@@ -141,34 +154,36 @@ function ExpRow({ row, showBalance, showSbi, onEdit, onDelete, creditGroups = []
         background: hov ? 'var(--surface-2)' : 'transparent',
         transition: 'background 0.18s var(--ease-liquid)',
       }}>
-      <td className="mono" style={{ padding: '12px 14px', fontSize: 12, color: 'var(--text-2)', whiteSpace: 'nowrap', letterSpacing: '0.02em' }}>{fmtDate(row.date)}</td>
-      <td style={{ padding: '12px 12px', maxWidth: 220 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ width: 26, height: 26, borderRadius: 8, background: `${getCategoryColor(row.category)}18`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, flexShrink: 0 }}>{row.emoji || catEmoji(row.category)}</span>
+      <td className="mono" style={{ padding: '12px 12px', fontSize: 12, color: 'var(--text-2)', whiteSpace: 'nowrap', letterSpacing: '0.02em' }}>{fmtDate(row.date)}</td>
+      {/* Description is the elastic column: it takes whatever width is left and truncates, so the table
+          fits its container instead of scrolling sideways. Full text is in the title tooltip. */}
+      <td style={{ padding: '12px 12px', width: '100%', maxWidth: 0 }} title={row.description}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+          <CategoryIcon category={row.category} emoji={row.emoji} size={26} />
           <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', letterSpacing: '-0.005em' }}>{row.description}</span>
         </div>
       </td>
-      <td style={{ padding: '12px 14px' }}><Badge category={row.category} /></td>
-      <td style={{ padding: '12px 14px' }}>
+      {showCategory && <td style={{ padding: '12px 12px' }}><Badge category={row.category} /></td>}
+      <td style={{ padding: '12px 12px' }}>
         {isSelfTransfer
           ? <span className="mode-pill pill-upi" style={{ whiteSpace: 'nowrap' }}>HDFC → SBI</span>
           : <FigmaModePill mode={row.payment_mode} />}
       </td>
-      <td className="mono" style={{ padding: '12px 14px', textAlign: 'right', fontSize: 13, fontWeight: 700, color: isSelfTransfer ? 'var(--dot-blue)' : isIncome ? 'var(--success)' : 'var(--text)', whiteSpace: 'nowrap', letterSpacing: '-0.005em', fontVariantNumeric: 'tabular-nums' }}>
+      <td className="mono" style={{ padding: '12px 12px', textAlign: 'right', fontSize: 13, fontWeight: 700, color: isSelfTransfer ? 'var(--dot-blue)' : isIncome ? 'var(--success)' : 'var(--text)', whiteSpace: 'nowrap', letterSpacing: '-0.005em', fontVariantNumeric: 'tabular-nums' }}>
         {isIncome ? '+' : ''}{fmtINR2(row.amount)}
       </td>
 
       {showBalance && (
         <>
-          <td className="mono" style={{ padding: '12px 14px', textAlign: 'right', fontSize: 12.5, fontWeight: 600, color: accountColor, whiteSpace: 'nowrap', letterSpacing: '-0.003em', fontVariantNumeric: 'tabular-nums' }}>
+          <td className="mono" style={{ padding: '12px 12px', textAlign: 'right', fontSize: 12.5, fontWeight: 600, color: accountColor, whiteSpace: 'nowrap', letterSpacing: '-0.003em', fontVariantNumeric: 'tabular-nums' }}>
             {row.account_bal == null ? '—' : fmtINR2(row.account_bal)}
           </td>
           {showSbi && (
-            <td className="mono" style={{ padding: '12px 14px', textAlign: 'right', fontSize: 12.5, fontWeight: 600, color: row.sbi_bal == null ? 'var(--text-3)' : 'var(--dot-blue)', whiteSpace: 'nowrap', letterSpacing: '-0.003em', fontVariantNumeric: 'tabular-nums' }}>
+            <td className="mono" style={{ padding: '12px 12px', textAlign: 'right', fontSize: 12.5, fontWeight: 600, color: row.sbi_bal == null ? 'var(--text-3)' : 'var(--dot-blue)', whiteSpace: 'nowrap', letterSpacing: '-0.003em', fontVariantNumeric: 'tabular-nums' }}>
               {row.sbi_bal == null ? '—' : fmtINR2(row.sbi_bal)}
             </td>
           )}
-          <td style={{ padding: '12px 14px', textAlign: 'right', whiteSpace: 'nowrap' }}
+          <td style={{ padding: '12px 12px', textAlign: 'right', whiteSpace: 'nowrap' }}
               title={creditGroups.map(g => `${g.label}: ${fmtINR2(row[`credit_dues_${g.key}`] || 0)}`).join('  ·  ')}>
             <span className="mono" style={{
               fontSize: 13.5, fontWeight: 600, color: creditColor,
@@ -176,13 +191,6 @@ function ExpRow({ row, showBalance, showSbi, onEdit, onDelete, creditGroups = []
             }}>
               {creditDues === 0 ? '—' : fmtINR2(creditDues)}
             </span>
-            {creditDues > 0 && creditGroups.length > 0 && (
-              <div className="mono" style={{ marginTop: 2, fontSize: 9.5, fontWeight: 500, color: 'var(--text-3)', letterSpacing: '0.04em', display: 'flex', gap: 4, justifyContent: 'flex-end', flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
-                {creditGroups.filter(g => (row[`credit_dues_${g.key}`] ?? 0) > 0).map((g, i, arr) => (
-                  <span key={g.key}>{g.label[0]} {fmtCompact(row[`credit_dues_${g.key}`])}{i < arr.length - 1 ? ' ·' : ''}</span>
-                ))}
-              </div>
-            )}
           </td>
         </>
       )}
@@ -266,9 +274,3 @@ function ExpCard({ row, showBalance, onEdit, onDelete }) {
   )
 }
 
-function fmtCompact(n) {
-  const v = Math.abs(n ?? 0)
-  if (v >= 100000) return `₹${(n / 100000).toFixed(1)}L`
-  if (v >= 1000)   return `₹${(n / 1000).toFixed(1)}K`
-  return `₹${Math.round(n ?? 0)}`
-}

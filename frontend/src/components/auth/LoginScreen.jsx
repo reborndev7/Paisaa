@@ -1,26 +1,19 @@
-import { lazy, Suspense } from 'react'
 import { googleLoginUrl } from '../../api/client.js'
 import { FloatingBadge } from '../paisaa.jsx'
 import { useBreakpoint } from '../ui.jsx'
+import { WalletLoader as PigCoin } from '../WalletLoader.jsx'
 
-// three.js only loads on the login page, in its own chunk.
-const ArcanAvatar = lazy(() => import('./ArcanAvatar.jsx'))
-
-// Live 3D Arcan in a soft circle, ringed by floating badges.
+// The PAISAA piggy bank with a coin dropping in, ringed by floating 3D badges.
 function Illustration({ size }) {
   return (
     <div style={{ position: 'relative', width: size, height: size, margin: '0 auto' }}>
-      <div style={{
-        position: 'absolute', inset: 0, borderRadius: '50%', overflow: 'hidden',
-        background: '#EFE9D8', boxShadow: '0 30px 70px -30px rgba(42,44,43,0.25)',
-      }}>
-        <Suspense fallback={<img src="/arcan-portrait.png" alt="" aria-hidden style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}>
-          <ArcanAvatar />
-        </Suspense>
+      <div className="glass-orb" style={{ position: 'absolute', inset: '6%', borderRadius: '50%' }} />
+      <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}>
+        <PigCoin size={Math.round(size * 0.78)} />
       </div>
-      <FloatingBadge emoji="₹" label="Balance" style={{ position: 'absolute', top: '4%', left: '-6%' }} />
+      <FloatingBadge emoji="💰" label="Balance" style={{ position: 'absolute', top: '4%', left: '-6%' }} />
       <FloatingBadge emoji="🌱" label="Savings" tint="sage" style={{ position: 'absolute', top: '-2%', right: '-8%' }} />
-      <FloatingBadge emoji="✨" label="Splurges" tint="lavender" style={{ position: 'absolute', bottom: '2%', left: '-8%' }} />
+      <FloatingBadge emoji="💫" label="Splurges" tint="lavender" style={{ position: 'absolute', bottom: '2%', left: '-8%' }} />
       <FloatingBadge emoji="✈️" label="Travel" tint="peach" style={{ position: 'absolute', bottom: '6%', right: '-6%' }} />
     </div>
   )
@@ -51,7 +44,7 @@ export function LoginScreen() {
   if (isMobile) {
     return (
       <div style={{
-        minHeight: '100dvh', background: 'var(--bg)', display: 'flex', flexDirection: 'column',
+        minHeight: '100dvh', background: 'transparent', display: 'flex', flexDirection: 'column',
         padding: '32px 28px calc(28px + var(--safe-bottom))',
         animation: 'paisaaFadeIn 0.5s var(--ease-out) both',
       }}>
@@ -69,7 +62,7 @@ export function LoginScreen() {
 
   return (
     <div style={{
-      minHeight: '100dvh', background: 'var(--bg)', display: 'grid',
+      minHeight: '100dvh', background: 'transparent', display: 'grid',
       gridTemplateColumns: '1fr 1fr', alignItems: 'center', gap: 40,
       padding: '48px clamp(48px, 7vw, 120px)',
       animation: 'paisaaFadeIn 0.6s var(--ease-out) both',

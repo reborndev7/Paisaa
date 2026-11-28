@@ -48,14 +48,14 @@ function RecurringCard({ item, onPost, onDelete }) {
 
       {/* Icon circle */}
       <div style={{ width: 44, height: 44, borderRadius: 12, background: 'var(--accent-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, border: '1.5px solid #a8c0fa' }}>
-        <span style={{ fontSize: 18, fontWeight: 900, color: 'var(--accent)', fontFamily: "'Bricolage Grotesque Variable',sans-serif" }}>
+        <span style={{ fontSize: 18, fontWeight: 900, color: 'var(--accent)', fontFamily: "'Plus Jakarta Sans Variable',sans-serif" }}>
           {item.name.charAt(0)}
         </span>
       </div>
 
       {/* Info */}
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontFamily: "'Bricolage Grotesque Variable','Bricolage Grotesque',sans-serif", fontWeight: 700, fontSize: 15, color: 'var(--text)', marginBottom: 2 }}>{item.name}</div>
+        <div style={{ fontFamily: "'Plus Jakarta Sans Variable','Plus Jakarta Sans',sans-serif", fontWeight: 700, fontSize: 15, color: 'var(--text)', marginBottom: 2 }}>{item.name}</div>
         <div style={{ fontSize: 12, color: 'var(--text-2)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           {item.day_of_month && <span>Monthly · {ordinal(item.day_of_month)} of month</span>}
           {item.category && <><span>·</span><Badge category={item.category} /></>}
@@ -65,7 +65,7 @@ function RecurringCard({ item, onPost, onDelete }) {
 
       {/* Amount */}
       <div style={{ textAlign: 'right', flexShrink: 0 }}>
-        <div style={{ fontFamily: "'Bricolage Grotesque Variable','Bricolage Grotesque',sans-serif", fontWeight: 800, fontSize: 16, color: 'var(--text)' }}>{fmtINR(item.amount)}</div>
+        <div style={{ fontFamily: "'Plus Jakarta Sans Variable','Plus Jakarta Sans',sans-serif", fontWeight: 800, fontSize: 16, color: 'var(--text)' }}>{fmtINR(item.amount)}</div>
         <div style={{ fontSize: 11, color: 'var(--text-2)' }}>/mo</div>
       </div>
 
@@ -145,14 +145,14 @@ export default function Recurring() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* Summary */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 16 }}>
-        <TiltCard gradient="linear-gradient(135deg,#E0708A 0%,#F0A878 100%)" label="Monthly Recurring" value={fmtINRCompact(monthlyTotal)} sub={`${items.length} active templates`} style={{ padding: '18px 20px' }} />
-        <TiltCard gradient="linear-gradient(135deg,var(--accent) 0%,#8BA8FA 100%)" label="Next Due" value={upcoming[0] ? upcoming[0].name : '—'} sub={upcoming[0] ? `${fmtINR(upcoming[0].amount)} · ${ordinal(upcoming[0].day_of_month ?? 1)}` : 'None upcoming'} style={{ padding: '18px 20px' }} />
-        <TiltCard gradient="linear-gradient(135deg,#D87840 0%,#F0A060 100%)" label="Due This Week" value={String(urgentItems.length)} sub={urgentItems.length ? urgentItems.map(i => i.name).join(', ').slice(0, 28) : 'Nothing due soon'} style={{ padding: '18px 20px' }} />
+        <TiltCard gradient="#E0708A" label="Monthly Recurring" value={fmtINRCompact(monthlyTotal)} sub={`${items.length} active templates`} style={{ padding: '18px 20px' }} />
+        <TiltCard gradient="var(--accent)" label="Next Due" value={upcoming[0] ? upcoming[0].name : '—'} sub={upcoming[0] ? `${fmtINR(upcoming[0].amount)} · ${ordinal(upcoming[0].day_of_month ?? 1)}` : 'None upcoming'} style={{ padding: '18px 20px' }} />
+        <TiltCard gradient="#D87840" label="Due This Week" value={String(urgentItems.length)} sub={urgentItems.length ? urgentItems.map(i => i.name).join(', ').slice(0, 28) : 'Nothing due soon'} style={{ padding: '18px 20px' }} />
       </div>
 
       {/* Urgent banner */}
       {urgentItems.length > 0 && (
-        <div style={{ background: 'linear-gradient(90deg,#FFF3CD,#FFF9E6)', border: '1px solid #FFE082', borderRadius: 14, padding: '12px 18px', display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ background: '#FFF3CD', border: '1px solid #FFE082', borderRadius: 14, padding: '12px 18px', display: 'flex', alignItems: 'center', gap: 12 }}>
           <span style={{ width: 28, height: 28, borderRadius: 9, background: 'rgba(224,144,64,0.18)', color: '#92400E', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>
           </span>
@@ -167,7 +167,7 @@ export default function Recurring() {
 
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ fontFamily: "'Bricolage Grotesque Variable','Bricolage Grotesque',sans-serif", fontWeight: 700, fontSize: 18, color: 'var(--text)' }}>
+        <span style={{ fontFamily: "'Plus Jakarta Sans Variable','Plus Jakarta Sans',sans-serif", fontWeight: 700, fontSize: 18, color: 'var(--text)' }}>
           Templates <span style={{ color: 'var(--accent)' }}>({items.length})</span>
         </span>
         <Btn onClick={() => setShowAdd(s => !s)}>+ Add Recurring</Btn>

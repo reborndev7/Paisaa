@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { Icon3D } from '../Icon3D.jsx'
 import { Modal, FormField, PInput, Btn } from '../ui.jsx'
 import { AmountInput } from '../../components/AmountInput.jsx'
 import { post, put, del, get } from '../../api/client.js'
@@ -47,7 +48,7 @@ export function SelfTransferModal({ open, onClose, onSaved, initial }) {
     <Modal open={open} onClose={onClose} title={initial ? 'Edit Self Transfer' : 'Log Self Transfer'}>
       {/* Info banner */}
       <div style={{
-        background: 'linear-gradient(135deg, #e8f4fd 0%, #dff0fb 100%)',
+        background: '#e8f4fd',
         border: '1px solid #b3d9f5',
         borderRadius: 12,
         padding: '12px 16px',
@@ -56,7 +57,7 @@ export function SelfTransferModal({ open, onClose, onSaved, initial }) {
         alignItems: 'center',
         gap: 10,
       }}>
-        <span style={{ fontSize: 18 }}>🔄</span>
+        <Icon3D emoji="🔁" size={28} />
         <div>
           <div style={{ fontSize: 13, fontWeight: 600, color: '#1a5c8a' }}>HDFC → SBI Bank Transfer</div>
           {sbiBal && (
@@ -91,7 +92,7 @@ export function SelfTransferModal({ open, onClose, onSaved, initial }) {
 
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 6 }}>
         <Btn variant="ghost2" onClick={onClose}>Cancel</Btn>
-        <Btn onClick={handleSave} disabled={!valid || pending} style={{ background: 'linear-gradient(135deg, #1a7bbf 0%, #2496d8 100%)' }}>
+        <Btn onClick={handleSave} disabled={!valid || pending} style={{ background: '#1a7bbf' }}>
           {pending ? 'Saving…' : initial ? 'Update Transfer' : 'Log Transfer'}
         </Btn>
       </div>
