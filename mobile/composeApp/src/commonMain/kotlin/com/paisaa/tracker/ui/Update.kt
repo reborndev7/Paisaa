@@ -63,7 +63,7 @@ fun UpdatePrompt() {
                 FitText("Update available", displayStyle(20))
             }
             FitText("Version ${r.versionName}", labelStyle())
-            if (progress >= 0f) LinearProgressIndicator({ progress }, Modifier.fillMaxWidth().height(6.dp), color = p.accent, trackColor = p.border)
+            if (progress >= 0f) ProgressBar(progress, p.accent)
             if (failed) FitText("Download failed. Try again.", labelStyle().copy(color = p.danger))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 GlassButton("Later", { release = null }, Modifier.weight(1f), tone = Tone.Plain, enabled = progress < 0f)

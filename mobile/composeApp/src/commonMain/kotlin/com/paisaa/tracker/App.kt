@@ -1,5 +1,13 @@
 package com.paisaa.tracker
 
+import com.paisaa.tracker.ui.ExpenseSheet
+import com.paisaa.tracker.ui.IncomeSheet
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import com.paisaa.tracker.ui.PaymentPopupCard
+import com.paisaa.tracker.ui.ResumeTick
+import com.paisaa.tracker.data.EmailAlerts
+import com.paisaa.tracker.data.PendingTxn
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -118,6 +126,8 @@ fun App() {
 private fun MainShell(user: User) {
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     var morePage by rememberSaveable { mutableStateOf<MorePage?>(null) }
+    // From the payment popup (SMS or email): show the Ledger with a pre-filled sheet on top, whatever tab was open.
+    LaunchedEffect(PendingTxn.value) { if (PendingTxn.value != null) { tab = Tab.Ledger; morePage = null } }
     SystemBack(enabled = morePage != null || tab != Tab.Home) { if (morePage != null) morePage = null else tab = Tab.Home }
     val backdrop = rememberBackdrop()
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -142,7 +152,23 @@ private fun MainShell(user: User) {
         val solid = (top / scrimH).coerceIn(0f, 1f)
         Box(Modifier.fillMaxWidth().height(scrimH).background(Brush.verticalGradient(
             0f to p.bg.copy(alpha = 0.96f), solid to p.bg.copy(alpha = 0.88f), 1f to p.bg.copy(alpha = 0f))))
+        PendingTxn.value?.let { t ->
+            val close = { PendingTxn.value = null }
+            androidx.compose.runtime.key(t) { if (t.credit) IncomeSheet(null, t, close) else ExpenseSheet(null, t, close) }
+        }
         SnackbarHost(Toast.host, Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset + 96.dp))
+        // Card/bank email alerts (Gmail script → backend): same popup as SMS, shown inside the app.
+        val scope = rememberCoroutineScope()
+        LaunchedEffect(ResumeTick.value) { EmailAlerts.refresh() }
+        EmailAlerts.queue.firstOrNull()?.let { (id, txn) ->
+            Box(Modifier.align(Alignment.TopCenter).padding(top = top)) {
+                androidx.compose.runtime.key(id) {
+                    PaymentPopupCard(txn,
+                        onAdd = { PendingTxn.value = txn; scope.launch { EmailAlerts.done(id) } },
+                        onIgnore = { scope.launch { EmailAlerts.done(id) } })
+                }
+            }
+        }
         GlassTabBar(tab, backdrop, Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = bottomInset + 14.dp),
             onAi = { tab = Tab.More; morePage = MorePage.Chat }) {
             if (tab == it && it == Tab.More) morePage = null

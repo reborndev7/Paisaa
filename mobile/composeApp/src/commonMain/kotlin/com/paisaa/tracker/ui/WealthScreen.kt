@@ -1,5 +1,7 @@
 package com.paisaa.tracker.ui
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -110,24 +112,41 @@ fun WealthScreen(contentPadding: PaddingValues) {
         val s = computeStandings(pl, totals.goal, roadmap)
         item {
             ScreenTitle(pl.goalName.substringBefore(':')) { GlassIconButton(Glyph.Edit, { editPlan = true }, contentDescription = "Edit plan") }
-            FitText("${fmtINRCompact(pl.targetCorpus)} by age ${pl.goalAge}", labelStyle())
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatTile("Progress", pct1(s.progressPct), Tint.Sage, Modifier.weight(1f))
-                StatTile("Projected", fmtINRCompact(s.projectedBase), Tint.Blue, Modifier.weight(1f), valueColor = if (s.onTrackBase) p.success else p.danger)
-                StatTile("Net worth", fmtINRCompact(totals.netWorth), Tint.Plain, Modifier.weight(1f))
-            }
-        }
-        item {
-            GlassButton("Save net worth snapshot", {
-                scope.launch {
-                    try {
-                        Api.post<JsonElement>("/wealth/snapshot", SnapshotBody(totals.netWorth, totals.byBucket).toJson())
-                        Toast.show("Snapshot saved")
-                    } catch (e: Exception) { Toast.show(e.message ?: "Couldn't save snapshot") }
+            // Goal card: one clear figure (progress), the bar, and the two numbers that explain it.
+            SoftCard(padding = 24.dp) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FitText("Progress", labelStyle())
+                        FitText(pct1(s.progressPct), displayStyle(44, FontWeight.Bold).copy(fontFeatureSettings = "tnum"))
+                    }
+                    FitText("of ${fmtINRCompact(pl.targetCorpus)} by ${pl.goalAge}", labelStyle(), Modifier.padding(bottom = 8.dp))
                 }
-            }, Modifier.fillMaxWidth(), tone = Tone.Plain, icon = Glyph.Check)
+                Spacer(Modifier.height(16.dp))
+                ProgressBar((s.progressPct / 100).toFloat(), p.accent, height = 12.dp)
+                Spacer(Modifier.height(22.dp))
+                Row {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FitText("Net worth", metaStyle())
+                        FitText(fmtINRCompact(totals.netWorth), displayStyle(22, FontWeight.Bold).copy(fontFeatureSettings = "tnum"))
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.End) {
+                        FitText("Projected at ${pl.goalAge}", metaStyle())
+                        FitText(fmtINRCompact(s.projectedBase), displayStyle(22, FontWeight.Bold).copy(fontFeatureSettings = "tnum",
+                            color = if (s.onTrackBase) p.success else p.danger))
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+                GlassButton("Save snapshot", {
+                    scope.launch {
+                        try {
+                            Api.post<JsonElement>("/wealth/snapshot", SnapshotBody(totals.netWorth, totals.byBucket).toJson())
+                            Toast.show("Snapshot saved")
+                        } catch (e: Exception) { Toast.show(e.message ?: "Couldn't save snapshot") }
+                    }
+                }, Modifier.fillMaxWidth(), tone = Tone.Plain, icon = Glyph.Check)
+            }
         }
         item {
             Segmented(WTab.entries, tab, { tab = it }, { it.name })
@@ -135,10 +154,12 @@ fun WealthScreen(contentPadding: PaddingValues) {
         when (tab) {
             WTab.Overview -> {
                 item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(Dim.gap)) {
-                        StatTile("Goal corpus", fmtINRCompact(s.goalCorpus), Tint.Sage, Modifier.weight(1f))
-                        StatTile("Stress case", fmtINRCompact(s.projectedStress), Tint.Peach, Modifier.weight(1f), valueColor = if (s.onTrackStress) p.success else p.danger)
-                        StatTile("Today's ₹", fmtINRCompact(s.targetTodayMoney), Tint.Lavender, Modifier.weight(1f))
+                    SoftCard(padding = 0.dp) {
+                        FigureRow("Goal corpus", fmtINRCompact(s.goalCorpus), "What the plan builds by ${pl.goalAge}")
+                        Divider()
+                        FigureRow("Stress case", fmtINRCompact(s.projectedStress), "If returns run lower", if (s.onTrackStress) p.success else p.danger)
+                        Divider()
+                        FigureRow("Target in today's money", fmtINRCompact(s.targetTodayMoney), "After inflation")
                     }
                 }
                 item {
@@ -160,9 +181,7 @@ fun WealthScreen(contentPadding: PaddingValues) {
                                 FitText(BUCKET_META[a.bucket]!!.label, bodyStyle(), Modifier.weight(1f))
                                 FitText("${pct1(a.currentPct)} / ${pct1(a.targetPct)}", moneyStyle(12).copy(color = if (a.onTrack) p.success else p.danger))
                             }
-                            Box(Modifier.fillMaxWidth().padding(top = 6.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(p.surface2)) {
-                                Box(Modifier.fillMaxWidth((a.currentPct / 100).toFloat().coerceIn(0f, 1f)).height(8.dp).clip(RoundedCornerShape(4.dp)).background(color))
-                            }
+                            ProgressBar((a.currentPct / 100).toFloat(), color, Modifier.padding(top = 8.dp), target = (a.targetPct / 100).toFloat())
                             FitText(if (a.gap > 0) "${fmtINRCompact(a.gap)} to add" else "Target met", metaStyle(), Modifier.padding(top = 4.dp))
                         }
                     }
@@ -258,3 +277,18 @@ private fun PlanSheet(plan: Plan, onDismiss: () -> Unit) {
     }
 }
 
+/** Label + explanation on the left, figure on the right; one line each, nothing squeezed. */
+@Composable
+private fun FigureRow(label: String, value: String, hint: String, color: Color = p.text) {
+    Row(Modifier.fillMaxWidth().height(76.dp).padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            FitText(label, bodyStyle(), min = 14.sp)
+            FitText(hint, metaStyle())
+        }
+        Spacer(Modifier.width(12.dp))
+        FitText(value, displayStyle(20, FontWeight.Bold).copy(color = color, fontFeatureSettings = "tnum"))
+    }
+}
+
+@Composable
+private fun Divider() = Box(Modifier.fillMaxWidth().padding(horizontal = 22.dp).height(1.dp).background(p.border.copy(alpha = 0.6f)))

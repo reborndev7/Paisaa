@@ -1,5 +1,6 @@
 package com.paisaa.tracker.ui
 
+import androidx.compose.runtime.getValue
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -303,17 +304,42 @@ fun LegendDot(color: Color, label: String, value: String? = null, modifier: Modi
 }
 
 /** Thin ring donut with the total in the middle and a legend (top 6). */
+/**
+ * Modern progress bar: tinted track in the bar's own hue, gradient fill that grows in, optional target tick.
+ * [fraction] is clamped to 0..1; pass [target] (0..1) to mark a goal on the track.
+ */
 @Composable
-fun CategoryDonut(items: List<Pair<String, Double>>, sizeDp: Dp = 140.dp) {
+fun ProgressBar(fraction: Float, color: Color, modifier: Modifier = Modifier, height: Dp = 10.dp, target: Float? = null) {
+    val f by androidx.compose.animation.core.animateFloatAsState(fraction.coerceIn(0f, 1f),
+        androidx.compose.animation.core.tween(700, easing = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1f, 0.3f, 1f)))
+    val hi = androidx.compose.ui.graphics.lerp(color, Color.White, 0.28f)
+    Canvas(modifier.fillMaxWidth().height(height)) {
+        val r = CornerRadius(size.height / 2)
+        drawRoundRect(color.copy(alpha = 0.14f), cornerRadius = r)
+        val w = size.width * f
+        if (w > 0f) drawRoundRect(Brush.horizontalGradient(listOf(hi, color), 0f, w.coerceAtLeast(size.height)),
+            size = Size(w.coerceAtLeast(size.height), size.height), cornerRadius = r)
+        target?.let { t ->
+            val x = size.width * t.coerceIn(0f, 1f)
+            drawLine(color.copy(alpha = 0.9f), Offset(x, -size.height * 0.35f), Offset(x, size.height * 1.35f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+        }
+    }
+}
+
+/** Category spend: donut with the total in the middle, then full-width rows (3D icon, name, amount, share bar). */
+@Composable
+fun CategoryDonut(items: List<Pair<String, Double>>, sizeDp: Dp = 184.dp) {
     val data = items.filter { it.second > 0 }.sortedByDescending { it.second }
     val total = data.sumOf { it.second }
     if (total <= 0) { EmptyNote("No spending this month"); return }
     val grow = rememberGrow(data)
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    val top = data.take(6)
+    val rest = data.drop(6).sumOf { it.second }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(sizeDp), contentAlignment = Alignment.Center) {
             val colors = data.map { Color(categoryColor(it.first)) }
             Canvas(Modifier.fillMaxSize()) {
-                val stroke = size.minDimension * 0.11f
+                val stroke = size.minDimension * 0.10f
                 val inset = stroke / 2
                 var start = -90f
                 data.forEachIndexed { i, (_, v) ->
@@ -323,11 +349,33 @@ fun CategoryDonut(items: List<Pair<String, Double>>, sizeDp: Dp = 140.dp) {
                     start += sweep
                 }
             }
-            FitText(fmtINRCompact(total), displayStyle(18), Modifier.padding(horizontal = 24.dp), align = TextAlign.Center)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                FitText(fmtINRCompact(total), displayStyle(26, FontWeight.Bold), Modifier.padding(horizontal = 28.dp), align = TextAlign.Center)
+                FitText("spent", metaStyle(), align = TextAlign.Center)
+            }
         }
-        Spacer(Modifier.width(18.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            data.take(6).forEach { (cat, v) -> LegendDot(Color(categoryColor(cat)), cat, fmtINRCompact(v), Modifier.fillMaxWidth()) }
+        Spacer(Modifier.height(22.dp))
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            top.forEach { (cat, v) -> ShareRow(cat, v, total) }
+            if (rest > 0) ShareRow("Other", rest, total)
+        }
+    }
+}
+
+@Composable
+private fun ShareRow(cat: String, v: Double, total: Double) {
+    val c = Color(categoryColor(cat))
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        CategoryIcon(cat, 36.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FitText(cat, bodyStyle(), Modifier.weight(1f), min = 14.sp)
+                Spacer(Modifier.width(10.dp))
+                FitText(fmtINRCompact(v), moneyStyle(15))
+                FitText("  ${(v / total * 100).roundToLong()}%", metaStyle().copy(fontFeatureSettings = "tnum"))
+            }
+            ProgressBar((v / total).toFloat(), c, height = 6.dp)
         }
     }
 }

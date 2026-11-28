@@ -2,6 +2,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- In-app updates: install a newer PAISAA APK over this one -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Payment detection (opt-in in Settings): read incoming bank SMS, show the add-to-ledger popup -->
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <application
         android:label="PAISAA"
@@ -27,6 +30,15 @@
                 <data android:scheme="paisaa" android:host="auth" />
             </intent-filter>
         </activity>
+
+        <receiver
+            android:name="com.paisaa.tracker.ui.SmsReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"
