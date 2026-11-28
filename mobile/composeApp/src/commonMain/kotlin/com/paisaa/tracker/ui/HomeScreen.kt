@@ -159,13 +159,13 @@ fun HomeScreen(user: User, contentPadding: PaddingValues, openLedger: () -> Unit
                                 AnimatedIcon(Glyph.ChevronRight, 20.dp, p.text3)
                             }
                             Spacer(Modifier.height(22.dp))
-                            if (spend.size >= 2) LineChart(spend, trend.map { fmtMonthKey(it.key).take(3) }) else EmptyNote("Not enough months yet")
+                            if (spend.size >= 2) LineChart(spend, trend.map { fmtMonthKey(it.key).take(3) }) else EmptyNote("Need a few more months before this gets interesting")
                         }
                     }
                     item { SoftCard { CardTitle("Cash flow"); FlowBars(d.trend.map { it.key }, d.trend.map { it.income }, d.trend.map { it.expenses }) } }
                     item { SoftCard { CardTitle("Categories"); CategoryDonut(d.summary.categoryBreakdown.map { it.category to it.value }) } }
                     item { SectionHeader("Recent transactions", "See all", openLedger) }
-                    if (d.recent.isEmpty()) item { EmptyNote("No transactions this month") }
+                    if (d.recent.isEmpty()) item { EmptyNote("No transactions yet. Enjoy it while it lasts.") }
                     if (d.recent.isNotEmpty()) item {
                         Group(d.recent) { TxnRow(it.title, it.category, it.mode, it.amount, it.credit, it.balance, onClick = openLedger) }
                     }
@@ -219,7 +219,7 @@ private fun UpcomingDues(reloadKey: Int) {
     if (rows.isEmpty()) return
 
     SoftCard {
-        CardTitle("Upcoming dues")
+        CardTitle("Coming for your wallet")
         rows.forEachIndexed { i, r ->
             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(p.border.copy(alpha = 0.6f)))
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {

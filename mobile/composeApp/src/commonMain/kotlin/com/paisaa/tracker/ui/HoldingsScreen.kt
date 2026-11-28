@@ -166,25 +166,25 @@ fun HoldingsScreen(contentPadding: PaddingValues) {
             when {
                 d == null && error != null -> item { ErrorBox(error!!) { DataVersion.bump() } }
                 d == null -> item { SkeletonGroup(6) }
-                tab == HTab.Funds -> if (d.mf.isEmpty()) item { EmptyNote("No funds yet") } else item { Group(d.mf, inset = 16.dp) { f ->
+                tab == HTab.Funds -> if (d.mf.isEmpty()) item { EmptyNote("No funds yet. Every empire starts with one SIP.") } else item { Group(d.mf, inset = 16.dp) { f ->
                     val gain = (f.currentValue ?: 0.0) - (f.investedAmt ?: 0.0)
                     HoldingCard(f.fundName, "${num(f.units)} units", f.currentValue ?: 0.0,
                         f.investedAmt, gain, pct(gain, f.investedAmt ?: 0.0)) { editing = HEdit.Fund(f) }
                 } }
-                tab == HTab.Stocks -> if (d.stocks.isEmpty()) item { EmptyNote("No stocks yet") } else item { Group(d.stocks, inset = 16.dp) { s ->
+                tab == HTab.Stocks -> if (d.stocks.isEmpty()) item { EmptyNote("No stocks yet. Your portfolio is at peace.") } else item { Group(d.stocks, inset = 16.dp) { s ->
                     val value = s.currentValue ?: s.investedAmt ?: 0.0
                     val gain = s.pnl ?: (value - (s.investedAmt ?: 0.0))
                     HoldingCard(s.symbol, "${num(s.quantity)} @ ${if (Privacy.hidden) MASKED else "₹" + num(s.avgBuyPrice)}", value,
                         s.investedAmt, gain, s.pnlPct ?: pct(gain, s.investedAmt ?: 0.0)) { editing = HEdit.Stk(s) }
                 } }
-                tab == HTab.Rsus -> if (d.rsu.isEmpty()) item { EmptyNote("No RSU vests yet") } else item { Group(d.rsu, inset = 16.dp) { r ->
+                tab == HTab.Rsus -> if (d.rsu.isEmpty()) item { EmptyNote("No RSU vests yet. Patience, the cliff is coming.") } else item { Group(d.rsu, inset = 16.dp) { r ->
                     val value = r.currentValue ?: r.investedAmt
                     HoldingCard(r.symbol, "${num(r.quantity)} sh · ${fmtDate(r.vestDate)}", value, r.investedAmt,
                         r.pnl ?: 0.0, r.pnlPct ?: 0.0) { editing = HEdit.R(r) }
                 } }
                 else -> {
                     val manual = d.assets.filter { it.m.auto == null }
-                    if (manual.isEmpty()) item { EmptyNote("No other holdings yet") }
+                    if (manual.isEmpty()) item { EmptyNote("Nothing else here. No gold, no FDs, no drama.") }
                     manual.groupBy { bucketOf(it) }.entries.sortedBy { BUCKET_META.keys.indexOf(it.key).let { i -> if (i < 0) 99 else i } }.forEach { (bucket, list) ->
                         item(key = "h-$bucket") {
                             SectionHeader("${BUCKET_META[bucket]?.label ?: bucket.replaceFirstChar { it.uppercase() }}  ·  ${fmtINRCompact(list.sumOf { fdCurrentValue(it) })}")

@@ -186,7 +186,7 @@ export default function Dashboard({ user, setPage }) {
         </Card>
         <Card style={{ minWidth: 0, overflow: 'hidden' }}>
           <CardTitle>Category Mix</CardTitle>
-          {catData.length > 0 ? <DonutChart data={catData} size={170} /> : <div style={{ padding: '50px 0', textAlign: 'center', color: 'var(--text-3)', fontSize: 13 }}>No expenses this month</div>}
+          {catData.length > 0 ? <DonutChart data={catData} size={170} /> : <div style={{ padding: '50px 0', textAlign: 'center', color: 'var(--text-3)', fontSize: 13 }}>Nothing spent this month. Suspicious, but okay.</div>}
         </Card>
       </div>
 
@@ -200,7 +200,7 @@ export default function Dashboard({ user, setPage }) {
         </div>
         <div className="stagger-list" style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 8 }}>
           {recent.length === 0
-            ? <div style={{ color: 'var(--text-3)', fontSize: 13, padding: '8px 2px' }}>No transactions this month yet.</div>
+            ? <div style={{ color: 'var(--text-3)', fontSize: 13, padding: '8px 2px' }}>No transactions yet. Enjoy it while it lasts.</div>
             : recent.map(r => (
               <TxnCard key={r._k} title={r.description} category={r.category}
                 mode={r.kind === 'credit' ? r.account : r.payment_mode}

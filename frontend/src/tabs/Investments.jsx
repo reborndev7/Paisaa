@@ -69,7 +69,7 @@ function AssetCard({ a, onEdit, onDelete }) {
 }
 
 function AssetGrid({ items, onEdit, onDelete }) {
-  if (!items.length) return <EmptyState msg="Nothing here yet — add your first one." />
+  if (!items.length) return <EmptyState msg="Nothing here yet. Every empire starts with one entry." />
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 16 }}>
       {items.map(a => <AssetCard key={a.id} a={a} onEdit={onEdit} onDelete={onDelete} />)}
@@ -176,7 +176,7 @@ export default function Investments() {
 
       <PageHero
         title={<>Everything you hold.</>}
-        subtitle="Mutual funds, stocks, deposits, commodities and retirement — all your holdings, editable in one place."
+        subtitle="Funds, stocks, FDs, gold and retirement. Everything you have promised not to touch, in one place."
       />
 
       <StatCards minCol={240} items={[
@@ -219,7 +219,7 @@ export default function Investments() {
             unitFmt={fmtUSD} unitHead="Current $"
             sparkUrl={r => `/investments/sparkline/rsu/${encodeURIComponent(r.symbol)}`}
             chartUrl={r => `https://finance.yahoo.com/chart/${encodeURIComponent(r.symbol)}`}
-            empty="No RSUs yet — click Add vest and enter the ticker, quantity and vesting price."
+            empty="No RSUs yet. Add a vest with its ticker, quantity and price, then watch it swing."
             onEdit={setRsuModal}
             onDelete={r => deleteRsu(r.id)}
           />

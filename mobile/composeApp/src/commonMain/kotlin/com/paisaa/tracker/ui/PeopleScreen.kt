@@ -134,7 +134,7 @@ fun PeopleScreen(contentPadding: PaddingValues) {
             when {
                 loans == null && error != null -> item { ErrorBox(error!!) { DataVersion.bump() } }
                 loans == null -> item { SkeletonGroup(4) }
-                people.isEmpty() -> item { EmptyNote("All square") }
+                people.isEmpty() -> item { EmptyNote("All square. Nobody owes anybody. Rare. Cherish it.") }
                 else -> item { Group(people) { pr ->
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).pressable({ open = pr.name }).padding(horizontal = 14.dp, vertical = 12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

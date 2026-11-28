@@ -41,7 +41,7 @@ export function UpcomingDues() {
 
   return (
     <Card>
-      <CardTitle>Upcoming dues</CardTitle>
+      <CardTitle>Coming for your wallet</CardTitle>
       <div style={{ display: 'flex', flexDirection: 'column' }}>
         {rows.map((r, i) => {
           const t = TONE[r.status] ?? TONE.due

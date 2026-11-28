@@ -70,7 +70,7 @@ export default function Expenses() {
       <PageHero
         eyebrow={`${monthLabel} · ${total} transactions`}
         title={<>Where the<br />money went.</>}
-        subtitle="Every expense, searchable. Slice by month, category, or payment mode — and stay one row away from understanding any number."
+        subtitle="Every rupee you have ever let go of, searchable. Filter by month, category or mode, and relive each decision."
         pod={
           <HeroStatStrip items={[
             { label: 'Spent',    value: fmtINRCompact(monthTotal),                accent: 'var(--danger)' },

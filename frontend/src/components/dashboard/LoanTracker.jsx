@@ -25,7 +25,7 @@ export function LoanTracker() {
   return (
     <div className="card" style={{ padding: '18px 20px' }}>
       <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 12 }}>Loans Outstanding</div>
-      {loans.length === 0 && <div style={{ color: 'var(--text-3)', fontSize: 13 }}>No outstanding loans</div>}
+      {loans.length === 0 && <div style={{ color: 'var(--text-3)', fontSize: 13 }}>Nobody owes you anything. Rare. Cherish it.</div>}
       <AnimatePresence>
         {loans.map(loan => (
           <motion.div
