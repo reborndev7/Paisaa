@@ -1,5 +1,8 @@
 package com.paisaa.tracker.data
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+
 import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -17,8 +20,21 @@ private fun groupIndian(n: Long): String {
     return "$pairs,${s.takeLast(3)}"
 }
 
+/**
+ * Privacy mode (the eye next to Net worth): every amount renders as "₹ ••••"; percentages and chart shapes stay.
+ * Read during composition/drawing, so flipping it redraws every screen. Remembered on this phone.
+ */
+object Privacy {
+    var hidden by androidx.compose.runtime.mutableStateOf(com.paisaa.tracker.Platform.getPref("hide_amounts") == "1")
+        private set
+    fun toggle() { hidden = !hidden; com.paisaa.tracker.Platform.setPref("hide_amounts", if (hidden) "1" else null) }
+}
+
+const val MASKED = "₹ ••••"
+
 /** ₹1,23,456 (whole rupees, Indian grouping). */
 fun fmtINR(n: Double): String {
+    if (Privacy.hidden) return MASKED
     val r = n.roundToLong()
     return (if (r < 0) "−" else "") + "₹" + groupIndian(abs(r))
 }
@@ -30,6 +46,7 @@ private fun oneDecimal(x: Double): String {
 
 /** ₹1.2L / ₹4.5K / ₹999 — same thresholds as fmtINRCompact on the web. */
 fun fmtINRCompact(n: Double): String {
+    if (Privacy.hidden) return MASKED
     val sign = if (n < 0 && abs(n) >= 0.5) "−" else ""
     val a = abs(n)
     return sign + when {
