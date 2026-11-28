@@ -80,7 +80,7 @@ export function ExpenseTable({ rows = [], onEdit, onDelete, loading, hasSbi: has
         <div style={{
           borderRadius: 18, border: '1px solid var(--border)', background: 'var(--surface)',
           padding: '48px 20px', textAlign: 'center', color: 'var(--text-3)', fontSize: 14,
-        }}>No transactions match these filters</div>
+        }}>Nothing matches these filters. Try loosening up a little.</div>
       )
     }
     return (
@@ -124,7 +124,7 @@ export function ExpenseTable({ rows = [], onEdit, onDelete, loading, hasSbi: has
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td colSpan={cols.length} style={{ padding: '56px', textAlign: 'center', color: 'var(--text-3)', fontSize: 14 }}>No transactions match these filters</td></tr>
+              <tr><td colSpan={cols.length} style={{ padding: '56px', textAlign: 'center', color: 'var(--text-3)', fontSize: 14 }}>Nothing matches these filters. Try loosening up a little.</td></tr>
             ) : (
               rows.map(row => (
                 <ExpRow key={`${row.row_type ?? 'expense'}-${row.id}`} row={row} showCategory={!narrow} showBalance={hasBalance} showSbi={hasSbi} creditGroups={creditGroups}

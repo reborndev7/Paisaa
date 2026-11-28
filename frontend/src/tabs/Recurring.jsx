@@ -147,7 +147,7 @@ export default function Recurring() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 16 }}>
         <TiltCard gradient="#E0708A" label="Monthly Recurring" value={fmtINRCompact(monthlyTotal)} sub={`${items.length} active templates`} style={{ padding: '18px 20px' }} />
         <TiltCard gradient="var(--accent)" label="Next Due" value={upcoming[0] ? upcoming[0].name : '—'} sub={upcoming[0] ? `${fmtINR(upcoming[0].amount)} · ${ordinal(upcoming[0].day_of_month ?? 1)}` : 'None upcoming'} style={{ padding: '18px 20px' }} />
-        <TiltCard gradient="#D87840" label="Due This Week" value={String(urgentItems.length)} sub={urgentItems.length ? urgentItems.map(i => i.name).join(', ').slice(0, 28) : 'Nothing due soon'} style={{ padding: '18px 20px' }} />
+        <TiltCard gradient="#D87840" label="Due This Week" value={String(urgentItems.length)} sub={urgentItems.length ? urgentItems.map(i => i.name).join(', ').slice(0, 28) : 'Nothing due. Breathe.'} style={{ padding: '18px 20px' }} />
       </div>
 
       {/* Urgent banner */}

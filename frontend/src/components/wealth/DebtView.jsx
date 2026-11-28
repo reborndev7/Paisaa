@@ -85,7 +85,7 @@ export function DebtFds({ assets, onAdd, onEdit, onDelete }) {
   if (!debt.length) return (
     <Card>
       <div style={{ textAlign: 'center', padding: '14px 0' }}>
-        <div style={{ fontSize: 14, color: 'var(--text-2)', marginBottom: 16 }}>No debt holdings yet. Add each FD or bond with its rate and dates.</div>
+        <div style={{ fontSize: 14, color: 'var(--text-2)', marginBottom: 16 }}>No FDs or bonds yet. Add one with its rate and dates, and let compounding do the heavy lifting.</div>
         <Btn onClick={onAdd}><Icon.plus size={13} /> Add FD / bond</Btn>
       </div>
     </Card>

@@ -39,6 +39,11 @@ import com.paisaa.tracker.data.Summary
 import com.paisaa.tracker.data.TrendPoint
 import com.paisaa.tracker.data.User
 import com.paisaa.tracker.data.fmtINRCompact
+import androidx.compose.material3.Text
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontWeight
+import com.paisaa.tracker.data.fmtINR
+import com.paisaa.tracker.data.fmtDate
 import com.paisaa.tracker.data.fmtMonthKey
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Box
@@ -88,7 +93,7 @@ fun HomeScreen(user: User, contentPadding: PaddingValues, openLedger: () -> Unit
                 }
                 error = null
             } catch (e: Exception) {
-                if (data == null) error = e.message ?: "Couldn't load"
+                if (data == null) error = e.message ?: "Something didn't load. Pull down to try again."
             }
             refreshing = false
             delay(com.paisaa.tracker.data.ApiCache.TTL_MS)   // refresh in place on the cache interval
@@ -135,6 +140,7 @@ fun HomeScreen(user: User, contentPadding: PaddingValues, openLedger: () -> Unit
                             }
                         }
                     }
+                    item { UpcomingDues(reloadKey) }
                     item {
                         val trend = d.trend.takeLast(12)
                         val spend = trend.map { it.expenses }
@@ -143,7 +149,7 @@ fun HomeScreen(user: User, contentPadding: PaddingValues, openLedger: () -> Unit
                         SoftCard(onClick = openLedger) {
                             Row(verticalAlignment = Alignment.Top) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    FitText("Total spending", labelStyle())
+                                    FitText("The damage, over time", labelStyle())
                                     HeroAmount(thisMonth, 40)
                                     if (prev != null && prev > 0) {
                                         val ch = (thisMonth - prev) / prev * 100
@@ -153,13 +159,13 @@ fun HomeScreen(user: User, contentPadding: PaddingValues, openLedger: () -> Unit
                                 AnimatedIcon(Glyph.ChevronRight, 20.dp, p.text3)
                             }
                             Spacer(Modifier.height(22.dp))
-                            if (spend.size >= 2) LineChart(spend, trend.map { fmtMonthKey(it.key).take(3) }) else EmptyNote("Not enough months yet")
+                            if (spend.size >= 2) LineChart(spend, trend.map { fmtMonthKey(it.key).take(3) }) else EmptyNote("Need a few more months before this gets interesting")
                         }
                     }
-                    item { SoftCard { CardTitle("Cash flow"); FlowBars(d.trend.map { it.key }, d.trend.map { it.income }, d.trend.map { it.expenses }) } }
-                    item { SoftCard { CardTitle("Categories"); CategoryDonut(d.summary.categoryBreakdown.map { it.category to it.value }) } }
-                    item { SectionHeader("Recent transactions", "See all", openLedger) }
-                    if (d.recent.isEmpty()) item { EmptyNote("No transactions this month") }
+                    item { SoftCard { CardTitle("Money in vs money out"); FlowBars(d.trend.map { it.key }, d.trend.map { it.income }, d.trend.map { it.expenses }) } }
+                    item { SoftCard { CardTitle("Where it all went"); CategoryDonut(d.summary.categoryBreakdown.map { it.category to it.value }) } }
+                    item { SectionHeader("Latest crimes", "See all", openLedger) }
+                    if (d.recent.isEmpty()) item { EmptyNote("No transactions yet. Enjoy it while it lasts.") }
                     if (d.recent.isNotEmpty()) item {
                         Group(d.recent) { TxnRow(it.title, it.category, it.mode, it.amount, it.credit, it.balance, onClick = openLedger) }
                     }
@@ -193,5 +199,52 @@ private fun Figure(label: String, value: String, color: androidx.compose.ui.grap
     Column(modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         FitText(label, metaStyle())
         FitText(value, displayStyle(22, androidx.compose.ui.text.font.FontWeight.Bold).copy(color = color, fontFeatureSettings = "tnum"))
+    }
+}
+
+
+/** Card bills and recurring bills, soonest first: what to pay and by when. Hidden when nothing has a due date. */
+@Composable
+private fun UpcomingDues(reloadKey: Int) {
+    var dues by remember { mutableStateOf<com.paisaa.tracker.data.Dues?>(null) }
+    LaunchedEffect(reloadKey, DataVersion.value) { dues = runCatching { Api.get<com.paisaa.tracker.data.Dues>("/dues") }.getOrNull() ?: dues }
+    val d = dues ?: return
+    data class Row3(val key: String, val emoji: String?, val category: String?, val title: String, val sub: String, val amount: Double, val due: String, val days: Int, val status: String)
+    val rows = (d.cards.map { c ->
+        Row3("c" + c.key, "💳", null, c.label, "Statement ${fmtDate(c.lastStatement)}" + if (c.unbilled > 0) " · ${fmtINR(c.unbilled)} unbilled" else "",
+            c.billedDue, c.dueDate, c.daysToDue, c.status)
+    } + d.bills.map { b ->
+        Row3("b" + b.id, null, b.category, b.name, listOfNotNull(b.category, b.paymentMode).joinToString(" · "), b.amount, b.dueDate, b.daysToDue, b.status)
+    }).sortedWith(compareBy({ it.status == "paid" }, { it.due }))
+    if (rows.isEmpty()) return
+
+    SoftCard {
+        CardTitle("Coming for your wallet")
+        rows.forEachIndexed { i, r ->
+            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(p.border.copy(alpha = 0.6f)))
+            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (r.emoji != null) EmojiBadge(r.emoji, 36.dp) else CategoryIcon(r.category, 36.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(r.title, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = p.text, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(r.sub, fontSize = 12.sp, color = p.text2, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.width(8.dp))
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(fmtINR(r.amount), fontFamily = fonts.mono, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (r.status == "paid") p.text3 else p.text)
+                    val (fg, label) = when {
+                        r.status == "paid" -> p.success to "Paid"
+                        r.days < 0 -> p.danger to "Overdue ${-r.days}d"
+                        r.days == 0 -> p.warning to "Due today"
+                        r.days <= 5 -> p.warning to "Due in ${r.days}d"
+                        else -> p.text2 to "Due ${fmtDate(r.due)}"
+                    }
+                    Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = fg,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(fg.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 2.dp))
+                }
+            }
+        }
+        if (d.unassigned.count > 0) Text("${d.unassigned.count} card payment${if (d.unassigned.count == 1) " isn't" else "s aren't"} linked to a card (${fmtINR(d.unassigned.total)}). Edit them in the Ledger and pick the card.",
+            fontSize = 12.sp, color = p.text2, lineHeight = 17.sp, modifier = Modifier.padding(top = 8.dp))
     }
 }

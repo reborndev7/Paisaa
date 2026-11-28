@@ -10,7 +10,7 @@ const NSE = {
   unitHead: 'Current ₹',
   sparkUrl: (s) => `/investments/sparkline/stock/${encodeURIComponent(s.symbol)}`,
   chartUrl: (s) => `https://finance.yahoo.com/chart/${encodeURIComponent(s.symbol)}.NS`,
-  empty:    'No stocks yet — click + Add Stock or Import from Groww',
+  empty:    'No stocks yet. Add one, or import from Groww and face the truth.',
 }
 
 export function StocksTable({ stocks = [], onEdit, onDelete, ...overrides }) {

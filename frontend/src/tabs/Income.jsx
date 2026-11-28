@@ -201,7 +201,7 @@ function AnnualView({ income, fy, setFy }) {
       <PageHero
         eyebrow={`${fyLabel(fy)} · Apr ${fy} – Mar ${fy + 1}`}
         title={<>A year of<br />paychecks & wins.</>}
-        subtitle="Roll up your earnings across the Indian financial year, by month and by source."
+        subtitle="Your earnings across the financial year, by month and by source. The taxman already knows. Now you do too."
         pod={
           <HeroStatStrip items={[
             { label: 'FY total',  value: fmtINRCompact(fyTotal),  accent: 'var(--success)' },
@@ -320,7 +320,7 @@ export default function Income() {
       <PageHero
         eyebrow={`${fmtMonthKey(monthFilter || monthKeyNow())} · ${filtered.length} entries`}
         title={<>Income, accounted<br />in full.</>}
-        subtitle="Every credit, salary, refund and dividend — tracked in one place. The view you want for tax time, lending decisions, or just bragging."
+        subtitle="Salary, refunds, dividends, and that one friend who finally paid you back. All in one place, for tax season or for flexing."
         pod={
           <HeroStatStrip items={[
             { label: 'Filtered',   value: fmtINRCompact(filteredTotal), accent: 'var(--success)' },
@@ -365,7 +365,7 @@ export default function Income() {
         </div>
 
         {loading ? <IncomeSkeleton rows={6} /> : (
-          <DataTable isEmpty={filtered.length === 0} emptyMsg="No income entries match these filters"
+          <DataTable isEmpty={filtered.length === 0} emptyMsg="No income matches these filters. Story of our lives."
             columns={[
               { label: 'Date' }, { label: 'Description' }, { label: 'Category' },
               { label: 'Account' }, { label: 'Amount', align: 'right' }, { label: '' },

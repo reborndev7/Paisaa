@@ -52,7 +52,7 @@ export function LoginScreen() {
           <Illustration size={230} />
           <div style={{ textAlign: 'center' }}>
             <div className="font-display" style={{ fontSize: 'clamp(46px, 15vw, 60px)', fontWeight: 700, color: 'var(--text)', letterSpacing: '-0.045em', lineHeight: 1 }}>paisaa</div>
-            <div style={{ marginTop: 14, fontSize: 16, color: 'var(--text-2)' }}>your money, on one page.</div>
+            <div style={{ marginTop: 14, fontSize: 16, color: 'var(--text-2)' }}>your money, minus the denial.</div>
           </div>
         </div>
         <div style={{ textAlign: 'center' }}><Cta /></div>
@@ -69,7 +69,7 @@ export function LoginScreen() {
     }}>
       <div style={{ maxWidth: 460 }}>
         <h1 className="font-display" style={{ marginTop: 56, fontSize: 'clamp(64px, 7vw, 104px)', fontWeight: 700, color: 'var(--text)', letterSpacing: '-0.05em', lineHeight: 0.95 }}>paisaa</h1>
-        <div style={{ marginTop: 20, fontSize: 20, color: 'var(--text-2)', fontWeight: 500 }}>your money, on one page.</div>
+        <div style={{ marginTop: 20, fontSize: 20, color: 'var(--text-2)', fontWeight: 500 }}>your money, minus the denial.</div>
         <p style={{ marginTop: 22, fontSize: 15.5, color: 'var(--text-2)', lineHeight: 1.6, maxWidth: 420 }}>
           The simple, mindful way to track your balance, organize your savings goals,
           and manage your daily splurges without the complexity.

@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.paisaa.tracker.data.Api
+import com.paisaa.tracker.data.CreditCard
 import com.paisaa.tracker.data.Auth
 import com.paisaa.tracker.data.DataVersion
 import com.paisaa.tracker.data.Settings
@@ -99,6 +100,9 @@ fun SettingsScreen(user: User, contentPadding: PaddingValues) {
         item { BudgetsCard() }
         item { LabelsCard() }
         item { BanksCard() }
+        item { CardsCard() }
+        item { SupportCard() }
+        item { CoffeeCard() }
         item {
             SoftCard {
                 CardTitle("Import & export")
@@ -127,7 +131,7 @@ private fun BudgetsCard() {
 
     SoftCard {
         CardTitle("Budgets") { GlassIconButton(Glyph.Add, { adding = true }, contentDescription = "Add budget") }
-        if (budgets.isEmpty()) EmptyNote("No budgets yet")
+        if (budgets.isEmpty()) EmptyNote("No budgets yet. Living dangerously, I see.")
         budgets.forEach { b ->
             val over = b.pct >= 100; val warn = b.pct >= b.alertPct
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -251,6 +255,110 @@ private fun BanksCard() {
                 dirty = false
             }, Modifier.weight(1f), enabled = dirty)
         }
+    }
+}
+
+/**
+ * Credit cards: name, which payment modes are this card, statement day and due day. Spends on a card's modes
+ * build its bill instead of leaving the bank; bill payments name the card in the expense sheet.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun CardsCard() {
+    var cards by remember { mutableStateOf<List<CreditCard>?>(null) }
+    var modes by remember { mutableStateOf(emptyList<String>()) }
+    var dirty by remember { mutableStateOf(false) }
+    val act = rememberAction()
+    LaunchedEffect(Unit) {
+        modes = Vocab.load().modes
+        cards = Settings.load().creditGroups.map { it }
+    }
+    val list = cards ?: return
+    fun update(i: Int, f: (CreditCard) -> CreditCard) { cards = list.toMutableList().also { it[i] = f(it[i]) }; dirty = true }
+    val days = (1..31).map { it.toString() }
+
+    SoftCard {
+        CardTitle("Credit cards")
+        Text("Every card runs its own cycle. Pick the modes that belong to it; those spends pile up on the card, not your bank. Paying the bill? Log it as Credit Card Bill and say which card.",
+            fontSize = 12.sp, color = p.text2, lineHeight = 17.sp, modifier = Modifier.padding(bottom = 8.dp))
+        list.forEachIndexed { i, c ->
+            Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextInput("Card name", c.label, { v -> update(i) { it.copy(label = v) } }, Modifier.weight(1f))
+                    GlassIconButton(Glyph.Close, { cards = list.filterIndexed { j, _ -> j != i }; dirty = true })
+                }
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    modes.forEach { m ->
+                        val on = m in c.modes
+                        val taken = list.filterIndexed { j, _ -> j != i }.any { m in it.modes }   // a mode belongs to one card
+                        Text(m, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                            color = if (on) p.accentDeep else if (taken) p.text3 else p.text2,
+                            modifier = Modifier.clip(RoundedCornerShape(50))
+                                .background(if (on) p.accent.copy(alpha = 0.14f) else p.surface2)
+                                .then(if (taken) Modifier else Modifier.pressable({ update(i) { it.copy(modes = if (on) it.modes - m else it.modes + m) } }))
+                                .padding(horizontal = 11.dp, vertical = 6.dp))
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SelectInput("Statement day", c.statementDay.toString(), days, { v -> update(i) { it.copy(statementDay = v.toInt()) } }, Modifier.weight(1f))
+                    SelectInput("Due day", c.dueDay.toString(), days, { v -> update(i) { it.copy(dueDay = v.toInt()) } }, Modifier.weight(1f))
+                }
+            }
+        }
+        Row {
+            GlassButton("Card", { cards = list + CreditCard(key = "card_${newRowId()}"); dirty = true }, Modifier.weight(1f), tone = Tone.Plain, icon = Glyph.Add)
+            Spacer(Modifier.width(8.dp))
+            GlassButton("Save", {
+                act("Cards saved") {
+                    Api.put<JsonElement>("/settings", JsonObject(mapOf("credit_groups" to list.filter { it.label.isNotBlank() }.toJson())))
+                    Settings.load()
+                }
+                dirty = false
+            }, Modifier.weight(1f), enabled = dirty)
+        }
+    }
+}
+
+private const val SUPPORT_EMAIL = "mail.debjyotisaha@gmail.com"
+private const val COFFEE_UPI = "reborndev7@okhdfcbank"
+
+/** Help & support: where anyone using PAISAA can send questions, bugs and ideas. */
+@Composable
+private fun SupportCard() {
+    SoftCard {
+        CardTitle("Kuch toota? Batao")
+        Text("Bug mila, idea aaya, ya bas paise dekh ke rona aa raha hai? Mail karo. Reply aayega, therapy nahi.", fontSize = 13.sp, color = p.text2, lineHeight = 19.sp)
+        Spacer(Modifier.height(10.dp))
+        Text(SUPPORT_EMAIL, fontFamily = fonts.mono, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = p.text)
+        Spacer(Modifier.height(12.dp))
+        GlassButton("Mail thok do", { com.paisaa.tracker.Platform.openUrl("mailto:$SUPPORT_EMAIL?subject=PAISAA%20mein%20gadbad") },
+            Modifier.fillMaxWidth(), tone = Tone.Plain)
+    }
+}
+
+/** Buy me a coffee: opens the phone's UPI app with the amount filled in. Nothing is charged until the user pays there. */
+@Composable
+private fun CoffeeCard() {
+    var amount by remember { mutableStateOf(99) }
+    SoftCard {
+        CardTitle("Chai-paani ka scene")
+        Text("App free hai, developer nahi. Ek coffee pila do, warna agla feature bhi muft mein banana padega.", fontSize = 13.sp, color = p.text2, lineHeight = 19.sp)
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(49, 99, 199, 499).forEach { a ->
+                val on = a == amount
+                Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(12.dp))
+                    .background(if (on) p.accent.copy(alpha = 0.14f) else p.surface2).pressable({ amount = a }), contentAlignment = Alignment.Center) {
+                    Text("₹$a", fontFamily = fonts.mono, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (on) p.accentDeep else p.text)
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        GlassButton("₹$amount bhejo, dua lo", {
+            com.paisaa.tracker.Platform.openUrl("upi://pay?pa=$COFFEE_UPI&pn=PAISAA&am=$amount.00&cu=INR&tn=Coffee%20for%20PAISAA")
+        }, Modifier.fillMaxWidth())
+        Spacer(Modifier.height(8.dp))
+        Text("₹$amount pehle se bhara hai. No pressure. Maybe a little.\nUPI ID: $COFFEE_UPI", fontSize = 12.sp, color = p.text3, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 

@@ -665,8 +665,8 @@ export default function People() {
     <div className="page-stagger" style={{ display: 'flex', flexDirection: 'column', gap: 24, minWidth: 0 }}>
 
       <PageHero
-        title={<>People &amp; Balances</>}
-        subtitle="Keep track of direct friendly loans, communal splits, and settlements."
+        title={<>Who owes whom.</>}
+        subtitle="Loans to friends, dinner splits, and the awkward follow-ups. Tracked here, so you never have to bring it up."
       />
 
       {/* Summary banner - Figma style */}

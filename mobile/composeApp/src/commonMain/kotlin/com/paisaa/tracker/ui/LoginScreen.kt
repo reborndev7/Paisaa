@@ -24,7 +24,7 @@ fun LoginScreen(error: String?) {
             MascotCoinDrop(260.dp)
             Spacer(Modifier.height(28.dp))
             FitText("paisaa", displayStyle(56, FontWeight.Bold))
-            FitText("Your money, on one page.", labelStyle().copy(fontSize = 17.sp), Modifier.padding(top = 8.dp))
+            FitText("Your money, minus the denial.", labelStyle().copy(fontSize = 17.sp), Modifier.padding(top = 8.dp))
             if (error != null) FitText(error, labelStyle().copy(color = p.danger), Modifier.padding(top = 16.dp), align = TextAlign.Center)
         }
         GlassButton("Continue with Google", { Auth.startLogin() }, Modifier.fillMaxWidth().height(Dim.control))

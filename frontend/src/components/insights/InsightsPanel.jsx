@@ -10,7 +10,7 @@ const TONE = {
 }
 
 // Ranked, rule-based nudges. Each line names the number it came from.
-export function InsightsPanel({ insights = [], setPage, limit = 5, title = 'What needs your attention' }) {
+export function InsightsPanel({ insights = [], setPage, limit = 5, title = 'Things you should probably look at' }) {
   const [all, setAll] = useState(false)
   if (!insights.length) return null
   const shown = all ? insights : insights.slice(0, limit)

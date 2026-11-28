@@ -97,7 +97,7 @@ fun LedgerScreen(contentPadding: PaddingValues) {
             val r = Api.get<LedgerPage>("/expenses", "month" to month, "category" to category, "mode" to mode,
                 "q" to query.ifBlank { null }, "include_income" to 1, "with_balance" to 1, "page" to 1, "limit" to PAGE)
             rows = r.rows; total = r.total; error = null
-        } catch (e: Exception) { error = e.message ?: "Couldn't load ledger" }
+        } catch (e: Exception) { error = e.message ?: "The ledger didn't show up. Pull to try again." }
         refreshing = false
     }
     LaunchedEffect(page) {
@@ -157,7 +157,7 @@ fun LedgerScreen(contentPadding: PaddingValues) {
                 when {
                     list == null && error != null -> item { ErrorBox(error!!) { DataVersion.bump() } }
                     list == null -> item { SkeletonGroup(6) }
-                    list.isEmpty() -> item { EmptyNote("Nothing matches these filters") }
+                    list.isEmpty() -> item { EmptyNote("Nothing matches these filters. Try loosening up a little.") }
                     else -> {
                         // One panel per day, the date as its label.
                         list.groupBy { it.date.take(10) }.forEach { (day, dayRows) ->
