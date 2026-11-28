@@ -1,5 +1,16 @@
 package com.paisaa.tracker.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -46,6 +57,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -70,32 +82,57 @@ object Toast {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FormSheet(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = p.surface) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = if (p.isDark) Color(0xFF131E33) else Color(0xFFFCFDFE), shape = RoundedCornerShape(topStart = Dim.radius + 6.dp, topEnd = Dim.radius + 6.dp),
+        dragHandle = { Box(Modifier.padding(top = 10.dp, bottom = 6.dp).size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(p.text3.copy(alpha = 0.5f))) }) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding()
-                .padding(horizontal = 20.dp).padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(horizontal = Dim.gutter).padding(top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(title, style = displayStyle(22))
+            FitText(title, displayStyle(24), Modifier.padding(bottom = 4.dp))
             content()
         }
     }
 }
 
+// Fields: static label above a 52dp well. Filled and empty fields look the same; focus shows as an accent border.
+private val FieldShape = RoundedCornerShape(Dim.radiusSm)
+private val FieldHeight = 52.dp
+
 @Composable
-private fun fieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = p.accent, unfocusedBorderColor = p.border, focusedLabelColor = p.accentDeep,
-    unfocusedContainerColor = p.surface, focusedContainerColor = p.surface, cursorColor = p.accent,
-)
+private fun FieldFrame(label: String, modifier: Modifier, focused: Boolean = false, onClick: (() -> Unit)? = null,
+                       trailing: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FitText(label, TextStyle(fontFamily = fonts.body, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = p.text2))
+        Row(
+            Modifier.fillMaxWidth().height(FieldHeight).clip(FieldShape)
+                .background(if (p.isDark) Color.White.copy(alpha = 0.05f) else Color(0xFF1B2B45).copy(alpha = 0.04f))
+                .border(if (focused) 1.5.dp else 1.dp, if (focused) p.accent else p.border.copy(alpha = if (p.isDark) 0.5f else 0.9f), FieldShape)
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+                .padding(start = 14.dp, end = if (trailing != null) 10.dp else 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f)) { content() }
+            trailing?.invoke()
+        }
+    }
+}
+
+@Composable
+private fun FieldValue(text: String, placeholder: String) =
+    FitText(text.ifEmpty { placeholder }, bodyStyle().copy(color = if (text.isEmpty()) p.text3 else p.text))
 
 @Composable
 fun TextInput(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String? = null,
               keyboard: KeyboardType = KeyboardType.Text, singleLine: Boolean = true) {
-    OutlinedTextField(
-        value, onChange, modifier.fillMaxWidth(), label = { Text(label) }, singleLine = singleLine,
-        placeholder = placeholder?.let { { Text(it, color = p.text3) } },
-        keyboardOptions = KeyboardOptions(keyboardType = keyboard), shape = RoundedCornerShape(14.dp), colors = fieldColors(),
-    )
+    val src = remember { MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    FieldFrame(label, modifier.fillMaxWidth(), focused) {
+        if (value.isEmpty() && placeholder != null) FitText(placeholder, bodyStyle().copy(color = p.text3))
+        BasicTextField(value, onChange, Modifier.fillMaxWidth(), singleLine = true, textStyle = bodyStyle(), interactionSource = src,
+            keyboardOptions = KeyboardOptions(keyboardType = keyboard), cursorBrush = SolidColor(p.accent))
+    }
 }
 
 /** Rupee amount: digits and one decimal point only. */
@@ -109,14 +146,12 @@ fun SelectInput(label: String, value: String, options: List<String>, onSelect: (
                 display: (String) -> String = { it }) {
     var open by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(open, { open = it }, modifier) {
-        OutlinedTextField(
-            value = if (value.isEmpty()) "" else display(value), onValueChange = {}, readOnly = true, label = { Text(label) },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) }, singleLine = true,
-            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
-            shape = RoundedCornerShape(14.dp), colors = fieldColors(),
-        )
-        ExposedDropdownMenu(open, { open = false }, containerColor = p.surface) {
-            options.forEach { o -> DropdownMenuItem(text = { Text(display(o)) }, onClick = { onSelect(o); open = false }) }
+        FieldFrame(label, Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable), open,
+            trailing = { AnimatedIcon(Glyph.ChevronDown, 18.dp, p.text2, replayKey = open) }) {
+            FieldValue(if (value.isEmpty()) "" else display(value), "Select")
+        }
+        ExposedDropdownMenu(open, { open = false }, containerColor = p.surface, shape = RoundedCornerShape(Dim.radiusSm)) {
+            options.forEach { o -> DropdownMenuItem(text = { Text(display(o), maxLines = 1, color = p.text, fontFamily = fonts.body) }, onClick = { onSelect(o); open = false }) }
         }
     }
 }
@@ -126,11 +161,9 @@ fun SelectInput(label: String, value: String, options: List<String>, onSelect: (
 @Composable
 fun DateInput(label: String, iso: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
-    OutlinedTextField(
-        fmtDate(iso), {}, modifier.fillMaxWidth(), readOnly = true, label = { Text(label) }, singleLine = true,
-        trailingIcon = { IconButton({ open = true }) { Icon(Icons.Rounded.CalendarMonth, "Pick date", tint = p.text2) } },
-        shape = RoundedCornerShape(14.dp), colors = fieldColors(),
-    )
+    FieldFrame(label, modifier.fillMaxWidth(), open, onClick = { open = true }, trailing = { AnimatedIcon(Glyph.Calendar, 20.dp, p.text2) }) {
+        FieldValue(fmtDate(iso), "Pick a date")
+    }
     if (open) {
         val start = runCatching { LocalDate.parse(iso).atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds() }.getOrNull()
         val state = rememberDatePickerState(initialSelectedDateMillis = start)
@@ -147,28 +180,26 @@ fun DateInput(label: String, iso: String, onChange: (String) -> Unit, modifier: 
     }
 }
 
+/** Plain row, no box: label left, switch right. */
 @Composable
 fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, hint: String? = null) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(FieldHeight).clip(FieldShape).clickable { onChange(!checked) }, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(label, fontWeight = FontWeight.SemiBold, color = p.text)
-            if (hint != null) Text(hint, fontSize = 12.sp, color = p.text2)
+            FitText(label, bodyStyle())
+            if (hint != null) FitText(hint, metaStyle())
         }
-        Switch(checked, onChange, colors = SwitchDefaults.colors(checkedTrackColor = p.accent, checkedThumbColor = p.onAccent))
+        Switch(checked, onChange, colors = SwitchDefaults.colors(checkedTrackColor = p.accent, checkedThumbColor = p.onAccent,
+            uncheckedTrackColor = p.border.copy(alpha = 0.6f), uncheckedBorderColor = Color.Transparent, uncheckedThumbColor = Color.White))
     }
 }
 
 @Composable
 fun SheetButtons(primary: String, enabled: Boolean, busy: Boolean, onPrimary: () -> Unit, onCancel: () -> Unit, onDelete: (() -> Unit)? = null) {
-    Spacer(Modifier.height(4.dp))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (onDelete != null) OutlinedButton(onDelete, shape = RoundedCornerShape(999.dp)) { Text("Delete", color = p.danger) }
-        Spacer(Modifier.weight(1f))
-        TextButton(onCancel) { Text("Cancel", color = p.text2) }
-        Button(
-            onPrimary, enabled = enabled && !busy, shape = RoundedCornerShape(999.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = p.onAccent),
-        ) { Text(if (busy) "Saving…" else primary, fontWeight = FontWeight.Bold) }
+    Spacer(Modifier.height(8.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (onDelete != null) GlassButton("Delete", onDelete, Modifier.weight(1f), tone = Tone.Danger)
+        GlassButton("Cancel", onCancel, Modifier.weight(1f), tone = Tone.Plain)
+        GlassButton(if (busy) "Saving" else primary, onPrimary, Modifier.weight(1.4f), enabled = enabled && !busy)
     }
 }
 

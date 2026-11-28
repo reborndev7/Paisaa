@@ -20,7 +20,7 @@ private fun groupIndian(n: Long): String {
 /** ₹1,23,456 (whole rupees, Indian grouping). */
 fun fmtINR(n: Double): String {
     val r = n.roundToLong()
-    return (if (r < 0) "-" else "") + "₹" + groupIndian(abs(r))
+    return (if (r < 0) "−" else "") + "₹" + groupIndian(abs(r))
 }
 
 private fun oneDecimal(x: Double): String {
@@ -29,10 +29,14 @@ private fun oneDecimal(x: Double): String {
 }
 
 /** ₹1.2L / ₹4.5K / ₹999 — same thresholds as fmtINRCompact on the web. */
-fun fmtINRCompact(n: Double): String = when {
-    abs(n) >= 100_000 -> "₹${oneDecimal(n / 100_000)}L"
-    abs(n) >= 1_000 -> "₹${oneDecimal(n / 1_000)}K"
-    else -> "₹${n.roundToLong()}"
+fun fmtINRCompact(n: Double): String {
+    val sign = if (n < 0 && abs(n) >= 0.5) "−" else ""
+    val a = abs(n)
+    return sign + when {
+        a >= 100_000 -> "₹${oneDecimal(a / 100_000)}L"
+        a >= 1_000 -> "₹${oneDecimal(a / 1_000)}K"
+        else -> "₹${a.roundToLong()}"
+    }
 }
 
 private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -74,16 +78,3 @@ fun categoryColor(cat: String?): Long {
     for (c in cat) h = (h * 31 + c.code) and 0xFFFFFFFFL // JS: (h*31 + code) >>> 0
     return PALETTE[(h % PALETTE.size).toInt()]
 }
-
-private val CATEGORY_EMOJI = mapOf(
-    "Food" to "🍔", "Lunch" to "🍱", "Eve Snacks" to "☕", "Grocery" to "🛒", "Groceries" to "🛒",
-    "Shopping" to "🛍️", "Bills" to "⚡", "Rent" to "🏠", "Travel" to "✈️", "Trip" to "🧳",
-    "Transport" to "🚕", "Petrol" to "⛽", "Investments" to "📈", "Credit Card Bill" to "💳",
-    "For Me" to "🎁", "For Others" to "🤝", "Family" to "👨‍👩‍👧", "Date" to "❤️", "Leisure" to "🎬",
-    "Misc" to "💸", "ATM Withdrawl" to "🏧", "House Building" to "🧱", "Salary" to "💰",
-    "Paycheck" to "💰", "Refund" to "↩️", "Cashback" to "💸", "Dividend" to "📈", "From Friends" to "🤝",
-)
-
-/** User's own emoji (from /analytics/vocabulary) first, then the built-in map — like catEmoji on the web. */
-fun catEmoji(cat: String?): String =
-    Vocab.current?.let { v -> (v.expense + v.income).firstOrNull { it.label == cat }?.emoji } ?: CATEGORY_EMOJI[cat] ?: "💸"
