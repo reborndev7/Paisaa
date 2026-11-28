@@ -6,3 +6,4 @@
     *** Companion;
     kotlinx.serialization.KSerializer serializer(...);
 }
+# Filament / gltfio call back into Java from native code: keep names intact.

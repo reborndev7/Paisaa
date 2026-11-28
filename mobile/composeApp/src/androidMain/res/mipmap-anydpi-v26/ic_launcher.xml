@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 18dp inset puts the full-bleed artwork in the 72dp visible area of the 108dp adaptive layer. -->
+<!-- Pig only: transparent background layer so the launcher shows just the mascot, no plate. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/icon_bg" />
-    <foreground>
-        <inset android:drawable="@drawable/ic_launcher_full" android:inset="18dp" />
-    </foreground>
+    <background android:drawable="@android:color/transparent" />
+    <foreground android:drawable="@drawable/ic_launcher_full" />
 </adaptive-icon>

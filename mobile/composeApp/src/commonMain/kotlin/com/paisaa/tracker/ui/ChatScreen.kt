@@ -1,6 +1,25 @@
 package com.paisaa.tracker.ui
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -72,7 +91,7 @@ private val SUGGESTIONS = listOf("Where did my money go this month?", "Am I savi
 /** "paisaa bolega" — the MemeBotWidget chat, streaming from /api/ai/chat (SSE) with the user's real data as context. */
 @Composable
 fun ChatScreen(contentPadding: PaddingValues) {
-    val messages = remember { mutableStateListOf(Msg(false, "Hey — ask anything about your money. I'll dig into your actual transactions and give you a real answer.")) }
+    val messages = remember { mutableStateListOf(Msg(false, "Ask me anything about your money. I'll dig into your actual transactions and give you a real answer.")) }
     var input by remember { mutableStateOf("") }
     var job by remember { mutableStateOf<Job?>(null) }
     val session = remember { "app-" + Platform.secureRandomBytes(8).joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') } }
@@ -113,40 +132,88 @@ fun ChatScreen(contentPadding: PaddingValues) {
     }
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        Column(Modifier.padding(horizontal = 20.dp)) {
-            Text("paisaa bolega", style = displayStyle(30))
-            Text("Ask anything about your money", color = p.text2, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
-        }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.padding(horizontal = Dim.gutter)) { ScreenTitle("Paisaa bolega") }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(horizontal = Dim.gutter, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
             itemsIndexed(messages) { _, m ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m.fromUser) Arrangement.End else Arrangement.Start) {
-                    Text(m.text, color = if (m.fromUser) p.onAccent else p.text, fontSize = 14.sp, lineHeight = 20.sp,
-                        modifier = Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(18.dp))
-                            .background(if (m.fromUser) p.accent else p.surface).padding(horizontal = 14.dp, vertical = 10.dp))
-                }
-            }
-            if (messages.size == 1) item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                    SUGGESTIONS.forEach { s ->
-                        Text(s, color = p.accentDeep, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
-                            modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(p.accentLight)
-                                .clickable { send(s) }.padding(horizontal = 14.dp, vertical = 8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m.fromUser) Arrangement.End else Arrangement.Start, verticalAlignment = Alignment.Bottom) {
+                    if (!m.fromUser) { Mascot(34.dp); Spacer(Modifier.width(6.dp)) }
+                    val shape = RoundedCornerShape(20.dp, 20.dp, if (m.fromUser) 6.dp else 20.dp, if (m.fromUser) 20.dp else 6.dp)
+                    Box(Modifier.widthIn(max = 300.dp).glass(shape, tint = if (m.fromUser) p.accent else null, elevation = 4.dp).padding(horizontal = 14.dp, vertical = 11.dp)) {
+                        if (m.text == "…") TypingDots()
+                        else Text(if (m.fromUser) AnnotatedString(m.text) else markdown(m.text.replace(EMOJI, "").replace(Regex("  +"), " ")), color = if (m.fromUser) p.accentDeep else p.text,
+                            fontSize = 14.5.sp, lineHeight = 21.sp, fontFamily = fonts.body)
                     }
                 }
             }
-        }
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = contentPadding.calculateBottomPadding() + 8.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(input, { input = it }, Modifier.weight(1f), placeholder = { Text("Ask about your money…", color = p.text3) },
-                shape = RoundedCornerShape(24.dp), maxLines = 4,
-                colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = p.border, focusedBorderColor = p.accent,
-                    unfocusedContainerColor = p.surface, focusedContainerColor = p.surface))
-            Spacer(Modifier.padding(4.dp))
-            FilledIconButton({ if (job != null) { job?.cancel(); job = null } else send(input) },
-                colors = IconButtonDefaults.filledIconButtonColors(containerColor = p.accent, contentColor = p.onAccent)) {
-                Icon(if (job != null) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.Send, if (job != null) "Stop" else "Send")
+            if (messages.size == 1) item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp, start = 40.dp)) {
+                    SUGGESTIONS.forEach { s -> GlassChip(s, onClick = { send(s) }) }
+                }
             }
         }
+        Row(Modifier.fillMaxWidth().padding(start = Dim.gutter, end = Dim.gutter, top = 6.dp, bottom = contentPadding.calculateBottomPadding() - 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).height(Dim.control + 4.dp).glass(RoundedCornerShape(Dim.radiusSm), elevation = 6.dp).padding(horizontal = 18.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    if (input.isEmpty()) FitText("Ask about your money", bodyStyle().copy(color = p.text3))
+                    BasicTextField(input, { input = it }, singleLine = true, textStyle = bodyStyle(), cursorBrush = SolidColor(p.accent), modifier = Modifier.fillMaxWidth())
+                }
+            }
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.size(Dim.control + 4.dp).glass(CircleShape, tint = p.accent, elevation = 8.dp)
+                .pressable({ if (job != null) { job?.cancel(); job = null } else send(input) }), contentAlignment = Alignment.Center) {
+                AnimatedIcon(if (job != null) Glyph.Stop else Glyph.Send, 20.dp, p.accentDeep, replayKey = job != null)
+            }
+        }
+    }
+}
+
+/** Icons only in the app: strip emoji from AI replies. */
+private val EMOJI = Regex("[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}\\x{2B00}-\\x{2BFF}\\x{FE0F}\\x{200D}\\x{20E3}]")
+
+/** Three dots bouncing in sequence while the AI is thinking. */
+@Composable
+private fun TypingDots() {
+    val t = rememberInfiniteTransition()
+    Row(Modifier.height(20.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+        repeat(3) { i ->
+            val y by t.animateFloat(0f, 1f, infiniteRepeatable(tween(900, delayMillis = i * 150, easing = LinearEasing), RepeatMode.Restart))
+            val lift = (kotlin.math.sin(y * 6.2832f).coerceAtLeast(0f)) * 6f
+            Box(Modifier.offset(y = (-lift).dp).size(7.dp).clip(CircleShape).background(p.text2))
+        }
+    }
+}
+
+/** Minimal markdown for AI replies: **bold**, *italic*, `code`, "- "/"* " bullets and "#" headings. */
+internal fun markdown(src: String): AnnotatedString = buildAnnotatedString {
+    src.lines().forEachIndexed { li, raw ->
+        if (li > 0) append('\n')
+        var line = raw
+        val heading = line.trimStart().startsWith("#")
+        if (heading) line = line.trimStart().trimStart('#').trimStart()
+        val bullet = Regex("^\\s*[-*]\\s+").find(line)
+        if (bullet != null) { append("•  "); line = line.substring(bullet.range.last + 1) }
+        if (heading) pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
+        var i = 0
+        while (i < line.length) {
+            when {
+                line.startsWith("**", i) -> {
+                    val end = line.indexOf("**", i + 2)
+                    if (end > 0) { withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(line.substring(i + 2, end)) }; i = end + 2 } else { append("**"); i += 2 }
+                }
+                line[i] == '`' -> {
+                    val end = line.indexOf('`', i + 1)
+                    if (end > 0) { withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(line.substring(i + 1, end)) }; i = end + 1 } else { append('`'); i++ }
+                }
+                line[i] == '*' && i + 1 < line.length && line[i + 1] != ' ' -> {
+                    val end = line.indexOf('*', i + 1)
+                    if (end > 0) { withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(line.substring(i + 1, end)) }; i = end + 1 } else { append('*'); i++ }
+                }
+                else -> { append(line[i]); i++ }
+            }
+        }
+        if (heading) pop()
     }
 }

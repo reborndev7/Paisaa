@@ -10,6 +10,7 @@ import com.paisaa.tracker.data.Auth
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         Platform.init(this)
+        com.paisaa.tracker.ui.AppUpdater.init(this)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null && !handleAuth(intent)) Auth.refresh()
