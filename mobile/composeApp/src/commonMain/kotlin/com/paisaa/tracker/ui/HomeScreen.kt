@@ -57,7 +57,7 @@ private data class HomeData(val summary: Summary, val trend: List<TrendPoint>, v
 /** Same data as frontend/src/tabs/Dashboard.jsx. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(user: User, contentPadding: PaddingValues, openLedger: () -> Unit) {
+fun HomeScreen(user: User, contentPadding: PaddingValues, openLedger: () -> Unit, openPage: (MorePage) -> Unit) {
     var months by remember { mutableStateOf(listOf(monthKeyNow())) }
     var month by remember { mutableStateOf(monthKeyNow()) }
     var data by remember { mutableStateOf<HomeData?>(null) }
@@ -101,7 +101,7 @@ fun HomeScreen(user: User, contentPadding: PaddingValues, openLedger: () -> Unit
             contentPadding = PaddingValues(start = Dim.gutter, end = Dim.gutter, top = contentPadding.calculateTopPadding() + 8.dp, bottom = contentPadding.calculateBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(Dim.gap),
         ) {
-            item { Greeting(user) }
+            item { Greeting(user, openPage) }
             item {
                 Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -170,15 +170,20 @@ fun HomeScreen(user: User, contentPadding: PaddingValues, openLedger: () -> Unit
 }
 
 @Composable
-private fun Greeting(user: User) {
+private fun Greeting(user: User, openPage: (MorePage) -> Unit) {
     val first = user.name?.trim()?.split(" ")?.firstOrNull()?.ifBlank { null } ?: "there"
     Row(Modifier.fillMaxWidth().height(84.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             FitText(timeGreeting().replaceFirstChar { it.uppercase() }, labelStyle().copy(fontSize = 18.sp))
             FitText(first, displayStyle(38))
         }
-        AsyncImage(model = user.pictureUrl, contentDescription = user.name,
-            modifier = Modifier.size(48.dp).clip(CircleShape).glass(CircleShape, elevation = 0.dp))
+        // The profile picture opens the menu for Trends, People, Recurring and Settings.
+        var menu by remember { mutableStateOf(false) }
+        Box {
+            AsyncImage(model = user.pictureUrl, contentDescription = "Menu",
+                modifier = Modifier.size(48.dp).clip(CircleShape).glass(CircleShape, elevation = 0.dp).pressable({ menu = true }))
+            ProfileMenu(menu, { menu = false }, openPage)
+        }
     }
 }
 
