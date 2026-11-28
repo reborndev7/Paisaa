@@ -20,16 +20,6 @@ export const SBI_PAYMENT_MODES = ['SBI']
 // bank balance — see isCreditMode/classifyMode in bff/services/runningBalance.js.
 export const ACCOUNTS = ['HDFC', 'SBI', 'Cash', 'Credit Card', 'Jupiter CC', 'Scapia', 'Rupay Credit']
 
-export const TABS = [
-  { id: 'dashboard',   label: 'Dashboard',   icon: '📊' },
-  { id: 'expenses',    label: 'Expenses',    icon: '💸' },
-  { id: 'income',      label: 'Income',      icon: '💰' },
-  { id: 'investments', label: 'Investments', icon: '💼' },
-  { id: 'recurring',   label: 'Recurring',   icon: '🔄' },
-  { id: 'trends',      label: 'Trends',      icon: '📈' },
-  { id: 'settings',    label: 'Settings',    icon: '⚙️' },
-]
-
 export const MARKET_OPEN_IST = { open: '09:15', close: '15:30' }
 
 export const cardVariants = {

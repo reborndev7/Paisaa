@@ -278,7 +278,7 @@ function HowTo({ type }) {
       {steps.map((s, i) => (
         <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginBottom: 6 }}>
           <span className="mono" style={{
-            background: 'linear-gradient(135deg, var(--accent), var(--accent))', color: 'var(--on-accent)',
+            background: 'var(--accent)', color: 'var(--on-accent)',
             borderRadius: 7, minWidth: 22, height: 22, fontSize: 10.5,
             fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
             flexShrink: 0, letterSpacing: '0.04em',

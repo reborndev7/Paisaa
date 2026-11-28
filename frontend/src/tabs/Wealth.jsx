@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Icon3D } from '../components/Icon3D.jsx'
 import { useWealth } from '../hooks/useWealth.js'
 import { PageHero, StatCards, HeroStatStrip, SectionHeader } from '../components/PageHero.jsx'
 import { Card, Btn, SubTabs, DataTable, ProgressBar, useBreakpoint } from '../components/ui.jsx'
@@ -86,12 +87,12 @@ function Overview({ s, plan, roadmap, allocation }) {
             {allocation.map(a => (
               <div key={a.bucket}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 7 }}>
-                  <span style={{ fontWeight: 600, color: 'var(--text)' }}>{BUCKET_META[a.bucket].emoji} {a.label}</span>
+                  <span style={{ fontWeight: 600, color: 'var(--text)', display: 'inline-flex', alignItems: 'center', gap: 8 }}><Icon3D emoji={BUCKET_META[a.bucket].emoji} size={24} />{a.label}</span>
                   <span style={{ fontSize: 13, color: 'var(--text-2)' }}>
                     <b style={{ color: a.onTrack ? 'var(--success)' : 'var(--danger)' }}>{fmtPct(a.currentPct)}</b> now · {fmtPct(a.targetPct)} target
                   </span>
                 </div>
-                <ProgressBar pct={a.currentPct} color={a.color} />
+                <ProgressBar pct={a.currentPct} color={a.color} target={a.targetPct} />
                 <div style={{ marginTop: 5, fontSize: 12, color: 'var(--text-2)' }}>
                   {fmtINR(a.value)} of {fmtINR(a.targetValue)} · {a.gap > 0 ? `${fmtINRCompact(a.gap)} to add` : 'target met'}
                 </div>

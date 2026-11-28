@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { Icon3D } from '../Icon3D.jsx'
 import { useVocabulary, refreshVocabulary } from '../../hooks/useVocabulary.js'
 import { get, post } from '../../api/client.js'
 import { Modal, FormField, PInput, PSelect, Btn } from '../ui.jsx'
@@ -10,13 +11,13 @@ const ADD_NEW_SENTINEL = '__add_new__'
 // Investment routing: an Investments expense goes into a specific holding.
 const isInvestCat = (c) => /^invest/i.test((c || '').trim())
 const INVEST_TYPES = [
-  { value: 'mf',        label: '📈 Mutual fund' },
-  { value: 'stock',     label: '📊 Stock' },
-  { value: 'commodity', label: '🪙 Commodity' },
-  { value: 'epf',       label: '🏢 EPF' },
-  { value: 'ppf',       label: '🏛️ PPF' },
-  { value: 'fd',        label: '🏦 New FD' },
-  { value: 'other',     label: '📦 Other holding' },
+  { value: 'mf',        label: 'Mutual fund' },
+  { value: 'stock',     label: 'Stock' },
+  { value: 'commodity', label: 'Commodity' },
+  { value: 'epf',       label: 'EPF' },
+  { value: 'ppf',       label: 'PPF' },
+  { value: 'fd',        label: 'New FD' },
+  { value: 'other',     label: 'Other holding' },
 ]
 const ASSET_FILTER = {
   commodity: a => (a.meta?.bucket ?? '') === 'gold' || ['gold', 'silver', 'commodity'].includes(a.kind),
@@ -207,7 +208,7 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
     <Modal open={open} onClose={onClose} title={initial ? 'Edit Expense' : 'Add Expense'}>
       {(noCategories || noModes) && !initial ? (
         <div style={{ padding: '24px 20px', textAlign: 'center' }}>
-          <div style={{ fontSize: 36, marginBottom: 12 }}>⚙️</div>
+          <Icon3D name="tile_settings" size={56} style={{ margin: '0 auto 12px' }} />
           <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--text)', marginBottom: 6 }}>
             Set up your categories first
           </div>

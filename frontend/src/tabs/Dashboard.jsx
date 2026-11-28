@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { get } from '../api/client.js'
 import { monthKeyNow, fmtMonthKey, fmtINRCompact } from '../utils/formatters.js'
+import { privacy } from '../utils/formatters.js'
 import { Card, CardTitle, PSelect, useBreakpoint } from '../components/ui.jsx'
 import { BarChart, DonutChart } from '../components/charts.jsx'
 import { Icon } from '../components/icons.jsx'
@@ -133,8 +134,19 @@ export default function Dashboard({ user, setPage }) {
       {/* Balance + month nav */}
       <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', alignItems: isMobile ? 'stretch' : 'flex-end', justifyContent: 'space-between', gap: 16 }}>
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 13.5, color: 'var(--text-2)', fontWeight: 500 }}>Total Net Worth</div>
-          <div className="font-display" style={{ fontSize: 'clamp(34px, 7vw, 52px)', fontWeight: 800, letterSpacing: '-0.04em', lineHeight: 1.05, color: (netWorth ?? 0) < 0 ? 'var(--danger)' : 'var(--text)', marginTop: 4 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13.5, color: 'var(--text-2)', fontWeight: 500 }}>
+            Total Net Worth
+            <button type="button" onClick={() => privacy.toggle()} aria-pressed={privacy.hidden}
+              aria-label={privacy.hidden ? 'Show amounts' : 'Hide amounts'} title={privacy.hidden ? 'Show amounts' : 'Hide amounts'}
+              style={{ width: 32, height: 32, borderRadius: 999, border: 'none', background: 'transparent', color: 'var(--text-2)', cursor: 'pointer', display: 'grid', placeItems: 'center' }}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                {privacy.hidden
+                  ? <><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a18 18 0 0 1-2.4 3.4" /><path d="M6.6 6.6A18 18 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /><path d="M3 3l18 18" /></>
+                  : <><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>}
+              </svg>
+            </button>
+          </div>
+          <div className="font-display" style={{ fontSize: 'clamp(42px, 5.2vw, 64px)', fontWeight: 800, letterSpacing: '-0.04em', lineHeight: 1.05, fontVariantNumeric: 'tabular-nums', color: (netWorth ?? 0) < 0 ? 'var(--danger)' : 'var(--text)', marginTop: 4 }}>
             {netWorth == null ? '—' : fmtINRCompact(netWorth)}
           </div>
         </div>
@@ -158,7 +170,7 @@ export default function Dashboard({ user, setPage }) {
         <StatCards minCol={200} items={[
           { label: 'Income this Month',   value: fmtINRCompact(income),           tint: 'sage' },
           { label: 'Expenses this Month', value: fmtINRCompact(expense),          tint: 'peach' },
-          { label: 'Savings Balance',     value: fmtINRCompact(income - expense), tint: 'lavender', accent: (income - expense) < 0 ? 'var(--danger)' : 'var(--text)' },
+          { label: 'Savings Balance',     value: fmtINRCompact(income - expense), tint: 'lavender', accent: (income - expense) < 0 ? 'var(--danger)' : 'var(--success)' },
         ]} />
       )}
 

@@ -39,7 +39,7 @@ export function useCardTilt(maxTilt = 9) {
   return {
     ref,
     tiltStyle: { transform: `perspective(900px) rotateX(${t.rx}deg) rotateY(${t.ry}deg) translateZ(4px)`, transition: 'transform 0.12s ease-out' },
-    shimmer: `radial-gradient(circle at ${t.gx}% ${t.gy}%, rgba(255,255,255,0.38) 0%, transparent 55%)`,
+    shimmer: `transparent`,
   }
 }
 
@@ -49,7 +49,7 @@ export function TiltCard({ gradient, label, value, sub, subColor, icon, children
   return (
     <div ref={ref} style={{
       ...tiltStyle, ...style,
-      background: gradient ?? 'linear-gradient(135deg,var(--accent) 0%,#8BA8FA 100%)',
+      background: gradient ?? 'var(--accent)',
       borderRadius: 20, padding: '22px 20px', color: 'var(--on-accent)',
       position: 'relative', overflow: 'hidden', cursor: 'default',
       boxShadow: '0 10px 36px rgba(0,0,0,0.14)',
@@ -60,7 +60,7 @@ export function TiltCard({ gradient, label, value, sub, subColor, icon, children
       <div style={{ position: 'relative', zIndex: 1 }}>
         {icon && <div style={{ fontSize: 20, marginBottom: 8, opacity: 0.85 }}>{icon}</div>}
         {label && <div style={{ fontSize: 11, fontWeight: 600, opacity: 0.75, marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.07em' }}>{label}</div>}
-        {value !== undefined && <div style={{ fontSize: 'clamp(16px, 4.4vw, 28px)', fontWeight: 800, lineHeight: 1.1, fontFamily: "'Bricolage Grotesque Variable','Bricolage Grotesque',sans-serif", letterSpacing: '-0.5px', minWidth: 0, overflowWrap: 'anywhere' }}>{value}</div>}
+        {value !== undefined && <div style={{ fontSize: 'clamp(16px, 4.4vw, 28px)', fontWeight: 800, lineHeight: 1.1, fontFamily: "'Plus Jakarta Sans Variable','Plus Jakarta Sans',sans-serif", letterSpacing: '-0.5px', minWidth: 0, overflowWrap: 'anywhere' }}>{value}</div>}
         {sub && <div style={{ fontSize: 12, marginTop: 5, fontWeight: 500, color: subColor ?? 'rgba(255,255,255,0.72)' }}>{sub}</div>}
         {children}
       </div>
@@ -76,8 +76,10 @@ export function Card({ children, style, onClick, noPad }) {
     <div onClick={onClick}
       onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
       style={{
-        background: 'var(--surface)', borderRadius: 20, border: '1px solid var(--border)',
-        boxShadow: hov ? 'var(--shadow-md)' : 'var(--shadow-sm)',
+        // Frosted glass, same surface as the app's cards.
+        background: 'var(--glass-bg)', WebkitBackdropFilter: 'var(--glass-blur)', backdropFilter: 'var(--glass-blur)',
+        borderRadius: 'var(--r-lg)', border: '1px solid var(--glass-border)',
+        boxShadow: hov ? 'var(--shadow-md), inset 0 1px 0 rgba(255,255,255,0.55)' : 'var(--shadow-sm), inset 0 1px 0 rgba(255,255,255,0.55)',
         transition: 'box-shadow 0.4s var(--ease-liquid), transform 0.4s var(--ease-liquid)',
         transform: hov && onClick ? 'translateY(-3px)' : 'none',
         padding: noPad ? 0 : isMobile ? '16px' : '22px 24px',
@@ -404,14 +406,26 @@ export function WideActionBtn({ onClick, tone = 'ghost', icon, children }) {
 
 // ── Sub-tabs ──────────────────────────────────────────────────────────────────
 export function SubTabs({ tabs, active, onChange }) {
+  // App-style segmented control: tinted track, white glass pill for the active tab. Labels never wrap;
+  // the strip scrolls sideways when it doesn't fit.
   return (
-    <div style={{ display: 'flex', gap: 3, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 999, padding: 3, alignSelf: 'flex-start' }}>
-      {tabs.map(t => (
-        <button key={t} onClick={() => onChange(t)}
-          style={{ padding: '7px 20px', fontSize: 13, fontWeight: active === t ? 700 : 500, borderRadius: 999, border: 'none', cursor: 'pointer', background: active === t ? 'var(--accent-solid)' : 'transparent', color: active === t ? 'var(--on-accent)' : 'var(--text-2)', transition: 'all 0.18s var(--ease-liquid)' }}>
-          {t}
-        </button>
-      ))}
+    <div style={{ maxWidth: '100%', overflowX: 'auto', scrollbarWidth: 'none' }}>
+      <div role="tablist" style={{ display: 'inline-flex', gap: 2, background: 'color-mix(in srgb, var(--text) 6%, transparent)', borderRadius: 'var(--r-sm)', padding: 4 }}>
+        {tabs.map(t => {
+          const on = active === t
+          return (
+            <button key={t} role="tab" aria-selected={on} onClick={() => onChange(t)}
+              style={{
+                padding: '8px 18px', fontSize: 13.5, fontWeight: on ? 650 : 500, whiteSpace: 'nowrap',
+                borderRadius: 'calc(var(--r-sm) - 3px)', border: 'none', cursor: 'pointer',
+                background: on ? 'var(--surface)' : 'transparent', color: on ? 'var(--text)' : 'var(--text-2)',
+                boxShadow: on ? 'var(--shadow-sm)' : 'none', transition: 'all 0.2s var(--ease-out)',
+              }}>
+              {t}
+            </button>
+          )
+        })}
+      </div>
     </div>
   )
 }
@@ -436,11 +450,21 @@ export function EmptyState({ msg }) {
 }
 
 // ── Progress Bar ───────────────────────────────────────────────────────────────
-export function ProgressBar({ pct, color, height }) {
-  const c = pct >= 100 ? 'var(--dot-peach)' : (color ?? 'var(--accent-solid)')
+// Same style as the app: track tinted in the bar's own colour, gradient fill that grows in,
+// optional target marker (0..100).
+export function ProgressBar({ pct, color, height, target }) {
+  const c = pct >= 100 ? 'var(--danger)' : (color ?? 'var(--accent-solid)')
+  const h = height ?? 8
   return (
-    <div style={{ height: height ?? 7, background: 'var(--surface-3)', borderRadius: 999, overflow: 'hidden' }}>
-      <div style={{ height: '100%', width: `${Math.min(pct, 100)}%`, borderRadius: 999, background: c, transition: 'width 0.6s ease' }} />
+    <div style={{ position: 'relative', height: h, borderRadius: 999, background: `color-mix(in srgb, ${c} 14%, transparent)` }}>
+      <div style={{
+        height: '100%', width: `${Math.max(0, Math.min(pct, 100))}%`, minWidth: pct > 0 ? h : 0, borderRadius: 999,
+        background: c,
+        transition: 'width 0.7s var(--ease-out)',
+      }} />
+      {target != null && (
+        <div style={{ position: 'absolute', top: -h * 0.35, bottom: -h * 0.35, left: `${Math.min(Math.max(target, 0), 100)}%`, width: 2, borderRadius: 2, background: c, transform: 'translateX(-1px)' }} />
+      )}
     </div>
   )
 }
@@ -448,7 +472,7 @@ export function ProgressBar({ pct, color, height }) {
 // ── Stat number ───────────────────────────────────────────────────────────────
 export function StatNum({ val, color, size }) {
   return (
-    <span style={{ fontFamily: "'Bricolage Grotesque Variable','Bricolage Grotesque',sans-serif", fontWeight: 800, fontSize: size ?? 26, color: color ?? 'var(--text)', letterSpacing: '-0.4px', lineHeight: 1.1 }}>
+    <span style={{ fontFamily: "'Plus Jakarta Sans Variable','Plus Jakarta Sans',sans-serif", fontWeight: 800, fontSize: size ?? 26, color: color ?? 'var(--text)', letterSpacing: '-0.4px', lineHeight: 1.1 }}>
       {val}
     </span>
   )
