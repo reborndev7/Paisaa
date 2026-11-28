@@ -224,7 +224,7 @@ private fun BanksCard() {
     var dirty by remember { mutableStateOf(false) }
     val act = rememberAction()
     LaunchedEffect(Unit) {
-        banks = runCatching { (Api.get<JsonObject>("/settings")["banks"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList() }.getOrNull()
+        banks = runCatching { (Api.get<JsonObject>("/settings")["banks"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList() }.getOrNull() ?: banks
     }
     val list = banks ?: return
     fun field(o: JsonObject, k: String) = o[k]?.jsonPrimitive?.contentOrNull ?: ""
