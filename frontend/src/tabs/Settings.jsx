@@ -81,7 +81,7 @@ function BudgetSection() {
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
                   <Badge category={b.category} size="lg" />
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <span style={{ fontFamily: "'Plus Jakarta Sans Variable',sans-serif", fontWeight: 700, fontSize: 14, color: 'var(--text)' }}>{fmtINR(b.monthly_limit)}</span>
+                    <span style={{ fontFamily: "'Bricolage Grotesque Variable',sans-serif", fontWeight: 700, fontSize: 14, color: 'var(--text)' }}>{fmtINR(b.monthly_limit)}</span>
                     <span style={{ fontSize: 12, color: 'var(--text-2)' }}>· alert at {pct}%</span>
                     <button onClick={() => remove(b.id)} aria-label="Remove budget"
                       style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--danger)', display: 'inline-flex', padding: 4, borderRadius: 6 }}>

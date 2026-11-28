@@ -48,14 +48,14 @@ function RecurringCard({ item, onPost, onDelete }) {
 
       {/* Icon circle */}
       <div style={{ width: 44, height: 44, borderRadius: 12, background: 'var(--accent-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, border: '1.5px solid #a8c0fa' }}>
-        <span style={{ fontSize: 18, fontWeight: 900, color: 'var(--accent)', fontFamily: "'Plus Jakarta Sans Variable',sans-serif" }}>
+        <span style={{ fontSize: 18, fontWeight: 900, color: 'var(--accent)', fontFamily: "'Bricolage Grotesque Variable',sans-serif" }}>
           {item.name.charAt(0)}
         </span>
       </div>
 
       {/* Info */}
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontFamily: "'Plus Jakarta Sans Variable','Plus Jakarta Sans',sans-serif", fontWeight: 700, fontSize: 15, color: 'var(--text)', marginBottom: 2 }}>{item.name}</div>
+        <div style={{ fontFamily: "'Bricolage Grotesque Variable','Bricolage Grotesque',sans-serif", fontWeight: 700, fontSize: 15, color: 'var(--text)', marginBottom: 2 }}>{item.name}</div>
         <div style={{ fontSize: 12, color: 'var(--text-2)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           {item.day_of_month && <span>Monthly · {ordinal(item.day_of_month)} of month</span>}
           {item.category && <><span>·</span><Badge category={item.category} /></>}
@@ -65,7 +65,7 @@ function RecurringCard({ item, onPost, onDelete }) {
 
       {/* Amount */}
       <div style={{ textAlign: 'right', flexShrink: 0 }}>
-        <div style={{ fontFamily: "'Plus Jakarta Sans Variable','Plus Jakarta Sans',sans-serif", fontWeight: 800, fontSize: 16, color: 'var(--text)' }}>{fmtINR(item.amount)}</div>
+        <div style={{ fontFamily: "'Bricolage Grotesque Variable','Bricolage Grotesque',sans-serif", fontWeight: 800, fontSize: 16, color: 'var(--text)' }}>{fmtINR(item.amount)}</div>
         <div style={{ fontSize: 11, color: 'var(--text-2)' }}>/mo</div>
       </div>
 
@@ -167,7 +167,7 @@ export default function Recurring() {
 
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ fontFamily: "'Plus Jakarta Sans Variable','Plus Jakarta Sans',sans-serif", fontWeight: 700, fontSize: 18, color: 'var(--text)' }}>
+        <span style={{ fontFamily: "'Bricolage Grotesque Variable','Bricolage Grotesque',sans-serif", fontWeight: 700, fontSize: 18, color: 'var(--text)' }}>
           Templates <span style={{ color: 'var(--accent)' }}>({items.length})</span>
         </span>
         <Btn onClick={() => setShowAdd(s => !s)}>+ Add Recurring</Btn>

@@ -60,7 +60,7 @@ export function TiltCard({ gradient, label, value, sub, subColor, icon, children
       <div style={{ position: 'relative', zIndex: 1 }}>
         {icon && <div style={{ fontSize: 20, marginBottom: 8, opacity: 0.85 }}>{icon}</div>}
         {label && <div style={{ fontSize: 11, fontWeight: 600, opacity: 0.75, marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.07em' }}>{label}</div>}
-        {value !== undefined && <div style={{ fontSize: 'clamp(16px, 4.4vw, 28px)', fontWeight: 800, lineHeight: 1.1, fontFamily: "'Plus Jakarta Sans Variable','Plus Jakarta Sans',sans-serif", letterSpacing: '-0.5px', minWidth: 0, overflowWrap: 'anywhere' }}>{value}</div>}
+        {value !== undefined && <div style={{ fontSize: 'clamp(16px, 4.4vw, 28px)', fontWeight: 800, lineHeight: 1.1, fontFamily: "'Bricolage Grotesque Variable','Bricolage Grotesque',sans-serif", letterSpacing: '-0.5px', minWidth: 0, overflowWrap: 'anywhere' }}>{value}</div>}
         {sub && <div style={{ fontSize: 12, marginTop: 5, fontWeight: 500, color: subColor ?? 'rgba(255,255,255,0.72)' }}>{sub}</div>}
         {children}
       </div>
@@ -472,7 +472,7 @@ export function ProgressBar({ pct, color, height, target }) {
 // ── Stat number ───────────────────────────────────────────────────────────────
 export function StatNum({ val, color, size }) {
   return (
-    <span style={{ fontFamily: "'Plus Jakarta Sans Variable','Plus Jakarta Sans',sans-serif", fontWeight: 800, fontSize: size ?? 26, color: color ?? 'var(--text)', letterSpacing: '-0.4px', lineHeight: 1.1 }}>
+    <span style={{ fontFamily: "'Bricolage Grotesque Variable','Bricolage Grotesque',sans-serif", fontWeight: 800, fontSize: size ?? 26, color: color ?? 'var(--text)', letterSpacing: '-0.4px', lineHeight: 1.1 }}>
       {val}
     </span>
   )
