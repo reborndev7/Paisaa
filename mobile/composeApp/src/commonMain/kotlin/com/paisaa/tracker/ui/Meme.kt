@@ -58,7 +58,7 @@ suspend fun buildMeme(question: String, answer: String): Meme {
         .sortedByDescending { '₹' in it }.take(4).joinToString(" ").replace("**", "").take(350).ifEmpty { question.take(200) }
     val bucket = bucketOf(intent, answer)
     val roast = runCatching {
-        Api.post<JsonObject>("/ai/roast", JsonObject(mapOf("intent" to JsonPrimitive(intent), "fact" to JsonPrimitive(fact))))
+        Api.post<JsonObject>("/ai/roast", JsonObject(mapOf("intent" to JsonPrimitive(intent), "fact" to JsonPrimitive(fact), "question" to JsonPrimitive(question))))
     }.getOrNull()
     // The server picks a template that fits the joke and returns the finished image URL.
     val serverUrl = roast?.get("url")?.jsonPrimitive?.contentOrNull
