@@ -160,7 +160,7 @@ export function BarChart({ data, height }) {
           return (
             <g key={f}>
               <line x1={padL} y1={y} x2={chartW - padR} y2={y} stroke={f === 0 ? 'var(--border-focus)' : 'var(--border)'} strokeWidth={f === 0 ? 1.5 : 1} />
-              <text x={padL - 5} y={y + 4} textAnchor="end" fontSize={9} fill="var(--text-3)" fontFamily="'Plus Jakarta Sans Variable',sans-serif">{fmtINRCompact(maxVal * f)}</text>
+              <text x={padL - 5} y={y + 4} textAnchor="end" fontSize={11} fill="var(--text-2)" fontFamily="'Plus Jakarta Sans Variable',sans-serif">{fmtINRCompact(maxVal * f)}</text>
             </g>
           )
         })}
@@ -265,7 +265,7 @@ export function AreaChart({ series, months, height, activeCategories }) {
 export function SavingsLine({ data, height, valueKey = 'rate', tickFormatter, tooltipFormatter, xLabelStep = 1 }) {
   const [hov, setHov] = useState(null)
   const H = height ?? 180, W = 520
-  const padL = 40, padT = 14, padB = 26, padR = 14
+  const padL = 46, padT = 14, padB = 26, padR = 30
   const innerW = W - padL - padR, innerH = H - padT - padB
   if (!data || !data.length) return null
   const maxR = Math.max(...data.map(d => Number(d[valueKey] ?? 0)), 1)
@@ -288,7 +288,7 @@ export function SavingsLine({ data, height, valueKey = 'rate', tickFormatter, to
         return (
           <g key={f}>
             <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="var(--border)" strokeWidth={1} />
-            <text x={padL - 5} y={y + 4} textAnchor="end" fontSize={9} fill="var(--text-3)" fontFamily="'Plus Jakarta Sans Variable',sans-serif">{yFmt(maxR * f)}</text>
+            <text x={padL - 5} y={y + 4} textAnchor="end" fontSize={11} fill="var(--text-2)" fontFamily="'Plus Jakarta Sans Variable',sans-serif">{yFmt(maxR * f)}</text>
           </g>
         )
       })}
@@ -303,8 +303,8 @@ export function SavingsLine({ data, height, valueKey = 'rate', tickFormatter, to
                 const tipY = Math.max(4, p[1] - 30)
                 return (
                   <>
-                    <rect x={p[0] - 24} y={tipY} width={48} height={20} rx={5} fill="var(--text)" opacity={0.9} />
-                    <text x={p[0]} y={tipY + 13} textAnchor="middle" fontSize={9} fill="#fff" fontFamily="'Plus Jakarta Sans Variable',sans-serif">{tipFmt(data[i][valueKey])}</text>
+                    <rect x={p[0] - 32} y={tipY} width={64} height={22} rx={5} fill="var(--text)" opacity={0.9} />
+                    <text x={p[0]} y={tipY + 15} textAnchor="middle" fontSize={11} fill="var(--surface)" fontFamily="'Plus Jakarta Sans Variable',sans-serif">{tipFmt(data[i][valueKey])}</text>
                   </>
                 )
               })()}
@@ -316,7 +316,7 @@ export function SavingsLine({ data, height, valueKey = 'rate', tickFormatter, to
         const show = i === data.length - 1 || i % xLabelStep === 0
         if (!show) return null
         return (
-          <text key={d.month ?? i} x={gx(i)} y={H - 6} textAnchor="middle" fontSize={9} fill="var(--text-2)" fontFamily="'Plus Jakarta Sans Variable',sans-serif">{d.month ?? d.month_key}</text>
+          <text key={d.month ?? i} x={gx(i)} y={H - 6} textAnchor="middle" fontSize={11} fill="var(--text-2)" fontFamily="'Plus Jakarta Sans Variable',sans-serif">{d.month ?? d.month_key}</text>
         )
       })}
     </svg>
@@ -324,13 +324,16 @@ export function SavingsLine({ data, height, valueKey = 'rate', tickFormatter, to
 }
 
 // ── Spend Heatmap (days/weeks/months) ─────────────────────────────────────────
+/** Heat cell colour: the accent at the given strength (0..1), on both themes. */
+export const heatColor = (a) => `color-mix(in srgb, var(--accent) ${Math.round(a * 100)}%, transparent)`
+
 export function SpendHeatmap({ expenses, monthKey, mode = 'day', buckets = [] }) {
   if (mode !== 'day') {
     const vals = (buckets ?? []).map(b => Number(b.value ?? 0))
     const maxVal = Math.max(...vals, 1)
-    const cols = mode === 'month' ? 8 : 6
+    // auto-fill: as many columns as fit, so cells wrap on phones instead of scrolling sideways.
     return (
-      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(64px, 1fr))`, gap: 6 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(72px, 1fr))', gap: 6 }}>
         {(buckets ?? []).map((b) => {
           const v = Number(b.value ?? 0)
           const alpha = v ? 0.15 + (v / maxVal) * 0.8 : 0
@@ -343,7 +346,7 @@ export function SpendHeatmap({ expenses, monthKey, mode = 'day', buckets = [] })
               style={{
                 minHeight: 52,
                 borderRadius: 10,
-                background: v ? `rgba(26,58,58,${alpha.toFixed(2)})` : 'var(--surface-2)',
+                background: v ? heatColor(alpha) : 'var(--surface-2)',
                 border: '1px solid var(--border)',
                 display: 'flex',
                 flexDirection: 'column',
@@ -381,7 +384,7 @@ export function SpendHeatmap({ expenses, monthKey, mode = 'day', buckets = [] })
             title={v ? `${d}: ${fmtINR(v)}` : `${d}: No spend`}
             aria-label={v ? `Day ${d}: ${fmtINR(v)}` : `Day ${d}: No spend`}
             role="img"
-            style={{ width: 32, height: 32, borderRadius: 7, background: v ? `rgba(26,58,58,${alpha.toFixed(2)})` : 'var(--surface-2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 600, color: alpha > 0.6 ? '#ffffff' : 'var(--text-2)', cursor: 'default', transition: 'background 0.2s', border: '1px solid var(--border)' }}>
+            style={{ width: 32, height: 32, borderRadius: 7, background: v ? heatColor(alpha) : 'var(--surface-2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 600, color: alpha > 0.6 ? '#ffffff' : 'var(--text-2)', cursor: 'default', transition: 'background 0.2s', border: '1px solid var(--border)' }}>
             {d}
           </div>
         )

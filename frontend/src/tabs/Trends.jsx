@@ -4,10 +4,14 @@ import { NOT_SPEND } from '../utils/insights.js'
 import { get, post } from '../api/client.js'
 import { monthKeyNow, fmtMonthKey, fmtINRCompact, fmtINR } from '../utils/formatters.js'
 import { Card, CardTitle, PSelect, useBreakpoint } from '../components/ui.jsx'
-import { SpendHeatmap, SavingsLine } from '../components/charts.jsx'
+import { SpendHeatmap, SavingsLine, heatColor } from '../components/charts.jsx'
 import { CategoryTrendChart } from '../components/trends/CategoryTrendChart.jsx'
 import { getCategoryColor } from '../utils/categoryColors.js'
 import { PageHero, HeroStatStrip, SectionHeader } from '../components/PageHero.jsx'
+
+// Distinct hues that read on both themes; "Other" stays neutral.
+const TREND_PALETTE = ['#3B82F6', '#F59E0B', '#10B981', '#EF4444', '#8B5CF6', '#06B6D4']
+const TREND_OTHER = '#94A3B8'
 
 const fmtMoMAmount = (v) => {
   const n = Number(v ?? 0)
@@ -17,23 +21,23 @@ const fmtMoMAmount = (v) => {
   return `₹${(n / 100000).toFixed(1)}L`
 }
 
+// Local YYYY-MM-DD: toISOString() converts to UTC, which moved every IST date back a day.
+const localKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
 const startOfWeekKey = (dateStr) => {
   const d = new Date(`${dateStr}T00:00:00`)
-  const dow = (d.getDay() + 6) % 7
-  d.setDate(d.getDate() - dow)
-  return d.toISOString().slice(0, 10)
+  d.setDate(d.getDate() - (d.getDay() + 6) % 7)
+  return localKey(d)
 }
 
 const endOfWeekKey = (weekStart) => {
   const d = new Date(`${weekStart}T00:00:00`)
   d.setDate(d.getDate() + 6)
-  return d.toISOString().slice(0, 10)
+  return localKey(d)
 }
 
-const weekLabel = (weekStart) => {
-  const weekEnd = endOfWeekKey(weekStart)
-  return `${shortDate(weekStart)}-${shortDate(weekEnd)}`
-}
+// "26 Jan": the week's Monday. The full range is in the tooltip.
+const weekLabel = (weekStart) => new Date(`${weekStart}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
 
 const shortDate = (isoDate) => {
   const d = new Date(`${isoDate}T00:00:00`)
@@ -215,13 +219,18 @@ export default function Trends() {
         : Array.isArray(c?.months)
           ? c.months
           : []
-      const series = rawSeries
-        .filter(r => Array.isArray(r.values) && r.values.length > 0)
-        .map(row => ({
-          category: row.category,
-          values: row.values,
-          color: getCategoryColor(row.category),
-        }))
+      // Real spend only, ranked; the top 6 keep their own colour, the rest fold into "Other".
+      const ranked = rawSeries
+        .filter(r => Array.isArray(r.values) && r.values.length > 0 && !NOT_SPEND.has(r.category))
+        .map(r => ({ category: r.category, values: r.values.map(Number), total: r.values.reduce((t, v) => t + Number(v || 0), 0) }))
+        .filter(r => r.total > 0)
+        .sort((a, b) => b.total - a.total)
+      const series = ranked.slice(0, 6).map((r, i) => ({ ...r, color: TREND_PALETTE[i] }))
+      const rest = ranked.slice(6)
+      if (rest.length) series.push({
+        category: 'Other', color: TREND_OTHER,
+        values: labels.map((_, i) => rest.reduce((t, r) => t + (r.values[i] || 0), 0)),
+      })
       setCatTrendLabels(labels)
       setCatTrendGranularity(c?.granularity ?? trendGranularity)
       setCatTrend(series)
@@ -270,7 +279,7 @@ export default function Trends() {
 
     Promise.all(monthsForRange.map(m => get('/expenses', { month: m, limit: 1000 })))
       .then((results) => {
-        const rows = results.flatMap(r => r.rows ?? r ?? [])
+        const rows = results.flatMap(r => r.rows ?? r ?? []).filter(r => !NOT_SPEND.has(r.category))
         if (mode === 'month') {
           const sums = Object.fromEntries(monthsForRange.map(m => [m, 0]))
           rows.forEach(r => {
@@ -359,7 +368,10 @@ export default function Trends() {
         <section>
           <SectionHeader eyebrow="Long-form curves" title="Category spend over time" />
           <Card style={{ minWidth: 0, overflow: 'hidden' }}>
-          <CardTitle>Category Spend Over Time</CardTitle>
+          <CardTitle>Spend by category</CardTitle>
+          <div style={{ fontSize: 12, color: 'var(--text-2)', margin: '-6px 0 12px' }}>
+            Bar height is total spend; tap a category to hide or show it. Investments and transfers are left out.
+          </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
             {catTrend.map(s => (
               <button key={s.category} onClick={() => toggleCat(s.category)}
@@ -407,7 +419,7 @@ export default function Trends() {
               xLabelStep={chartLabelStep}
             />
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12, marginTop: 16 }}>
             <div style={{ textAlign: 'center' }}>
               <div style={{ fontSize: 11, color: 'var(--text-2)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Best month saved</div>
               <div style={{ fontSize: 18, fontWeight: 800, fontFamily: "'Bricolage Grotesque Variable',sans-serif", color: 'var(--success)' }}>{bestSaving ? fmtINRCompact(bestSaving.net) : '—'}</div>
@@ -449,7 +461,7 @@ export default function Trends() {
           <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 12, justifyContent: 'flex-end' }}>
             <span style={{ fontSize: 11, color: 'var(--text-2)' }}>Low</span>
             {[0.1, 0.3, 0.55, 0.75, 0.95].map(a => (
-              <div key={a} style={{ width: 16, height: 16, borderRadius: 4, background: `rgba(26,58,58,${a})` }} />
+              <div key={a} style={{ width: 16, height: 16, borderRadius: 4, background: heatColor(a) }} />
             ))}
             <span style={{ fontSize: 11, color: 'var(--text-2)' }}>High</span>
           </div>
