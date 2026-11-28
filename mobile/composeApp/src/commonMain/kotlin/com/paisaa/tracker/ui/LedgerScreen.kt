@@ -1,5 +1,7 @@
 package com.paisaa.tracker.ui
 
+import com.paisaa.tracker.data.PendingTxn
+import com.paisaa.tracker.data.DetectedTxn
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,6 +76,7 @@ fun LedgerScreen(contentPadding: PaddingValues) {
     var summary by remember { mutableStateOf<Summary?>(null) }
     var balances by remember { mutableStateOf<LedgerRow?>(null) }
     var editing by remember { mutableStateOf<Editing?>(null) }
+
     var addMenu by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     val version = DataVersion.value
