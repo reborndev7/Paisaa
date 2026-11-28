@@ -29,12 +29,17 @@ def _build_payload(messages: list[dict], stream: bool, max_tokens: int) -> dict:
     }
 
 
-async def complete(messages: list[dict], max_tokens: int = 1024) -> str:
+async def complete(messages: list[dict], max_tokens: int = 1024,
+                   model: str | None = None, base: str | None = None, key: str | None = None) -> str:
+    """model/base/key override the env defaults (used for a separate meme model)."""
     payload = _build_payload(messages, stream=False, max_tokens=max_tokens)
+    if model:
+        payload["model"] = model
+    headers = {**_HEADERS(), "Authorization": f"Bearer {key}"} if key else _HEADERS()
     async with httpx.AsyncClient(timeout=60.0) as client:
         r = await client.post(
-            f"{GROK_BASE}/chat/completions",
-            headers=_HEADERS(),
+            f"{(base or GROK_BASE).rstrip('/')}/chat/completions",
+            headers=headers,
             json=payload,
         )
         r.raise_for_status()

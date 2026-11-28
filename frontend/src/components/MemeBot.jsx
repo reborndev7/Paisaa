@@ -677,10 +677,10 @@ ${repeats.map(m => `• ${m.name} — ${m.count}x · ${fmtINR(m.total)}`).join('
 }
 
 // ─── LLM roast augmentation ──────────────────────────────────────────────────
-async function tryLLMRoast(intent, fact) {
+async function tryLLMRoast(intent, fact, question) {
   try {
     // The server picks a template that fits the joke, fills its slots and returns the image URL.
-    const r = await post('/ai/roast', { intent, fact })
+    const r = await post('/ai/roast', { intent, fact, question })
     if (r?.line1) return { line1: r.line1, line2: r.line2 || '', url: r.url, template: r.template }
   } catch { /* fall through to curated fallback */ }
   return null
@@ -772,7 +772,7 @@ export async function buildMemeFromRoast(userMessage, llmAnswer) {
   const bucket = pickBucket(intent, llmAnswer)
 
   // Ask the LLM for a Hinglish roast — no race timeout.
-  const llm = await tryLLMRoast(intent, fact)
+  const llm = await tryLLMRoast(intent, fact, userMessage)
 
   let line1, line2
   if (llm) {
