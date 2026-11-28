@@ -4,6 +4,7 @@ import { getCategoryColor } from '../utils/categoryColors.js'
 import { Sparkline } from './charts.jsx'
 import { useCardTilt } from './ui.jsx'
 import { getVocabCache } from '../hooks/useVocabulary.js'
+import { ProfileMenuButton } from './layout/ProfileMenu.jsx'
 
 // ── Centralized category → emoji (used by cards, chips, badges) ───────────────
 export const CATEGORY_EMOJI = {
@@ -43,7 +44,7 @@ function timeGreeting() {
 }
 
 // ── Greeting header (mobile hero) ─────────────────────────────────────────────
-export function GreetingHeader({ name, avatarUrl }) {
+export function GreetingHeader({ name, avatarUrl, user, page, setPage }) {
   const first = (name || '').trim().split(' ')[0] || 'there'
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
@@ -58,17 +59,10 @@ export function GreetingHeader({ name, avatarUrl }) {
           {first}
         </div>
       </div>
-      <img
-        src={avatarUrl || '/avatar-illustration.png'}
-        alt={name ?? 'You'}
-        referrerPolicy="no-referrer"
-        onError={(e) => { if (e.currentTarget.src.indexOf('avatar-illustration') === -1) e.currentTarget.src = '/avatar-illustration.png' }}
-        style={{
-          width: 'clamp(54px, 6.8vw, 88px)', height: 'clamp(54px, 6.8vw, 88px)',
-          borderRadius: 999, objectFit: 'cover', flexShrink: 0,
-          border: '1px solid var(--border)', background: 'var(--surface-2)',
-        }}
-      />
+      {setPage
+        ? <ProfileMenuButton user={user ?? { name, picture_url: avatarUrl }} page={page} setPage={setPage} size={64} />
+        : <img src={avatarUrl || '/avatar-illustration.png'} alt={name ?? 'You'} referrerPolicy="no-referrer"
+            style={{ width: 64, height: 64, borderRadius: 999, objectFit: 'cover', flexShrink: 0, border: '1px solid var(--border)', background: 'var(--surface-2)' }} />}
     </div>
   )
 }

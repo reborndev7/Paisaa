@@ -7,10 +7,11 @@
  * in the "Credit Card Bill" category; its card is expenses.card_key, or for older rows a guess from the
  * description (card name or mode mentioned), or the only card if there is just one.
  *
- * Per card, walking every event in date order (dues never go below zero):
- *   outstanding = charges - refunds - payments
- *   unbilled    = net charges after the last statement date
- *   billed due  = outstanding - unbilled   (what the last statement still asks for)
+ * Per card, statement by statement (older history is ignored: combined "Credit Card Bills" payments and gaps in
+ * logging made an all-time running balance unreliable):
+ *   statement  = net spend in the last statement period (previous statement date, last statement date]
+ *   billed due = statement - payments since the last statement date
+ *   unbilled   = net spend since the last statement date, less anything paid beyond the statement
  */
 
 export const BILL_CATEGORY = 'Credit Card Bill'
@@ -62,7 +63,11 @@ export function billCard(cards, row, description) {
   if (row.card_key && cards.some(c => c.key === row.card_key)) return row.card_key
   const d = String(description ?? '').toLowerCase()
   if (d) {
-    const hit = cards.find(c => [c.label, ...c.modes].some(w => w && d.includes(w.toLowerCase())))
+    // Card name first, then a mode name. Generic mode names ("Credit Card", "CC") appear in every bill's
+    // description, so they never decide the card.
+    const generic = (w) => 'credit card bills'.includes(w) || w.length < 3
+    const hit = cards.find(c => c.label && d.includes(c.label.toLowerCase()))
+      ?? cards.find(c => c.modes.some(m => { const w = m.toLowerCase(); return !generic(w) && d.includes(w) }))
     if (hit) return hit.key
   }
   return cards.length === 1 ? cards[0].key : null
@@ -92,44 +97,53 @@ export function cardStatus(db, crypto, today = new Date().toISOString().slice(0,
 
   const exp = db.prepare(`SELECT id, date, amount, payment_mode, category, description, card_key FROM expenses ORDER BY date, id`).all()
   if (crypto) crypto.decryptRows(exp, ['description'])
-  const inc = db.prepare(`SELECT date, amount, account FROM income ORDER BY date, id`).all()
+  const inc = db.prepare(`SELECT date, amount, account, description FROM income ORDER BY date, id`).all()
+  if (crypto) crypto.decryptRows(inc, ['description'])
 
   const events = Object.fromEntries(cards.map(c => [c.key, []]))
   const unassigned = { count: 0, total: 0 }
+  // Only payments made after some card's latest statement change a due amount, so only those get flagged.
+  const since = cards.map(c => cycleDates(today, c.statement_day, c.due_day).last).sort()[0]
   for (const e of exp) {
     if (e.category === BILL_CATEGORY) {
       const k = billCard(cards, e, e.description)
-      if (k) events[k].push({ date: e.date, amt: -e.amount, kind: 'payment' })
-      else { unassigned.count++; unassigned.total = r2(unassigned.total + e.amount) }
+      if (k) events[k].push({ date: e.date, amt: -e.amount, kind: 'payment', desc: e.description, mode: e.payment_mode })
+      else if (e.date > since) { unassigned.count++; unassigned.total = r2(unassigned.total + e.amount) }
     } else {
       const k = cardOfMode(cards, e.payment_mode)
-      if (k) events[k].push({ date: e.date, amt: e.amount, kind: 'charge' })
+      if (k) events[k].push({ date: e.date, amt: e.amount, kind: 'charge', desc: e.description, mode: e.payment_mode, category: e.category })
     }
   }
   for (const i of inc) {
     const k = cardOfMode(cards, i.account)                      // refund credited to the card
-    if (k) events[k].push({ date: i.date, amt: -i.amount, kind: 'refund' })
+    if (k) events[k].push({ date: i.date, amt: -i.amount, kind: 'refund', desc: i.description, mode: i.account })
   }
 
   const out = cards.map(c => {
     const { last, prev, due, next } = cycleDates(today, c.statement_day, c.due_day)
     const ev = events[c.key].sort((a, b) => a.date.localeCompare(b.date))
-    let outstanding = 0, unbilled = 0, statement = 0, paidSince = 0
+    let unbilled = 0, statement = 0, paidSince = 0
     for (const e of ev) {
-      outstanding = Math.max(0, outstanding + e.amt)
-      if (e.kind !== 'payment' && e.date > last) unbilled += e.amt
-      if (e.kind !== 'payment' && e.date > prev && e.date <= last) statement += e.amt
-      if (e.kind === 'payment' && e.date > last) paidSince -= e.amt
+      if (e.kind === 'payment') { if (e.date > last) paidSince -= e.amt; continue }
+      if (e.date > last) unbilled += e.amt
+      else if (e.date > prev) statement += e.amt
     }
-    unbilled = Math.max(0, Math.min(unbilled, outstanding))   // paying early eats into unbilled spend too
-    const billedDue = Math.max(0, outstanding - unbilled)
+    statement = Math.max(0, statement)
+    const billedDue = Math.max(0, statement - paidSince)
+    unbilled = Math.max(0, unbilled - Math.max(0, paidSince - statement))   // paying ahead eats into this cycle
+    const outstanding = billedDue + unbilled
     const daysToDue = Math.round((Date.parse(due) - Date.parse(today)) / 86_400_000)
     const status = billedDue <= 0 ? 'paid' : daysToDue < 0 ? 'overdue' : daysToDue <= 5 ? 'due_soon' : 'due'
     return {
       key: c.key, label: c.label, modes: c.modes, statement_day: c.statement_day, due_day: c.due_day,
       last_statement_date: last, next_statement_date: next, due_date: due, days_to_due: daysToDue,
-      statement_amount: r2(Math.max(0, statement)), paid_since_statement: r2(paidSince),
+      statement_amount: r2(statement), paid_since_statement: r2(paidSince),
       billed_due: r2(billedDue), unbilled: r2(unbilled), outstanding: r2(outstanding), status,
+      // Everything since the last statement period began, newest first: the statement's spends and this cycle's.
+      transactions: ev.filter(e => e.date > prev).reverse().slice(0, 100).map(e => ({
+        date: e.date, amount: r2(Math.abs(e.amt)), kind: e.kind, description: e.desc ?? '', mode: e.mode ?? null,
+        category: e.category ?? null, period: e.kind === 'payment' ? 'payment' : e.date > last ? 'unbilled' : 'statement',
+      })),
     }
   })
   return { cards: out, unassigned }
