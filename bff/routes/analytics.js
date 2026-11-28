@@ -113,7 +113,7 @@ export function analyticsRouter() {
         total: labels.reduce((s, m) => s + (byMonth[m] ?? 0), 0),
       }))
       .sort((a, b) => b.total - a.total)
-      .slice(0, 8)
+      // Every category: the website folds the tail into "Other", so stacked totals match real spend.
       .map(({ category, values }) => ({ category, values }))
     res.json({ months: labels, labels, granularity, series })
   })
