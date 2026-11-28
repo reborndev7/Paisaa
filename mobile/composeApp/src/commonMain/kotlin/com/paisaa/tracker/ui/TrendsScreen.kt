@@ -1,6 +1,5 @@
 package com.paisaa.tracker.ui
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,11 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,7 +52,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.math.abs
-import kotlin.math.max
 import kotlin.math.roundToLong
 
 @Serializable
@@ -158,9 +152,31 @@ fun TrendsScreen(contentPadding: PaddingValues) {
         if (top.isNotEmpty() && d.mom.months.size >= 2) item {
             SoftCard {
                 CardTitle("Top categories")
-                MultiLine(top.map { (cat, row) -> Color(categoryColor(cat)) to d.mom.months.map { row[it] ?: 0.0 } })
-                Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    top.forEach { (cat, row) -> LegendDot(Color(categoryColor(cat)), cat, fmtINRCompact(row.values.sum()), Modifier.fillMaxWidth()) }
+                // Ranked rows instead of overlapping lines: share bar against the biggest category, plus each one's own monthly trend.
+                val maxTotal = top.first().value.values.sum()
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    top.forEach { (cat, row) ->
+                        val total = row.values.sum()
+                        val c = Color(categoryColor(cat))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CategoryIcon(cat, 36.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(cat, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = p.text, maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    Text(fmtINRCompact(total), fontFamily = fonts.mono, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = p.text)
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    ProgressBar((total / maxTotal).toFloat(), c, Modifier.weight(1f), height = 8.dp)
+                                    Text(if (spend > 0) "${(total / spend * 100).roundToLong()}%" else "", fontSize = 11.sp, color = p.text2,
+                                        modifier = Modifier.width(40.dp).padding(start = 8.dp))
+                                }
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Sparkline(d.mom.months.map { row[it] ?: 0.0 }, Modifier.width(56.dp).height(32.dp), c)
+                        }
+                    }
                 }
             }
         }
@@ -195,24 +211,6 @@ fun TrendsScreen(contentPadding: PaddingValues) {
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun MultiLine(series: List<Pair<Color, List<Double>>>) {
-    val grid = p.border
-    Canvas(Modifier.fillMaxWidth().height(160.dp)) {
-        val n = series.first().second.size
-        val maxV = max(series.maxOf { it.second.maxOrNull() ?: 0.0 }, 1.0)
-        for (f in 0..3) drawLine(grid, Offset(0f, size.height * f / 3), Offset(size.width, size.height * f / 3), 1f)
-        series.forEach { (c, vals) ->
-            val path = Path()
-            vals.forEachIndexed { i, v ->
-                val x = i * size.width / (n - 1); val y = size.height - (v / maxV).toFloat() * size.height
-                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-            }
-            drawPath(path, c, style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round))
         }
     }
 }
