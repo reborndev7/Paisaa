@@ -74,9 +74,9 @@ object Dim {
 @Composable
 fun LightField(modifier: Modifier = Modifier.fillMaxSize()) {
     val dark = p.isDark
-    val top = if (dark) Color(0xFF0F1A2C) else Color(0xFFF1F4F9)
-    val bottom = if (dark) Color(0xFF0A1220) else Color(0xFFE6EBF3)
-    val wash = if (dark) Color(0xFF1C3A66) else Color(0xFFCFE0F8)
+    val top = if (dark) Color(0xFF141414) else Color(0xFFF1F4F9)
+    val bottom = if (dark) Color(0xFF101010) else Color(0xFFE6EBF3)
+    val wash = if (dark) Color(0xFF262626) else Color(0xFFCFE0F8)
     Canvas(modifier) {
         drawRect(Brush.verticalGradient(listOf(top, bottom)))
         drawRect(Brush.radialGradient(listOf(wash.copy(alpha = if (dark) 0.45f else 0.7f), Color.Transparent),
@@ -88,7 +88,7 @@ fun LightField(modifier: Modifier = Modifier.fillMaxSize()) {
 @Composable
 fun Modifier.glass(shape: Shape = RoundedCornerShape(Dim.radius), tint: Color? = null, elevation: Dp = 10.dp): Modifier {
     val dark = p.isDark
-    val fill = if (dark) Color(0xFF16223A) else Color(0xFFFCFDFE)
+    val fill = if (dark) Color(0xFF1E1E1E) else Color(0xFFFCFDFE)
     val line = if (dark) Color.White.copy(alpha = 0.07f) else Color(0xFF1B2B45).copy(alpha = 0.07f)
     val shadowColor = if (dark) Color.Black.copy(alpha = 0.5f) else Color(0xFF2A4470).copy(alpha = 0.10f)
     return this

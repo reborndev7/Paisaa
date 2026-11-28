@@ -79,56 +79,57 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --bg:           #0C1526;
-  --bg-2:         #101C31;
-  --surface:      #15233A;
-  --surface-2:    #1A2A44;
-  --surface-3:    #22344F;
+  /* Neutral dark gray (no blue cast); azure stays only as the accent. Same scale as the Android app. */
+  --bg:           #121212;
+  --bg-2:         #171717;
+  --surface:      #1C1C1C;
+  --surface-2:    #232323;
+  --surface-3:    #2C2C2C;
   --border:       rgba(255, 255, 255, 0.08);
   --border-soft:  rgba(255, 255, 255, 0.05);
   --border-focus: #5AA2F5;
 
-  --text:         #E8EFFA;
-  --text-2:       #A2B1C9;
-  --text-3:       #6E7F9A;
+  --text:         #EDEDED;
+  --text-2:       #A6A6A6;
+  --text-3:       #737373;
 
   --accent:       #5AA2F5;
   --accent-2:     #7DB6F7;
   --accent-solid: #4A90EE;
   --accent-deep:  #B7D6FB;
-  --accent-light: #173055;
+  --accent-light: #1F2733;
   --success:      #4FD19A;
-  --success-light:#12302A;
+  --success-light:#17261F;
   --danger:       #F07B7B;
-  --danger-light: #3A1F25;
+  --danger-light: #2C1C1C;
   --warning:      #E9C062;
-  --warning-light:#2A2113;
+  --warning-light:#29241A;
   --gold:         #E8B94A;
   --violet:       #A99BF0;
 
-  --tint-sage:    #12302A;  --dot-sage:    #4FD19A;
-  --tint-peach:   #2E2016;  --dot-peach:   #FFB084;
-  --tint-lavender:#1B2348;  --dot-lavender:#A99BF0;
-  --tint-blue:    #132B48;  --dot-blue:    #5AA2F5;
+  --tint-sage:    #17261F;  --dot-sage:    #4FD19A;
+  --tint-peach:   #2A2119;  --dot-peach:   #FFB084;
+  --tint-lavender:#221F2C;  --dot-lavender:#A99BF0;
+  --tint-blue:    #1C2430;  --dot-blue:    #5AA2F5;
 
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.40);
-  --shadow-sm: 0 6px 18px -8px rgba(0, 0, 0, 0.55), 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 14px 34px -12px rgba(0, 0, 0, 0.65), 0 4px 10px -4px rgba(0, 0, 0, 0.40);
-  --shadow-lg: 0 28px 64px -18px rgba(0, 0, 0, 0.75), 0 8px 18px -8px rgba(0, 0, 0, 0.50);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-sm: 0 6px 18px -8px rgba(0, 0, 0, 0.6), 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 14px 34px -12px rgba(0, 0, 0, 0.7), 0 4px 10px -4px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 28px 64px -18px rgba(0, 0, 0, 0.8), 0 8px 18px -8px rgba(0, 0, 0, 0.55);
   --shadow-glow: 0 0 0 6px rgba(90, 162, 245, 0.18);
 
   --fab-bg: #4A90EE;
   --fab-fg: #ffffff;
-  --on-accent: #0C1526;
-  --bg-blur: rgba(12, 21, 38, 0.78);
-  --glass-bg: rgba(23, 37, 62, 0.62);
-  --glass-border: rgba(255, 255, 255, 0.10);
-  --glass-blur: blur(22px) saturate(140%);
-  --scrollbar: #2A3D5A;
-  --scrollbar-hover: #3A5275;
+  --on-accent: #121212;
+  --bg-blur: rgba(18, 18, 18, 0.82);
+  --glass-bg: rgba(30, 30, 30, 0.70);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --glass-blur: blur(22px) saturate(120%);
+  --scrollbar: #383838;
+  --scrollbar-hover: #4A4A4A;
   --cta-bg: #5AA2F5;
-  --cta-fg: #0C1526;
-  --canvas: none;   /* flat canvas: no washes or gradients */
+  --cta-fg: #121212;
+  --canvas: none;
 }
 
 /* ── Mode pills — work in light + dark ─────────────────────── */

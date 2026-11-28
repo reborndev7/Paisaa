@@ -83,7 +83,7 @@ object Toast {
 @Composable
 fun FormSheet(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = if (p.isDark) Color(0xFF131E33) else Color(0xFFFCFDFE), shape = RoundedCornerShape(topStart = Dim.radius + 6.dp, topEnd = Dim.radius + 6.dp),
+        containerColor = if (p.isDark) Color(0xFF1A1A1A) else Color(0xFFFCFDFE), shape = RoundedCornerShape(topStart = Dim.radius + 6.dp, topEnd = Dim.radius + 6.dp),
         dragHandle = { Box(Modifier.padding(top = 10.dp, bottom = 6.dp).size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(p.text3.copy(alpha = 0.5f))) }) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding()
