@@ -93,7 +93,7 @@ fun HomeScreen(user: User, contentPadding: PaddingValues, openLedger: () -> Unit
                 }
                 error = null
             } catch (e: Exception) {
-                if (data == null) error = e.message ?: "Couldn't load"
+                if (data == null) error = e.message ?: "Something didn't load. Pull down to try again."
             }
             refreshing = false
             delay(com.paisaa.tracker.data.ApiCache.TTL_MS)   // refresh in place on the cache interval
@@ -149,7 +149,7 @@ fun HomeScreen(user: User, contentPadding: PaddingValues, openLedger: () -> Unit
                         SoftCard(onClick = openLedger) {
                             Row(verticalAlignment = Alignment.Top) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    FitText("Total spending", labelStyle())
+                                    FitText("The damage, over time", labelStyle())
                                     HeroAmount(thisMonth, 40)
                                     if (prev != null && prev > 0) {
                                         val ch = (thisMonth - prev) / prev * 100
@@ -162,9 +162,9 @@ fun HomeScreen(user: User, contentPadding: PaddingValues, openLedger: () -> Unit
                             if (spend.size >= 2) LineChart(spend, trend.map { fmtMonthKey(it.key).take(3) }) else EmptyNote("Need a few more months before this gets interesting")
                         }
                     }
-                    item { SoftCard { CardTitle("Cash flow"); FlowBars(d.trend.map { it.key }, d.trend.map { it.income }, d.trend.map { it.expenses }) } }
-                    item { SoftCard { CardTitle("Categories"); CategoryDonut(d.summary.categoryBreakdown.map { it.category to it.value }) } }
-                    item { SectionHeader("Recent transactions", "See all", openLedger) }
+                    item { SoftCard { CardTitle("Money in vs money out"); FlowBars(d.trend.map { it.key }, d.trend.map { it.income }, d.trend.map { it.expenses }) } }
+                    item { SoftCard { CardTitle("Where it all went"); CategoryDonut(d.summary.categoryBreakdown.map { it.category to it.value }) } }
+                    item { SectionHeader("Latest crimes", "See all", openLedger) }
                     if (d.recent.isEmpty()) item { EmptyNote("No transactions yet. Enjoy it while it lasts.") }
                     if (d.recent.isNotEmpty()) item {
                         Group(d.recent) { TxnRow(it.title, it.category, it.mode, it.amount, it.credit, it.balance, onClick = openLedger) }
