@@ -77,7 +77,7 @@ import com.paisaa.tracker.ui.LedgerScreen
 import com.paisaa.tracker.ui.LightField
 import com.paisaa.tracker.ui.LoginScreen
 import com.paisaa.tracker.ui.MorePage
-import com.paisaa.tracker.ui.MoreScreen
+import com.paisaa.tracker.ui.MorePageScreen
 import com.paisaa.tracker.ui.PaisaaTheme
 import com.paisaa.tracker.ui.SkeletonScreen
 import com.paisaa.tracker.ui.SystemBack
@@ -107,7 +107,7 @@ import kotlin.math.roundToInt
 
 private enum class Tab(val label: String, val icon: Glyph) {
     Home("Home", Glyph.Home), Ledger("Ledger", Glyph.Ledger), Holdings("Holdings", Glyph.Holdings),
-    Wealth("Wealth", Glyph.Wealth), More("More", Glyph.More),
+    Wealth("Wealth", Glyph.Wealth),
 }
 
 @Composable
@@ -144,13 +144,14 @@ private fun MainShell(user: User) {
             LightField()
             AnimatedContent(tab, transitionSpec = { (fadeIn(tween(220)) + scaleIn(tween(260), 0.98f)) togetherWith fadeOut(tween(150)) }) { t ->
                 when (t) {
-                    Tab.Home -> HomeScreen(user, content) { tab = Tab.Ledger }
+                    Tab.Home -> HomeScreen(user, content, openLedger = { tab = Tab.Ledger }, openPage = { morePage = it })
                     Tab.Ledger -> LedgerScreen(content)
                     Tab.Holdings -> HoldingsScreen(content)
                     Tab.Wealth -> WealthScreen(content)
-                    Tab.More -> MoreScreen(user, content, morePage to { morePage = it })
                 }
             }
+            // Chat and the profile-menu screens sit over the tabs; a tab tap or Back closes them.
+            morePage?.let { mp -> Box(Modifier.fillMaxSize()) { LightField(); MorePageScreen(user, mp, content) { morePage = null } } }
         }
         // Status-bar scrim: solid behind the clock, then a short fade so scrolling content slips under it.
         val scrimH = top + 28.dp
@@ -198,9 +199,9 @@ private fun MainShell(user: User) {
                 }
             }
         }
-        GlassTabBar(tab, tab == Tab.More && morePage == MorePage.Chat, backdrop, Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = bottomInset + 14.dp),
-            onAi = { tab = Tab.More; morePage = MorePage.Chat }) {
-            if (tab == it && it == Tab.More) morePage = null
+        GlassTabBar(tab, morePage == MorePage.Chat, backdrop, Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = bottomInset + 14.dp),
+            onAi = { morePage = MorePage.Chat }) {
+            morePage = null
             tab = it
         }
     }
@@ -217,13 +218,14 @@ private fun GlassTabBar(selected: Tab, aiOpen: Boolean, backdrop: Backdrop, modi
     Row(modifier.fillMaxWidth().height(72.dp), verticalAlignment = Alignment.CenterVertically) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().shadow(16.dp, RoundedCornerShape(22.dp), ambientColor = shadow, spotColor = shadow)) {
             LiquidGlass(backdrop, Modifier.fillMaxSize(), cornerRadius = 22.dp, refraction = 26.dp, blur = 7.dp, frost = 0.38f)
-            // Equal visible spacing: measured on the icons themselves (25dp), so the gap from the pill's edge to the first
-            // icon equals the gap between icons. Lens and tap areas are centred on each icon.
+            // Measured on the icons themselves (25dp): the pill's inline padding (edge to first/last icon) equals its block
+            // padding (top/bottom edge to icon); the icons share the space between evenly. Lens and tap areas are centred on each icon.
             val n = Tab.entries.size
             val orb = 56.dp
             val icon = 25.dp
-            val gap = (maxWidth - icon * n) / (n + 1)
-            fun centre(i: Int) = gap * (i + 1) + icon * i + icon / 2
+            val pad = (maxHeight - icon) / 2
+            val gap = (maxWidth - pad * 2 - icon * n) / (n - 1)
+            fun centre(i: Int) = pad + icon / 2 + (icon + gap) * i
             val target = with(LocalDensity.current) { (centre(selected.ordinal) - orb / 2).toPx() }
             val x = remember { Animatable(target) }
             // While the AI chat is open the lens stays put and fades out: the pig button is the selection then.
