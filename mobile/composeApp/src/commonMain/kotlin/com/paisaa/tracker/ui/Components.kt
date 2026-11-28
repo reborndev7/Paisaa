@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.paisaa.tracker.data.categoryColor
 import com.paisaa.tracker.data.fmtINR
 import com.paisaa.tracker.data.fmtINRCompact
+import com.paisaa.tracker.data.Privacy
 import com.paisaa.tracker.data.fmtMonthKey
 import kotlin.math.abs
 import kotlin.math.max
@@ -278,7 +279,7 @@ fun FlowBars(months: List<String>, income: List<Double>, expenses: List<Double>)
                 val gy = size.height - size.height * k / 4f
                 drawLine(base, Offset(0f, gy), Offset(size.width - axisW, gy), 1.dp.toPx(), pathEffect = if (k == 0) null else dots)
                 val t = measurer.measure(fmtINRCompact(maxV * k / 4), axisStyle)
-                drawText(t, topLeft = Offset(size.width - axisW + 8.dp.toPx(), (gy - t.size.height / 2f).coerceIn(0f, size.height - t.size.height)))
+                if (!Privacy.hidden) drawText(t, topLeft = Offset(size.width - axisW + 8.dp.toPx(), (gy - t.size.height / 2f).coerceIn(0f, size.height - t.size.height)))
             }
             for (i in 0 until n) {
                 val cx = group * i + group / 2
@@ -391,6 +392,7 @@ private fun ShareRow(cat: String, v: Double, total: Double) {
 @Composable
 fun HeroAmount(value: Double, size: Int = 40, color: Color = p.text, decimals: Boolean = true, modifier: Modifier = Modifier) {
     val whole = fmtINR(kotlin.math.floor(abs(value)) * (if (value < 0) -1 else 1))
+    val decimals = decimals && !Privacy.hidden
     val paise = ((abs(value) * 100).roundToLong() % 100).toString().padStart(2, '0')
     val muted = p.text3
     androidx.compose.foundation.text.BasicText(
@@ -447,8 +449,10 @@ fun LineChart(values: List<Double>, labels: List<String>, modifier: Modifier = M
                 val v = bottom + (top - bottom) * k / 4
                 val gy = h - h * k / 4f
                 drawLine(grid, Offset(0f, gy), Offset(w, gy), 1.dp.toPx(), pathEffect = dots)
-                val t = measurer.measure(format(v), axisStyle)
-                drawText(t, topLeft = Offset(w + 8.dp.toPx(), (gy - t.size.height / 2f).coerceIn(0f, h - t.size.height)))
+                if (!Privacy.hidden) {
+                    val t = measurer.measure(format(v), axisStyle)
+                    drawText(t, topLeft = Offset(w + 8.dp.toPx(), (gy - t.size.height / 2f).coerceIn(0f, h - t.size.height)))
+                }
             }
             target?.let { t ->
                 drawLine(down.copy(alpha = 0.8f), Offset(0f, y(t)), Offset(w, y(t)), 1.4.dp.toPx(),
@@ -467,6 +471,7 @@ fun LineChart(values: List<Double>, labels: List<String>, modifier: Modifier = M
             fun marker(i: Int, c: Color, style: TextStyle, above: Boolean) {
                 val pt = pts[i]
                 drawCircle(Color.White, 5.dp.toPx(), pt); drawCircle(c, 3.5.dp.toPx(), pt)
+                if (Privacy.hidden) return
                 val t = measurer.measure(format(values[i]), style)
                 val lx = (pt.x - t.size.width / 2f).coerceIn(0f, w - t.size.width)
                 val ly = if (above) pt.y - t.size.height - 8.dp.toPx() else pt.y + 8.dp.toPx()
