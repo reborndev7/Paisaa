@@ -5,6 +5,14 @@
   "installCommand": "npm install",
   "rewrites": [
     {
+      "source": "/app/version.json",
+      "destination": "https://paisaa-api.duckdns.org/api/app/version.json"
+    },
+    {
+      "source": "/app/paisaa.apk",
+      "destination": "https://paisaa-api.duckdns.org/api/app/paisaa.apk"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
