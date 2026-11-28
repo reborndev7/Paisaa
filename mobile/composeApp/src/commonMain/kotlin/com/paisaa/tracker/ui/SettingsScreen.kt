@@ -103,12 +103,7 @@ fun SettingsScreen(user: User, contentPadding: PaddingValues) {
         item { CardsCard() }
         item { SupportCard() }
         item { CoffeeCard() }
-        item {
-            SoftCard {
-                CardTitle("Import & export")
-                FitText("Available on the website", labelStyle())
-            }
-        }
+        item { StatementImportCard() }
         item { GlassButton("Sign out", { confirmLogout = true }, Modifier.fillMaxWidth(), tone = Tone.Danger, icon = Glyph.Logout) }
     }
     if (confirmLogout) ConfirmDialog("Sign out?", "You'll need to sign in with Google again on this phone. Your other devices stay signed in.", "Sign out",

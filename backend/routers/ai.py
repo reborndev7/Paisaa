@@ -6,7 +6,8 @@ from models.schemas import ChatRequest
 from models.prompts import MONTHLY_SUMMARY, ANOMALY, CHAT_SYSTEM, INVESTMENT_ANALYSIS, MEME_ROAST
 import logging
 import os
-from services import ollama_client, llm as llm_client, memes, grok_client
+import asyncio
+from services import ollama_client, llm as llm_client, memes, grok_client, statements
 
 log = logging.getLogger(__name__)
 # Optional separate model for memes: any OpenAI-compatible endpoint (defaults to the main LLM's).
@@ -89,6 +90,43 @@ async def roast(body: dict):
     filled = [l for l in lines if l]
     return {'template': template, 'lines': lines, 'url': memes.build_url(template, lines),
             'line1': filled[0], 'line2': filled[1] if len(filled) > 1 else ''}
+
+
+@router.post('/pdf-text')
+async def pdf_text(body: dict):
+    """Text of a (possibly password-protected) PDF statement. 423 means a password is needed or was wrong."""
+    try:
+        return {'text': statements.pdf_text(body.get('file_b64', ''), body.get('password') or None)}
+    except statements.PdfLocked as e:
+        raise HTTPException(status_code=423, detail=str(e))
+    except Exception:
+        raise HTTPException(status_code=400, detail="Couldn't read that PDF")
+
+
+@router.post('/parse-statement')
+async def parse_statement(body: dict):
+    """Statement text -> transactions, chunk by chunk. Numbers are masked before the text reaches the LLM."""
+    text = statements.mask(str(body.get('text', ''))[:statements.MAX_CHARS])
+    parts = statements.chunks(text)
+    if not parts:
+        raise HTTPException(status_code=400, detail='The statement looks empty')
+    fmt = dict(kind=str(body.get('kind', 'bank'))[:10], year=date.today().year,
+               expense=', '.join(map(str, body.get('categories', [])[:60])),
+               income=', '.join(map(str, body.get('income_categories', [])[:30])))
+    rows, failed = [], 0
+    for part in parts:
+        msgs = [{'role': 'user', 'content': statements.PROMPT.format(text=part, **fmt)}]
+        for attempt in range(2):          # one retry: the free LLM tier rate-limits bursts
+            try:
+                rows += statements.parse_rows(await llm_client.complete(msgs, thinking=False, max_tokens=6000))
+                break
+            except Exception as e:
+                log.warning(f'statement chunk failed ({e})')
+                if attempt == 0:
+                    await asyncio.sleep(8)
+                else:
+                    failed += 1
+    return {'rows': rows, 'chunks': len(parts), 'failed_chunks': failed}
 
 
 @router.post('/investment-analysis')

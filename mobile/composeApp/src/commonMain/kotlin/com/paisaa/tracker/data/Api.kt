@@ -6,6 +6,8 @@ import androidx.compose.runtime.setValue
 
 import com.paisaa.tracker.Platform
 import io.ktor.client.HttpClient
+import io.ktor.client.request.forms.submitFormWithBinaryData
+import io.ktor.client.plugins.timeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.bearerAuth
@@ -50,6 +52,7 @@ object Api {
 
     val client = HttpClient {
         install(ContentNegotiation) { json(json) }
+        install(io.ktor.client.plugins.HttpTimeout)   // per-request timeouts; uploads that the AI reads need minutes
         expectSuccess = false
     }
 
@@ -101,6 +104,18 @@ object Api {
 
     suspend inline fun <reified T> delete(path: String): T =
         decode(client.delete(BASE + path) { auth() })
+
+    /** Multipart upload of one file plus text fields, with a long timeout (statement parsing runs an LLM). */
+    suspend inline fun <reified T> upload(path: String, fileName: String, bytes: ByteArray, fields: Map<String, String> = emptyMap()): T =
+        decode(client.submitFormWithBinaryData(BASE + path, io.ktor.client.request.forms.formData {
+            fields.forEach { (k, v) -> append(k, v) }
+            append("file", bytes, io.ktor.http.Headers.build {
+                append(io.ktor.http.HttpHeaders.ContentDisposition, "filename=\"${fileName.replace("\"", "")}\"")
+            })
+        }) {
+            auth()
+            timeout { requestTimeoutMillis = 300_000; socketTimeoutMillis = 300_000 }
+        })
 
     fun HttpRequestBuilder.auth() { token?.let { bearerAuth(it) } }
 
