@@ -46,9 +46,6 @@ private fun bucketOf(intent: String, answer: String): String {
     return when (intent) { "invest" -> "invest"; "cut", "budget" -> "budget"; "compare", "biggest" -> "overspend"; else -> "general" }
 }
 
-// A roast line that is really a data dump (₹, %, amounts) reads badly on a meme; use the fallback instead.
-private fun dataDump(s: String?) = s != null && Regex("""[₹%]|rs\.?\s|rupees|\d[\d,]*\s*(l|lakh|k|cr|crore)\b|\btxns?\b|\bcategory\b""", RegexOption.IGNORE_CASE).containsMatchIn(s)
-
 private fun memeText(t: String): String {
     val safe = t.replace(Regex("""[^\w\s.,!?%-]"""), "").trim().ifEmpty { "x" }.take(80)
     return safe.replace("-", "--").replace("_", "__").replace("?", "~q").replace("%", "~p").replace(" ", "_")
@@ -63,13 +60,15 @@ suspend fun buildMeme(question: String, answer: String): Meme {
     val roast = runCatching {
         Api.post<JsonObject>("/ai/roast", JsonObject(mapOf("intent" to JsonPrimitive(intent), "fact" to JsonPrimitive(fact))))
     }.getOrNull()
+    // The server picks a template that fits the joke and returns the finished image URL.
+    val serverUrl = roast?.get("url")?.jsonPrimitive?.contentOrNull
     val l1 = roast?.get("line1")?.jsonPrimitive?.contentOrNull
     val l2 = roast?.get("line2")?.jsonPrimitive?.contentOrNull
     val fb = FALLBACK.getValue(bucket).random()
-    val (line1, line2) = if (!l1.isNullOrBlank() && !dataDump(l1) && !dataDump(l2)) l1 to (l2?.ifBlank { null } ?: fb.second) else fb
+    val (line1, line2) = if (!l1.isNullOrBlank()) l1 to (l2 ?: "") else fb
     val slug = TEMPLATES.getValue(bucket).random()
     return Meme(
-        url = "https://api.memegen.link/images/$slug/${memeText(line1)}/${memeText(line2)}.png?width=760",
+        url = serverUrl ?: "https://api.memegen.link/images/$slug/${memeText(line1)}/${memeText(line2.ifBlank { "_" })}.png?width=760",
         fallback = "https://dummyimage.com/760x420/2f74e0/ffffff.png&text=" + "$line1 | $line2".take(70).replace(" ", "+"),
     )
 }

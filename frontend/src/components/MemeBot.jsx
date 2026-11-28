@@ -679,25 +679,11 @@ ${repeats.map(m => `• ${m.name} — ${m.count}x · ${fmtINR(m.total)}`).join('
 // ─── LLM roast augmentation ──────────────────────────────────────────────────
 async function tryLLMRoast(intent, fact) {
   try {
-    // No race-timeout here — the chat call already established that the LLM is
-    // up. Let it think for the few seconds it needs to produce a real joke.
+    // The server picks a template that fits the joke, fills its slots and returns the image URL.
     const r = await post('/ai/roast', { intent, fact })
-    if (r?.line1 && !looksLikeDataDump(r.line1) && !looksLikeDataDump(r.line2)) {
-      return { line1: r.line1, line2: r.line2 || '' }
-    }
+    if (r?.line1) return { line1: r.line1, line2: r.line2 || '', url: r.url, template: r.template }
   } catch { /* fall through to curated fallback */ }
   return null
-}
-
-// Last line of defence: reject any LLM caption that's actually a data dump.
-function looksLikeDataDump(s) {
-  if (!s) return false
-  const low = String(s).toLowerCase()
-  if (/[₹]|rs\.?\s|rupees/.test(low)) return true
-  if (/\d[\d,]*\s*(l|lakh|k|cr|crore)\b/i.test(low)) return true
-  if (/%/.test(low)) return true
-  if (/\btxns?\b|\bdata not available\b|\bcategory\b/i.test(low)) return true
-  return false
 }
 
 // Pick meme template bucket based on intent + sentiment of LLM answer
@@ -798,8 +784,8 @@ export async function buildMemeFromRoast(userMessage, llmAnswer) {
     line2 = fb.l2
   }
 
-  const template = pickMemegenTemplate(bucket)
-  const url = buildMemeUrl(template, line1, line2)
+  const template = llm?.template || pickMemegenTemplate(bucket)
+  const url = llm?.url || buildMemeUrl(template, line1, line2)
 
   return {
     url,
@@ -865,7 +851,7 @@ export async function generateContextualMeme(userMessage /*, monthKeyArg */) {
   const line1 = llm?.line1 || result.line1
   const line2 = llm?.line2 || result.line2
 
-  const url = buildMemeUrl(result.template, line1, line2)
+  const url = llm?.url || buildMemeUrl(result.template, line1, line2)
   return {
     url,
     fallback_url: fallbackImage(`${line1} | ${line2}`),
