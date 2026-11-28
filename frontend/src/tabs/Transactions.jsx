@@ -601,7 +601,7 @@ export default function Transactions() {
 
                   <div style={{ padding: bp.isMobile ? '12px 14px' : 0 }}>
                     {incLoading ? <TransactionIncomeSkeleton rows={5} /> : (filteredIncome.length === 0 ? (
-                      <div style={{ padding: '48px 20px', textAlign: 'center', color: 'var(--text-3)', fontSize: 14 }}>No income entries match these filters</div>
+                      <div style={{ padding: '48px 20px', textAlign: 'center', color: 'var(--text-3)', fontSize: 14 }}>No income matches these filters. Story of our lives.</div>
                     ) : bp.isMobile ? (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                         {filteredIncome.map(row => (

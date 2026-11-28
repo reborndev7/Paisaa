@@ -266,8 +266,8 @@ function BankSettings() {
       {/* ── Credit cards ── */}
       <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)', marginBottom: 4 }}>Credit cards</div>
       <div style={{ fontSize: 12, color: 'var(--text-2)', marginBottom: 12, lineHeight: 1.5 }}>
-        Each card has its own billing cycle. Pick the payment modes that are this card; spends on them build up the card's
-        bill instead of leaving your bank. When you pay a card's bill, log it as <strong>Credit Card Bill</strong> and choose the card.
+        Every card runs its own cycle. Pick the payment modes that belong to this card; those spends pile up on the card,
+        not your bank. Paying the bill? Log it as <strong>Credit Card Bill</strong> and say which card, so nobody gets confused. Mainly you.
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
@@ -331,13 +331,13 @@ const COFFEE_UPI = 'reborndev7@okhdfcbank'
 function SupportCard() {
   return (
     <Card>
-      <CardTitle>Kuch toota? Batao</CardTitle>
+      <CardTitle>Something broke? Tell us</CardTitle>
       <div style={{ fontSize: 13, color: 'var(--text-2)', lineHeight: 1.55, marginBottom: 12 }}>
-        Bug mila, idea aaya, ya bas paise dekh ke rona aa raha hai? Mail karo. Reply aayega, therapy nahi.
+        Found a bug, have an idea, or just staring at your balance in disbelief? Write in. You'll get a reply, not therapy.
       </div>
       <div className="mono" style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)', marginBottom: 14, wordBreak: 'break-all' }}>{SUPPORT_EMAIL}</div>
-      <a href={`mailto:${SUPPORT_EMAIL}?subject=PAISAA%20mein%20gadbad`} style={{ textDecoration: 'none' }}>
-        <Btn variant="ghost">Mail thok do</Btn>
+      <a href={`mailto:${SUPPORT_EMAIL}?subject=Something%20broke%20in%20PAISAA`} style={{ textDecoration: 'none' }}>
+        <Btn variant="ghost">Send an email</Btn>
       </a>
     </Card>
   )
@@ -359,9 +359,9 @@ function CoffeeCard() {
 
   return (
     <Card>
-      <CardTitle>Chai-paani ka scene</CardTitle>
+      <CardTitle>Fuel the developer</CardTitle>
       <div style={{ fontSize: 13, color: 'var(--text-2)', lineHeight: 1.55, marginBottom: 14 }}>
-        App free hai, developer nahi. Ek coffee pila do, warna agla feature bhi muft mein banana padega.
+        The app is free. The developer, sadly, runs on coffee. Chip in, or the next feature also gets built for free.
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8, marginBottom: 14 }}>
         {[49, 99, 199, 499].map(a => (
@@ -376,7 +376,7 @@ function CoffeeCard() {
       </div>
       {isMobile ? (
         <a href={link} style={{ textDecoration: 'none', display: 'block' }}>
-          <Btn style={{ width: '100%' }}>₹{amount} bhejo, dua lo</Btn>
+          <Btn style={{ width: '100%' }}>Send ₹{amount}, collect good karma</Btn>
         </a>
       ) : (
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
@@ -384,8 +384,8 @@ function CoffeeCard() {
             {qr && <img src={qr} alt={`UPI QR for ₹${amount}`} style={{ width: '100%', height: '100%', display: 'block' }} />}
           </div>
           <div style={{ fontSize: 13, color: 'var(--text-2)', lineHeight: 1.55 }}>
-            <div style={{ fontWeight: 700, color: 'var(--text)', marginBottom: 4 }}>Phone nikalo, scan karo, karma kamao.</div>
-            Kisi bhi UPI app se scan karo, ₹{amount} pehle se bhara hai.
+            <div style={{ fontWeight: 700, color: 'var(--text)', marginBottom: 4 }}>Phone out. Scan. Collect karma.</div>
+            Any UPI app works. ₹{amount} is already filled in, no pressure.
             <div style={{ marginTop: 6, fontSize: 12 }}>UPI ID: <span className="mono" style={{ color: 'var(--text)' }}>{COFFEE_UPI}</span></div>
           </div>
         </div>
@@ -405,7 +405,7 @@ export default function Settings() {
 
       <PageHero
         title={<>Tune your money brain.</>}
-        subtitle="Configure parameters, budgets, backend inference logic, and direct ledger imports."
+        subtitle="Budgets, categories, cards and imports. The boring knobs that make everything else work."
       />
 
       {/* Row 1: Categories + Payment Modes */}

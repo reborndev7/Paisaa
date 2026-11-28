@@ -334,7 +334,7 @@ fun ProgressBar(fraction: Float, color: Color, modifier: Modifier = Modifier, he
 fun CategoryDonut(items: List<Pair<String, Double>>, sizeDp: Dp = 184.dp) {
     val data = items.filter { it.second > 0 }.sortedByDescending { it.second }
     val total = data.sumOf { it.second }
-    if (total <= 0) { EmptyNote("No spending this month"); return }
+    if (total <= 0) { EmptyNote("Nothing spent this month. Suspicious, but okay."); return }
     val grow = rememberGrow(data)
     // Fold the tail into "Other" only when that hides two or more slices; one leftover keeps its own name.
     val keep = if (data.size <= 7) data.size else 6

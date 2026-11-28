@@ -50,7 +50,7 @@ private fun rememberSaver(onDone: () -> Unit): Pair<Boolean, (String, Outbox.Op)
             busy = true
             try { Outbox.send(op); Toast.show(okMsg); DataVersion.bump(); onDone() }
             catch (e: Exception) {
-                if (e.isOffline()) { Outbox.add(op); Toast.show("You're offline. Saved on this phone; it will sync automatically."); onDone() }
+                if (e.isOffline()) { Outbox.add(op); Toast.show("No internet. Saved on your phone; it'll sync when the Wi-Fi remembers you."); onDone() }
                 else Toast.show(e.message ?: "Couldn't save")
             }
             finally { busy = false }

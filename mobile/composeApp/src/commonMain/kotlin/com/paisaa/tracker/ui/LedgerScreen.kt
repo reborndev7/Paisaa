@@ -157,7 +157,7 @@ fun LedgerScreen(contentPadding: PaddingValues) {
                 when {
                     list == null && error != null -> item { ErrorBox(error!!) { DataVersion.bump() } }
                     list == null -> item { SkeletonGroup(6) }
-                    list.isEmpty() -> item { EmptyNote("Nothing matches these filters") }
+                    list.isEmpty() -> item { EmptyNote("Nothing matches these filters. Try loosening up a little.") }
                     else -> {
                         // One panel per day, the date as its label.
                         list.groupBy { it.date.take(10) }.forEach { (day, dayRows) ->

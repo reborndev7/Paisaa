@@ -343,7 +343,7 @@ export default function Trends() {
     <div className="page-stagger" style={{ display: 'flex', flexDirection: 'column', gap: 24, minWidth: 0 }}>
       <PageHero
         title={<>The shape of your spend.</>}
-        subtitle="Visualize cash movement and seasonal trend parameters across categories."
+        subtitle="Where the money went, month after month. The charts do not judge. Mostly."
         pod={
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, padding: 4, background: 'var(--surface)', borderRadius: 16, border: '1px solid var(--border)' }}>
             {[1, 3, 6, 12, 24].map(n => (
@@ -366,11 +366,11 @@ export default function Trends() {
       {/* Category trend */}
       {catTrend.length > 0 && (
         <section>
-          <SectionHeader eyebrow="Long-form curves" title="Category spend over time" />
+          <SectionHeader eyebrow="Month by month" title="Category spend over time" />
           <Card style={{ minWidth: 0, overflow: 'hidden' }}>
           <CardTitle>Spend by category</CardTitle>
           <div style={{ fontSize: 12, color: 'var(--text-2)', margin: '-6px 0 12px' }}>
-            Bar height is total spend; tap a category to hide or show it. Investments and transfers are left out.
+            Taller bar, rougher month. Tap a category to hide it. Investments and transfers don't count, relax.
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
             {catTrend.map(s => (
@@ -396,13 +396,13 @@ export default function Trends() {
 
       {/* MoM Table */}
       <section>
-        <SectionHeader eyebrow="The grid view" title="Month-over-month breakdown" />
+        <SectionHeader eyebrow="The receipts" title="Month-over-month breakdown" />
         <MoMTable months={mom.months} categories={mom.categories} matrix={mom.matrix} />
       </section>
 
       {/* Savings + Heatmap */}
       <section>
-        <SectionHeader eyebrow="Discipline & rhythm" title={`Net worth & savings, ${heatMode} heat`} />
+        <SectionHeader eyebrow="The long game" title={`Net worth & savings, ${heatMode} heat`} />
         <div style={{ display: 'grid', gridTemplateColumns: twoCol ? '1fr 1fr' : '1fr', gap: 20, minWidth: 0 }}>
         <Card style={{ minWidth: 0, overflow: 'hidden' }}>
           <CardTitle>Net worth trajectory</CardTitle>
@@ -471,7 +471,7 @@ export default function Trends() {
 
       {(anomalies.anomalies?.length > 0 || anomalies.narration) && (
         <section>
-          <SectionHeader eyebrow="Outliers worth a look" title="What stood out" />
+          <SectionHeader eyebrow="Plot twists" title="Things that raised eyebrows" />
           <AnomalyCard anomalies={anomalies.anomalies} narration={anomalies.narration} />
         </section>
       )}

@@ -99,7 +99,7 @@ fun RecurringScreen(contentPadding: PaddingValues) {
             when {
                 list == null && error != null -> item { ErrorBox(error!!) { DataVersion.bump() } }
                 list == null -> items(4) { SkeletonRow() }
-                list.isEmpty() -> item { EmptyNote("No templates yet") }
+                list.isEmpty() -> item { EmptyNote("No recurring payments yet. Lucky you.") }
                 else -> items(list.sortedBy { daysUntilNext(it.dayOfMonth) }, key = { it.id }) { t ->
                     val days = daysUntilNext(t.dayOfMonth)
                     val (fg, bg) = when { days <= 3 -> Color(0xFFD85070) to p.dangerLight; days <= 7 -> Color(0xFFE09040) to p.tintPeach; else -> p.success to p.tintSage }
