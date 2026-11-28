@@ -62,17 +62,21 @@ function cookieFlags() {
 
 export function setSessionCookie(res, sessionId, maxAgeDays = SESSION_DAYS) {
   const maxAge = maxAgeDays * 24 * 60 * 60
-  res.setHeader(
+  res.append(
     'Set-Cookie',
     `${COOKIE_NAME}=${encodeURIComponent(sessionId)}; ${cookieFlags()}; Max-Age=${maxAge}`,
   )
 }
 
 export function clearSessionCookie(res) {
-  res.setHeader(
+  res.append(
     'Set-Cookie',
     `${COOKIE_NAME}=; ${cookieFlags()}; Max-Age=0`,
   )
+}
+
+export function readCookie(req, name) {
+  return parseCookies(req.headers.cookie)[name] || null
 }
 
 export function readSessionCookie(req) {
@@ -86,6 +90,9 @@ export function readSessionId(req) {
   return m ? m[1] : readSessionCookie(req)
 }
 
+/** Sessions are stored as sha256(sid): a leaked master.db doesn't hand out live logins. */
+const sidHash = (sid) => createHash('sha256').update(String(sid)).digest('hex')
+
 export function createSession({ userId, userAgent, ip }) {
   const master = getMasterDb()
   const sessionId = randomBytes(32).toString('base64url')
@@ -94,27 +101,39 @@ export function createSession({ userId, userAgent, ip }) {
   master.prepare(`
     INSERT INTO sessions (id, user_id, expires_at, user_agent, ip_hash)
     VALUES (?, ?, ?, ?, ?)
-  `).run(sessionId, userId, expiresAt, userAgent ?? null, ipHash)
+  `).run(sidHash(sessionId), userId, expiresAt, userAgent ?? null, ipHash)
   return sessionId
 }
 
 export function destroySession(sessionId) {
   const master = getMasterDb()
-  master.prepare('DELETE FROM sessions WHERE id = ?').run(sessionId)
+  master.prepare('DELETE FROM sessions WHERE id IN (?, ?)').run(sidHash(sessionId), sessionId)
+}
+
+/** user_id for a session id (hashed, or a not-yet-migrated plaintext row). */
+export function sessionUserId(sessionId) {
+  return getMasterDb().prepare('SELECT user_id FROM sessions WHERE id IN (?, ?)').get(sidHash(sessionId), sessionId)?.user_id ?? null
 }
 
 function loadSession(sessionId) {
   if (!sessionId) return null
   const master = getMasterDb()
-  const row = master.prepare(`
+  const q = master.prepare(`
     SELECT s.id, s.user_id, s.expires_at,
            u.id as u_id, u.email, u.name, u.picture_url, u.wrapped_dek
     FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.id = ?
-  `).get(sessionId)
+  `)
+  const hashed = sidHash(sessionId)
+  let row = q.get(hashed)
+  if (!row) {
+    // Sessions created before hashing: upgrade in place so nobody is signed out.
+    row = q.get(sessionId)
+    if (row) { master.prepare('UPDATE sessions SET id = ? WHERE id = ?').run(hashed, sessionId); row.id = hashed }
+  }
   if (!row) return null
   if (new Date(row.expires_at).getTime() < Date.now()) {
-    master.prepare('DELETE FROM sessions WHERE id = ?').run(sessionId)
+    master.prepare('DELETE FROM sessions WHERE id = ?').run(row.id)
     return null
   }
   return row

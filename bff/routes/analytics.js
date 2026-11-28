@@ -206,7 +206,7 @@ export function analyticsRouter() {
         signal: AbortSignal.timeout(60_000),
       })
       res.json(await resp.json())
-    } catch (e) { res.status(502).json({ error: e.message }) }
+    } catch (e) { (console.error('[upstream]', req.originalUrl, e.message), res.status(502).json({ error: 'Upstream service unavailable' })) }
   })
 
   r.get('/monthly-balance', (req, res) => {

@@ -14,7 +14,7 @@ const assetSchema = z.object({
   monthly_contribution: z.number().nonnegative().nullable().optional(),
   expected_return:      z.number().min(-100).max(100).nullable().optional(),
   maturity_date:        z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
-  meta:                 z.record(z.any()).nullable().optional(),
+  meta:                 z.record(z.string(), z.any()).nullable().optional(),
 })
 
 // FIRE inputs. Monthly expense defaults to the ledger's trailing average on the
@@ -32,7 +32,7 @@ const FIRE_DEFAULTS = { age: 30, retire_age: 50, monthly_expense: null, monthly_
 
 const snapshotSchema = z.object({
   total:     z.number(),
-  breakdown: z.record(z.number()),
+  breakdown: z.record(z.string(), z.number()),
 })
 
 // Goal plan: the "₹1 Cr by 35" style target + SIP split + return assumptions.

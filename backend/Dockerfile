@@ -21,5 +21,9 @@ RUN sed -i -E '/^(playwright|pip-audit)([=<>!~ ]|$)/d' requirements.txt \
 
 COPY . .
 
+# Run unprivileged: a bug in a parser or library can't touch the rest of the container as root.
+RUN useradd --create-home --uid 10001 app && chown -R app:app /app
+USER app
+
 EXPOSE 8000
 CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT}"]
