@@ -56,8 +56,8 @@ function IncomeModal({ open, onClose, onSave, initial }) {
       {noCategories && !initial ? (
         <div style={{ padding: '24px 20px', textAlign: 'center' }}>
           <Icon3D name="tile_settings" size={56} style={{ margin: '0 auto 12px' }} />
-          <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--text)', marginBottom: 6 }}>Set up income categories first</div>
-          <div style={{ fontSize: 13, color: 'var(--text-2)', lineHeight: 1.6, marginBottom: 20 }}>Add income categories in Settings before recording income.</div>
+          <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--text)', marginBottom: 6 }}>No income categories yet</div>
+          <div style={{ fontSize: 13, color: 'var(--text-2)', lineHeight: 1.6, marginBottom: 20 }}>Money can't come in without a label. Add a couple in Settings first.</div>
           <Btn onClick={onClose}>Go to Settings</Btn>
         </div>
       ) : (
@@ -444,10 +444,10 @@ export default function Transactions() {
 
       {/* ── Page header (shared hero, like every other page) ── */}
       <PageHero
-        title={unified ? <>Your ledger, all in one place.</> : sepTab === 'Expenses' ? <>Expenses, all in one place.</> : <>Income, all in one place.</>}
-        subtitle={unified ? 'Every rupee in and out, with your running bank balance.'
-          : sepTab === 'Expenses' ? 'Every spend, with your running bank balance.'
-          : 'Every credit, salary, refund and dividend — tracked.'}
+        title={unified ? <>The scene of the crime.</> : sepTab === 'Expenses' ? <>Where it all went.</> : <>Where it came from.</>}
+        subtitle={unified ? 'Every rupee in and out, with your bank balance keeping score after each one.'
+          : sepTab === 'Expenses' ? 'Every spend, in order, with the bank balance quietly judging each one.'
+          : 'Salary, refunds, dividends, and that one friend who finally paid you back.'}
         pod={!bp.isMobile ? <AddPills /> : null}
       />
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
