@@ -90,7 +90,7 @@ export function expensesRouter() {
 
   r.post('/', sanitizeBody, validate(expenseSchema), async (req, res) => {
     const db = req.db
-    const { date, amount, description, category, payment_mode, is_credit, is_loan, loan_person, emoji, invest_target } = req.body
+    const { date, amount, description, category, payment_mode, is_credit, is_loan, loan_person, emoji, invest_target, card_key } = req.body
     const month_key = date.slice(0, 7)
     const encDesc = req.crypto.encrypt(description)
 
@@ -101,12 +101,12 @@ export function expensesRouter() {
     catch (e) { return res.status(400).json({ error: e.message }) }
 
     const stmt = db.prepare(`
-      INSERT INTO expenses (date, amount, description, category, payment_mode, is_credit, emoji, month_key, source, invest_target)
-      VALUES (@date, @amount, @description, @category, @payment_mode, @is_credit, @emoji, @month_key, 'manual', @invest_target)
+      INSERT INTO expenses (date, amount, description, category, payment_mode, is_credit, emoji, month_key, source, invest_target, card_key)
+      VALUES (@date, @amount, @description, @category, @payment_mode, @is_credit, @emoji, @month_key, 'manual', @invest_target, @card_key)
     `)
     let info
     try {
-      info = stmt.run({ date, amount, description: encDesc, category, payment_mode, is_credit: is_credit ? 1 : 0, emoji: emoji || null, month_key, invest_target: applied ? JSON.stringify(applied) : null })
+      info = stmt.run({ date, amount, description: encDesc, category, payment_mode, is_credit: is_credit ? 1 : 0, emoji: emoji || null, month_key, invest_target: applied ? JSON.stringify(applied) : null, card_key: card_key ?? null })
     } catch (e) {
       reverseInvest(db, applied)
       return res.status(500).json({ error: e.message })
@@ -123,14 +123,14 @@ export function expensesRouter() {
 
   r.put('/:id', sanitizeBody, validate(expenseSchema), async (req, res) => {
     const db = req.db
-    const { date, amount, description, category, payment_mode, is_credit, is_loan, loan_person, emoji, invest_target } = req.body
+    const { date, amount, description, category, payment_mode, is_credit, is_loan, loan_person, emoji, invest_target, card_key } = req.body
     const month_key = date.slice(0, 7)
     const encDesc = req.crypto.encrypt(description)
 
     // Re-book the investment. Every booking is an additive delta, so apply the
     // new one first (a failure leaves everything untouched), then undo the old.
     // `invest_target` undefined = client didn't touch it → keep the old booking.
-    const prev = db.prepare('SELECT invest_target FROM expenses WHERE id = ?').get(req.params.id)
+    const prev = db.prepare('SELECT invest_target, card_key FROM expenses WHERE id = ?').get(req.params.id)
     const prevApplied = prev?.invest_target ? JSON.parse(prev.invest_target) : null
     let applied = prevApplied
     if (invest_target !== undefined) {
@@ -141,7 +141,7 @@ export function expensesRouter() {
 
     db.prepare(`UPDATE expenses SET date=@date, amount=@amount, description=@description,
       category=@category, payment_mode=@payment_mode, is_credit=@is_credit, emoji=@emoji,
-      month_key=@month_key, invest_target=@invest_target, updated_at=datetime('now') WHERE id=@id`)
+      month_key=@month_key, invest_target=@invest_target, card_key=@card_key, updated_at=datetime('now') WHERE id=@id`)
       .run({
         date, amount,
         description: encDesc,
@@ -150,6 +150,8 @@ export function expensesRouter() {
         emoji: emoji || null,
         month_key, id: req.params.id,
         invest_target: applied ? JSON.stringify(applied) : null,
+        // Older app builds don't send card_key: keep what was stored.
+        card_key: card_key === undefined ? (prev?.card_key ?? null) : card_key,
       })
     if (is_loan && loan_person) {
       const existing = db.prepare(`SELECT id FROM loans WHERE linked_expense_id = ?`).get(req.params.id)

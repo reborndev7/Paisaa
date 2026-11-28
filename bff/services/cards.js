@@ -1,0 +1,157 @@
+/**
+ * Credit cards with their own billing cycles.
+ *
+ * Cards live in user_settings.credit_groups:
+ *   [{ key, label, modes: ['Scapia Rupay', ...], statement_day: 1-31, due_day: 1-31 }]
+ * A spend belongs to a card when its payment_mode is one of the card's modes. A bill payment is an expense
+ * in the "Credit Card Bill" category; its card is expenses.card_key, or for older rows a guess from the
+ * description (card name or mode mentioned), or the only card if there is just one.
+ *
+ * Per card, walking every event in date order (dues never go below zero):
+ *   outstanding = charges - refunds - payments
+ *   unbilled    = net charges after the last statement date
+ *   billed due  = outstanding - unbilled   (what the last statement still asks for)
+ */
+
+export const BILL_CATEGORY = 'Credit Card Bill'
+
+const pad = n => String(n).padStart(2, '0')
+const daysIn = (y, m) => new Date(y, m, 0).getDate()               // m is 1-12
+const ymd = (y, m, d) => `${y}-${pad(m)}-${pad(Math.min(d, daysIn(y, m)))}`
+const shift = (y, m, by) => { const t = y * 12 + (m - 1) + by; return [Math.floor(t / 12), (t % 12) + 1] }
+const r2 = n => Math.round((n + Number.EPSILON) * 100) / 100
+
+/** Cards from settings, cleaned. Entries without modes are ignored (legacy regex-only groups). */
+export function getCards(db) {
+  let raw = []
+  try { raw = JSON.parse(db.prepare(`SELECT value FROM user_settings WHERE key = 'credit_groups'`).get()?.value || '[]') } catch {}
+  return (Array.isArray(raw) ? raw : [])
+    .filter(c => c && c.key && Array.isArray(c.modes) && c.modes.length)
+    .map(c => ({
+      key: String(c.key), label: String(c.label || c.key),
+      modes: c.modes.map(String),
+      statement_day: clampDay(c.statement_day), due_day: clampDay(c.due_day),
+    }))
+}
+const clampDay = d => Math.min(31, Math.max(1, parseInt(d) || 1))
+
+/** Validates a credit_groups payload from the settings form; throws on bad input. */
+export function sanitizeCards(list) {
+  if (!Array.isArray(list) || list.length > 20) throw new Error('credit_groups must be a list of up to 20 cards')
+  return list.map(c => {
+    const key = String(c?.key ?? '').slice(0, 40)
+    const label = String(c?.label ?? '').trim().slice(0, 40)
+    if (!/^[\w-]{1,40}$/.test(key) || !label) throw new Error('each card needs a key and a name')
+    const modes = (Array.isArray(c.modes) ? c.modes : []).map(m => String(m).trim().slice(0, 32)).filter(Boolean).slice(0, 10)
+    return { key, label, modes, statement_day: clampDay(c.statement_day), due_day: clampDay(c.due_day) }
+  })
+}
+
+/** Payment modes that belong to any card: these never touch the bank balance. */
+export function cardModeSet(db) {
+  return new Set(getCards(db).flatMap(c => c.modes.map(m => m.toLowerCase())))
+}
+
+export const cardOfMode = (cards, mode) => {
+  const m = String(mode ?? '').toLowerCase()
+  return cards.find(c => c.modes.some(x => x.toLowerCase() === m))?.key ?? null
+}
+
+/** Which card a bill payment paid: explicit card_key, else a guess from the description, else the only card. */
+export function billCard(cards, row, description) {
+  if (row.card_key && cards.some(c => c.key === row.card_key)) return row.card_key
+  const d = String(description ?? '').toLowerCase()
+  if (d) {
+    const hit = cards.find(c => [c.label, ...c.modes].some(w => w && d.includes(w.toLowerCase())))
+    if (hit) return hit.key
+  }
+  return cards.length === 1 ? cards[0].key : null
+}
+
+/** Last statement date on or before today, the one before it, and the due date for the last statement. */
+export function cycleDates(today, statementDay, dueDay) {
+  const [y, m] = [+today.slice(0, 4), +today.slice(5, 7)]
+  let [sy, sm] = [y, m]
+  if (ymd(y, m, statementDay) > today) [sy, sm] = shift(y, m, -1)
+  const last = ymd(sy, sm, statementDay)
+  const [py, pm] = shift(sy, sm, -1)
+  const prev = ymd(py, pm, statementDay)
+  let due = ymd(sy, sm, dueDay)
+  if (due <= last) { const [dy, dm] = shift(sy, sm, 1); due = ymd(dy, dm, dueDay) }
+  const [ny, nm] = shift(sy, sm, 1)
+  return { last, prev, due, next: ymd(ny, nm, statementDay) }
+}
+
+/**
+ * Status of every card. `rows` lets callers pass decrypted data; otherwise it is read from db.
+ * Returns { cards: [...], unassigned: { count, total } } (bill payments no card could be matched to).
+ */
+export function cardStatus(db, crypto, today = new Date().toISOString().slice(0, 10)) {
+  const cards = getCards(db)
+  if (!cards.length) return { cards: [], unassigned: { count: 0, total: 0 } }
+
+  const exp = db.prepare(`SELECT id, date, amount, payment_mode, category, description, card_key FROM expenses ORDER BY date, id`).all()
+  if (crypto) crypto.decryptRows(exp, ['description'])
+  const inc = db.prepare(`SELECT date, amount, account FROM income ORDER BY date, id`).all()
+
+  const events = Object.fromEntries(cards.map(c => [c.key, []]))
+  const unassigned = { count: 0, total: 0 }
+  for (const e of exp) {
+    if (e.category === BILL_CATEGORY) {
+      const k = billCard(cards, e, e.description)
+      if (k) events[k].push({ date: e.date, amt: -e.amount, kind: 'payment' })
+      else { unassigned.count++; unassigned.total = r2(unassigned.total + e.amount) }
+    } else {
+      const k = cardOfMode(cards, e.payment_mode)
+      if (k) events[k].push({ date: e.date, amt: e.amount, kind: 'charge' })
+    }
+  }
+  for (const i of inc) {
+    const k = cardOfMode(cards, i.account)                      // refund credited to the card
+    if (k) events[k].push({ date: i.date, amt: -i.amount, kind: 'refund' })
+  }
+
+  const out = cards.map(c => {
+    const { last, prev, due, next } = cycleDates(today, c.statement_day, c.due_day)
+    const ev = events[c.key].sort((a, b) => a.date.localeCompare(b.date))
+    let outstanding = 0, unbilled = 0, statement = 0, paidSince = 0
+    for (const e of ev) {
+      outstanding = Math.max(0, outstanding + e.amt)
+      if (e.kind !== 'payment' && e.date > last) unbilled += e.amt
+      if (e.kind !== 'payment' && e.date > prev && e.date <= last) statement += e.amt
+      if (e.kind === 'payment' && e.date > last) paidSince -= e.amt
+    }
+    unbilled = Math.max(0, Math.min(unbilled, outstanding))   // paying early eats into unbilled spend too
+    const billedDue = Math.max(0, outstanding - unbilled)
+    const daysToDue = Math.round((Date.parse(due) - Date.parse(today)) / 86_400_000)
+    const status = billedDue <= 0 ? 'paid' : daysToDue < 0 ? 'overdue' : daysToDue <= 5 ? 'due_soon' : 'due'
+    return {
+      key: c.key, label: c.label, modes: c.modes, statement_day: c.statement_day, due_day: c.due_day,
+      last_statement_date: last, next_statement_date: next, due_date: due, days_to_due: daysToDue,
+      statement_amount: r2(Math.max(0, statement)), paid_since_statement: r2(paidSince),
+      billed_due: r2(billedDue), unbilled: r2(unbilled), outstanding: r2(outstanding), status,
+    }
+  })
+  return { cards: out, unassigned }
+}
+
+/**
+ * Recurring bills with a due day: this month's due date and whether it's been marked paid this month.
+ * A bill paid this month shows next month's date, so the list always looks ahead.
+ */
+export function billDues(db, crypto, today = new Date().toISOString().slice(0, 10)) {
+  const rows = db.prepare(`SELECT id, name, amount, category, payment_mode, day_of_month, last_paid_month
+    FROM recurring_templates WHERE active = 1 AND day_of_month IS NOT NULL`).all()
+  if (crypto) crypto.decryptRows(rows, ['name'])
+  const [y, m] = [+today.slice(0, 4), +today.slice(5, 7)]
+  const month = today.slice(0, 7)
+  return rows.map(r => {
+    const paid = r.last_paid_month === month
+    const [dy, dm] = paid ? shift(y, m, 1) : [y, m]
+    const due = ymd(dy, dm, r.day_of_month)
+    const days = Math.round((Date.parse(due) - Date.parse(today)) / 86_400_000)
+    const status = paid ? 'paid' : days < 0 ? 'overdue' : days <= 5 ? 'due_soon' : 'due'
+    return { id: r.id, name: r.name, amount: r.amount, category: r.category, payment_mode: r.payment_mode,
+      day_of_month: r.day_of_month, due_date: due, days_to_due: days, paid_this_month: paid, status }
+  }).sort((a, b) => a.due_date.localeCompare(b.due_date))
+}

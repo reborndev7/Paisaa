@@ -5,6 +5,7 @@ import { get, post } from '../../api/client.js'
 import { Modal, FormField, PInput, PSelect, Btn } from '../ui.jsx'
 import { AmountInput } from '../../components/AmountInput.jsx'
 import { AutocompleteInput } from '../AutocompleteInput.jsx'
+import { useUserSettings } from '../../hooks/useUserSettings.js'
 
 const ADD_NEW_SENTINEL = '__add_new__'
 
@@ -36,6 +37,7 @@ function parseTarget(t) {
 export function AddExpenseModal({ open, onClose, onSave, initial }) {
   const today = new Date().toISOString().slice(0, 10)
   const { categories, paymentModes, categoryObjects, paymentModeObjects } = useVocabulary()
+  const cards = (useUserSettings().settings.credit_groups ?? []).filter(c => c.modes?.length)
   const defaultCategory = categories[0] ?? ''
   const defaultMode     = paymentModes[0] ?? ''
   const [form, setForm] = useState({
@@ -173,6 +175,8 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
         is_credit: form.is_credit === true || form.is_credit === 1 || form.is_credit === '1',
         is_loan: form.is_loan === true || form.is_loan === 1 || form.is_loan === '1',
         invest_target: investPayload(),
+        // Only bill payments carry a card; a lone card is the default.
+        card_key: form.category === 'Credit Card Bill' ? (form.card_key ?? (cards.length === 1 ? cards[0].key : null)) : null,
       })
       if (splitWith) {
         const parts = participants.filter(p => p.name.trim() && parseFloat(p.share) > 0)
@@ -289,6 +293,13 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
         <PSelect value={form.payment_mode} onChange={e => set('payment_mode', e.target.value)}
           options={[{ value: '', label: 'Select mode…' }, ...paymentModeObjects.map(m => ({ value: m.label ?? m, label: `${m.emoji ?? ''} ${m.label ?? m}`.trim() }))]} />
       </FormField>
+
+      {form.category === 'Credit Card Bill' && cards.length > 0 && (
+        <FormField label="Which card did this pay?">
+          <PSelect value={form.card_key ?? (cards.length === 1 ? cards[0].key : '')} onChange={e => set('card_key', e.target.value || null)}
+            options={[{ value: '', label: 'Choose card…' }, ...cards.map(c => ({ value: c.key, label: c.label }))]} />
+        </FormField>
+      )}
 
       {isInvest && (
         <div style={{ background: 'var(--accent-light)', borderRadius: 14, padding: '14px 14px 4px', marginBottom: 14 }}>

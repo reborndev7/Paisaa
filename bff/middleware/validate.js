@@ -15,6 +15,7 @@ export const expenseSchema = z.object({
   is_loan:      z.boolean().default(false),
   loan_person:  z.string().max(100).optional(),
   emoji:        z.string().max(16).nullable().optional(),  // rows store null when no override
+  card_key:     z.string().max(40).nullable().optional(),  // card a Credit Card Bill payment paid; undefined on edit = keep
   // Where an investment expense goes. type: mf | stock | asset | fd.
   invest_target: z.object({
     type:        z.enum(['mf', 'stock', 'asset', 'fd']),
