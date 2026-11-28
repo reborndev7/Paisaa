@@ -13,6 +13,7 @@ import { getMasterDb }                              from './db/master.js'
 import { helmetConfig, apiLimiter, sanitizeBody }   from './middleware/security.js'
 import { errorHandler }                             from './middleware/errorHandler.js'
 import { requireAuth, purgeExpiredSessions, authDisabled } from './middleware/auth.js'
+import { storageGuard, purgeAiUsage } from './middleware/quotas.js'
 import { alertsIngestRouter, registerAlerts } from './routes/alerts.js'
 import { authRouter }                               from './routes/auth.js'
 import { expensesRouter }                           from './routes/expenses.js'
@@ -75,6 +76,7 @@ app.use('/api/alerts', alertsIngestRouter())   // Gmail Apps Script, token auth
 // ── Authenticated routes ────────────────────────────────────────────────────
 const userArea = express.Router()
 userArea.use(requireAuth)
+userArea.use(storageGuard)
 registerAlerts(userArea)
 
 userArea.use('/expenses',    expensesRouter())
@@ -193,6 +195,7 @@ app.use('/api', userArea)
 
 cron.schedule('0 3 * * *', () => {
   try { purgeExpiredSessions() } catch (e) { logger.error({ err: e.message }, 'session purge failed') }
+  try { purgeAiUsage() } catch (e) { logger.error({ err: e.message }, 'ai usage purge failed') }
 })
 
 // ── Single-port mode: serve the built frontend from this same server ────────

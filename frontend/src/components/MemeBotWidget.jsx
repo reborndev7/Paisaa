@@ -200,7 +200,8 @@ export function MemeBotWidget() {
         signal: ctrl.signal,
       })
 
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
+      // Show the server's reason (e.g. daily AI limit) instead of a bare status code.
+      if (!resp.ok) throw new Error((await resp.json().catch(() => null))?.error ?? `HTTP ${resp.status}`)
 
       const reader = resp.body.getReader()
       const decoder = new TextDecoder()
@@ -274,17 +275,19 @@ export function MemeBotWidget() {
       }
     } catch (err) {
       if (err.name === 'AbortError') return
+      // Server reasons (daily AI limit, rate limit) are worth showing; network noise is not.
+      const text = /^HTTP \d|fetch|network/i.test(err.message ?? '') ? 'Could not reach the AI right now.' : err.message
       setMessages(prev => {
         // If bubble was already inserted, update it; otherwise append a new error message
         const exists = prev.some(m => m.id === botIdx)
         if (exists) {
           return prev.map(m =>
             m.id === botIdx
-              ? { ...m, type: 'text', content: 'Could not reach the AI right now. Is Ollama running?' }
+              ? { ...m, type: 'text', content: text }
               : m
           )
         }
-        return [...prev, { role: 'bot', type: 'text', content: 'Could not reach the AI right now. Is Ollama running?' }]
+        return [...prev, { role: 'bot', type: 'text', content: text }]
       })
     } finally {
       setLoading(false)
