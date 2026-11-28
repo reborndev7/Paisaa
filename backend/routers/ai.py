@@ -58,8 +58,8 @@ async def roast(body: dict):
         raise HTTPException(status_code=400, detail='fact is required')
     prompt = MEME_ROAST.format(catalog=memes.catalog_text(), intent=intent, fact=fact[:500])
     try:
-        # gpt-oss reasons before answering, so leave room past the short JSON.
-        content = await llm_client.complete([{'role': 'user', 'content': prompt}], thinking=False, max_tokens=700)
+        # gpt-oss reasons before answering (often 700+ tokens); too small a cap returns empty content.
+        content = await llm_client.complete([{'role': 'user', 'content': prompt}], thinking=False, max_tokens=2000)
     except Exception as e:
         raise HTTPException(status_code=503, detail=str(e))
     parsed = memes.parse(content or '')

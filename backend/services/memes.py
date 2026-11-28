@@ -7,7 +7,9 @@ endpoint. They are copyrighted film/TV frames: set DESI_MEMES=0 to turn them off
 """
 import json
 import os
+import random
 import re
+import unicodedata
 from urllib.parse import quote
 
 DESI_ON = os.getenv('DESI_MEMES', '1') != '0'
@@ -54,11 +56,26 @@ CATALOG = {**{k: (f'memegen:{s}', slots, use) for k, (s, slots, use) in MEMEGEN.
            **({k: (_IMGFLIP + f, slots, use) for k, (f, slots, use) in DESI.items()} if DESI_ON else {})}
 
 
-def catalog_text() -> str:
-    """One line per template for the prompt: id, slots, when to use."""
+def catalog_text(k: int = 12) -> str:
+    """A random k templates for the prompt (at least 4 desi stills when on), one line each.
+
+    A fresh subset per call stops the model defaulting to Drake every time and keeps the prompt small.
+    """
+    desi = [t for t in CATALOG if t in DESI]
+    picks = random.sample(desi, min(4, len(desi)))
+    picks += random.sample([t for t in CATALOG if t not in picks], k - len(picks))
+    random.shuffle(picks)
     return '\n'.join(
-        f'- {k} ({len(slots)} line{"s" * (len(slots) > 1)}: {"; ".join(s or "(empty)" for s in slots)}) — {use}'
-        for k, (_, slots, use) in CATALOG.items())
+        f'- {t} ({len(slots)} line{"s" * (len(slots) > 1)}: {"; ".join(s or "(empty)" for s in slots)}) - {use}'
+        for t in picks for (_, slots, use) in [CATALOG[t]])
+
+
+def _ascii(text: str) -> str:
+    """The memegen font draws boxes for fancy dashes and spaces; reduce lines to plain ASCII."""
+    t = str(text).replace('₹', 'Rs ').strip().strip('"“”')
+    t = re.sub(r'[\u2010-\u2015\u2212]', '-', t)
+    t = unicodedata.normalize('NFKD', t).encode('ascii', 'ignore').decode()
+    return re.sub(r'\s+', ' ', t).strip()[:90]
 
 
 def _enc(text: str) -> str:
@@ -95,7 +112,7 @@ def parse(content: str):
     if t not in CATALOG or not isinstance(raw, list):
         return None
     n = len(CATALOG[t][1])
-    lines = [str(x).strip().strip('"“”')[:90] for x in raw[:n]]
+    lines = [_ascii(x) for x in raw[:n]]
     lines += [''] * (n - len(lines))
     if sum(1 for l in lines if l) < min(n, 2 if n > 1 else 1):
         return None
@@ -111,4 +128,6 @@ if __name__ == '__main__':
         'https://api.memegen.link/images/drake/50~p_off~q/Swiggy_Rs_4k.png?width=760'
     if DESI_ON:
         assert build_url('maal-kidhar', ['Salary']).endswith('/custom/Salary/_.png?background=https://i.imgflip.com/39mo5g.jpg&width=760')
+    assert parse('{"template":"drake","lines":["Ghar ka dal\u2011chawal","Rs\u202f5.4k"]}') == ('drake', ['Ghar ka dal-chawal', 'Rs 5.4k'])
+    assert len(catalog_text().splitlines()) == 12
     print('ok')

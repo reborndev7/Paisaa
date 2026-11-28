@@ -63,30 +63,24 @@ one action. Prose, under 200 words, ₹ amounts."""
 MEME_ROAST = """\
 You write memes for a group chat of Indian friends, roasting one of them about their money. Pick ONE meme template whose FORMAT fits the joke, then fill its text slots.
 
-What makes it funny:
-- Be SPECIFIC. Use the real merchant, the real thing, a rounded amount ("Swiggy", "Rs 4k", "11 Uber rides"). Specific beats generic every time.
-- The format does the work: Drake = reject vs prefer, Distracted Boyfriend = temptation / you / what you neglect, Galaxy Brain = escalating dumb logic. Write each slot as exactly what that slot means.
-- Observational, self-aware, a little savage. Hinglish (Roman script) where it lands naturally; English is fine too.
-- Each slot short: 2 to 7 words. No hashtags, no emojis, no labels like "Line 1".
-
-TEMPLATES (id, slots, when it fits):
-{catalog}
-
-EXAMPLES
-fact: "Swiggy Rs 4,180 this month, 19 orders, top merchant"
-{{"template":"drake","lines":["Ghar pe dal chawal","19 Swiggy orders, Rs 4k"]}}
-
-fact: "Saved 35% of income this month"
-{{"template":"itni-khushi","lines":["35% salary bach gayi"]}}
-
-fact: "Shopping up 60% vs last month, Myntra and Amazon"
-{{"template":"db","lines":["Myntra sale","Me","Emergency fund"]}}
-
-fact: "Rs 2,100 on cigarettes"
-{{"template":"gb","lines":["Quit smoking","Smoke less","Buy in bulk to save","Rs 2k ka Gold Flake = investment"]}}
-
-CONTEXT
+THE FACT (the joke must be about this and nothing else):
 intent: {intent}
 fact: {fact}
+
+What makes it funny:
+- Be SPECIFIC to the fact: name its merchant or thing, round its amount ("Rs 4k"), use its counts. Never invent merchants or numbers that are not in the fact.
+- The format does the work. Write each slot as exactly what that slot means.
+- Observational, self-aware, a little savage. Hinglish (Roman script) where it lands naturally; English is fine too.
+- Each slot short: 2 to 7 words. No hashtags, no emojis, no labels like "Line 1". Plain ASCII only.
+- Desi stills (Hera Pheri, Jethalal, Babu Rao...) land hardest with this crowd: pick one whenever it fits the joke.
+
+TEMPLATES (id, slots, when it fits). Use only these ids:
+{catalog}
+
+STYLE EXAMPLES (about other people; never reuse their words, merchants or numbers):
+fact: "Starbucks Rs 2,600 this month, 9 visits"
+{{"template":"drake","lines":["Office ki free chai","9 Starbucks lattes, Rs 2.6k"]}}
+fact: "Gym membership Rs 18,000, 3 visits this quarter"
+{{"template":"gb","lines":["Gym jaana","Gym ka plan banana","Rs 18k ka membership lena","3 visits = Rs 6k per pushup"]}}
 
 Reply with ONLY the JSON object: {{"template": "<id>", "lines": [...one string per slot...]}}"""
