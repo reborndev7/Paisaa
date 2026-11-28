@@ -174,6 +174,95 @@ function extractCategories(msg, allCategories = []) {
 // ---------------------------------------------------------------------------
 // Main enrichment function
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Holdings: added only when the question is about investments, so other chats
+// stay small and don't send the portfolio to the LLM. Names, amounts and P&L
+// only; never folio numbers, account ids or broker details.
+// ---------------------------------------------------------------------------
+const INVEST_RE = /\b(stocks?|shares?|equity|mutual\s*funds?|mfs?|funds?|sip|portfolio|holdings?|invest\w*|rsus?|nps|epf|ppf|fds?|fixed\s*deposit|gold|net\s*worth|wealth|asset|allocation|returns?|xirr|p&l|pnl|crore)\b/i
+
+const inr = n => `${n < 0 ? '-' : ''}₹${Math.abs(Math.round(n || 0)).toLocaleString('en-IN')}`
+const pct = (cur, inv) => (inv > 0 ? `${((cur - inv) / inv * 100).toFixed(1)}%` : 'n/a')
+
+export function buildHoldingsContext(db, crypto) {
+  const has = t => db.prepare(`SELECT 1 FROM sqlite_master WHERE type='table' AND name=?`).get(t)
+  const lines = []
+  const classes = []
+
+  if (has('stock_holdings')) {
+    const rows = db.prepare(`SELECT symbol, company_name, quantity, avg_buy_price, current_price, invested_amt, current_value
+                             FROM stock_holdings ORDER BY current_value DESC`).all()
+    if (crypto) crypto.decryptRows(rows, ['company_name'])
+    if (rows.length) {
+      let inv = 0, cur = 0
+      lines.push('--- STOCKS (symbol | qty | avg buy | price | invested | value | P&L) ---')
+      for (const r of rows) {
+        const i = r.invested_amt ?? r.quantity * r.avg_buy_price
+        const c = r.current_value ?? (r.current_price != null ? r.quantity * r.current_price : i)
+        inv += i; cur += c
+        lines.push(`  ${r.symbol}${r.company_name ? ` (${r.company_name})` : ''} | ${r.quantity} | ${inr(r.avg_buy_price)} | ${r.current_price != null ? inr(r.current_price) : 'no price'} | ${inr(i)} | ${inr(c)} | ${inr(c - i)} (${pct(c, i)})`)
+      }
+      classes.push(['Stocks', inv, cur])
+    }
+  }
+
+  if (has('mf_holdings')) {
+    const rows = db.prepare(`SELECT fund_name, invested_amt, current_value, xirr FROM mf_holdings ORDER BY current_value DESC`).all()
+    if (crypto) crypto.decryptRows(rows, ['fund_name'])
+    if (rows.length) {
+      let inv = 0, cur = 0
+      lines.push('--- MUTUAL FUNDS (fund | invested | value | P&L | XIRR) ---')
+      for (const r of rows) {
+        const i = r.invested_amt || 0, c = r.current_value ?? i
+        inv += i; cur += c
+        lines.push(`  ${r.fund_name} | ${inr(i)} | ${inr(c)} | ${inr(c - i)} (${pct(c, i)})${r.xirr != null ? ` | ${r.xirr.toFixed(1)}%` : ''}`)
+      }
+      classes.push(['Mutual funds', inv, cur])
+    }
+  }
+
+  if (has('rsu_holdings')) {
+    // One row per vest lot; grouped by symbol. Cost = vest price x vest-day USD/INR, value = live price x live USD/INR.
+    const rows = db.prepare(`SELECT symbol, SUM(quantity) qty, SUM(quantity * vest_price * vest_fx) inv,
+                                    SUM(quantity * COALESCE(current_price, vest_price) * COALESCE(fx_rate, vest_fx)) cur
+                             FROM rsu_holdings GROUP BY symbol ORDER BY cur DESC`).all()
+    if (rows.length) {
+      let inv = 0, cur = 0
+      lines.push('--- RSUs (symbol | shares | cost basis | value | P&L) ---')
+      for (const r of rows) {
+        inv += r.inv; cur += r.cur
+        lines.push(`  ${r.symbol} | ${r.qty} | ${inr(r.inv)} | ${inr(r.cur)} | ${inr(r.cur - r.inv)} (${pct(r.cur, r.inv)})`)
+      }
+      classes.push(['RSUs', inv, cur])
+    }
+  }
+
+  if (has('other_assets')) {
+    const rows = db.prepare(`SELECT kind, name, invested, current_value, monthly_contribution, maturity_date FROM other_assets ORDER BY current_value DESC`).all()
+    if (crypto) crypto.decryptRows(rows, ['name'])
+    if (rows.length) {
+      let inv = 0, cur = 0
+      lines.push('--- OTHER ASSETS (kind | name | invested | value | monthly | matures) ---')
+      for (const r of rows) {
+        inv += r.invested ?? r.current_value; cur += r.current_value
+        lines.push(`  ${r.kind} | ${r.name} | ${r.invested != null ? inr(r.invested) : '-'} | ${inr(r.current_value)} | ${r.monthly_contribution ? inr(r.monthly_contribution) : '-'} | ${r.maturity_date || '-'}`)
+      }
+      classes.push(['Other assets', inv, cur])
+    }
+  }
+
+  if (!classes.length) return '\n=== HOLDINGS ===\n  (no investments recorded)\n'
+  const total = classes.reduce((a, [, , c]) => a + c, 0)
+  const alloc = classes.map(([n, i, c]) => `  ${n}: ${inr(c)} (${(c / total * 100).toFixed(1)}% of portfolio), invested ${inr(i)}, P&L ${pct(c, i)}`)
+  return `
+=== HOLDINGS (current snapshot, prices as last refreshed) ===
+Portfolio value: ${inr(total)}
+--- ALLOCATION ---
+${alloc.join('\n')}
+${lines.join('\n')}
+`
+}
+
 export function buildChatContext(db, message, { crypto } = {}) {
   const dateRange  = extractDateRange(message)
   // We need the user's actual category vocabulary up front so the keyword
@@ -449,8 +538,13 @@ ${monthlyLines || '  (no data)'}
 ${topTxnLines || '  (no data)'}
 ===========================================`
 
+  let holdings = ''
+  if (INVEST_RE.test(message)) {
+    try { holdings = buildHoldingsContext(db, crypto) } catch (e) { console.error('[chat] holdings context:', e.message) }
+  }
+
   return {
-    contextBlock,
+    contextBlock: contextBlock + holdings,
     dateRange,
     catIntent,
     hasData: catRows.length > 0,
