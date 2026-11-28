@@ -105,7 +105,7 @@ fun HomeScreen(user: User, contentPadding: PaddingValues, openLedger: () -> Unit
                 Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     FitText("Net worth", labelStyle())
                     if (netWorth == null) Bone(200.dp, 52.dp)
-                    else HeroAmount(netWorth!!, 52, if (netWorth!! < 0) p.danger else p.text)
+                    else HeroAmount(netWorth!!, 46, if (netWorth!! < 0) p.danger else p.text, modifier = Modifier.fillMaxWidth(0.85f))
                 }
             }
             val d = data
@@ -164,10 +164,10 @@ fun HomeScreen(user: User, contentPadding: PaddingValues, openLedger: () -> Unit
 @Composable
 private fun Greeting(user: User) {
     val first = user.name?.trim()?.split(" ")?.firstOrNull()?.ifBlank { null } ?: "there"
-    Row(Modifier.fillMaxWidth().height(72.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            FitText(timeGreeting().replaceFirstChar { it.uppercase() }, labelStyle().copy(fontSize = 14.sp))
-            FitText(first, displayStyle(30))
+    Row(Modifier.fillMaxWidth().height(84.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            FitText(timeGreeting().replaceFirstChar { it.uppercase() }, labelStyle().copy(fontSize = 18.sp))
+            FitText(first, displayStyle(38))
         }
         AsyncImage(model = user.pictureUrl, contentDescription = user.name,
             modifier = Modifier.size(48.dp).clip(CircleShape).glass(CircleShape, elevation = 0.dp))

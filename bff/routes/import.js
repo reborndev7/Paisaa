@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import multer from 'multer'
+import { userUploadLimiter, maxUploadBytes } from '../middleware/quotas.js'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { writeFileSync, unlinkSync, existsSync } from 'fs'
@@ -21,7 +22,7 @@ const XLSX_MAGIC = Buffer.from([0x50, 0x4b, 0x03, 0x04])
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 25 * 1024 * 1024 },
+  limits: { fileSize: maxUploadBytes() },
   fileFilter: (_req, file, cb) => {
     const extOk  = /\.(xlsx|xls|csv)$/i.test(file.originalname)
     const mimeOk = ALLOWED_MIMES.has(file.mimetype)
@@ -33,7 +34,7 @@ const upload = multer({
 export function importRouter() {
   const r = Router()
 
-  r.post('/excel', upload.single('file'), async (req, res) => {
+  r.post('/excel', userUploadLimiter, upload.single('file'), async (req, res) => {
     if (!req.file) return res.status(400).json({ error: 'No file provided. Field name must be "file".' })
 
     const overwrite = req.query.overwrite !== '0'
