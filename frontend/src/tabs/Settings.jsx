@@ -27,7 +27,7 @@ function AIStatus() {
     <Card style={{ marginBottom: 0 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span style={{ fontSize: 20 }}>🤖</span>
+          <img src="/ai-pig.webp" alt="" aria-hidden width={36} height={36} style={{ borderRadius: 10, flexShrink: 0 }} />
           <div style={{ minWidth: 0 }}>
             <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--text)', letterSpacing: '-0.01em' }}>Inference Backend Sync</div>
             <div style={{ fontSize: 12, color: 'var(--text-2)', marginTop: 1 }}>Qwen3 · 14B · localhost:11434</div>
@@ -81,7 +81,7 @@ function BudgetSection() {
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
                   <Badge category={b.category} size="lg" />
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <span style={{ fontFamily: "'Bricolage Grotesque Variable',sans-serif", fontWeight: 700, fontSize: 14, color: 'var(--text)' }}>{fmtINR(b.monthly_limit)}</span>
+                    <span style={{ fontFamily: "'Plus Jakarta Sans Variable',sans-serif", fontWeight: 700, fontSize: 14, color: 'var(--text)' }}>{fmtINR(b.monthly_limit)}</span>
                     <span style={{ fontSize: 12, color: 'var(--text-2)' }}>· alert at {pct}%</span>
                     <button onClick={() => remove(b.id)} aria-label="Remove budget"
                       style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--danger)', display: 'inline-flex', padding: 4, borderRadius: 6 }}>
@@ -246,7 +246,7 @@ function BankSettings() {
 
       {(primaryCount > 1 || secondaryCount > 1) && (
         <div style={{ marginBottom: 12, padding: '8px 12px', background: 'var(--warning-light)', borderRadius: 8, border: '1px solid var(--warning)', fontSize: 12, color: 'var(--text-2)' }}>
-          ⚠️ Only the first Primary and first Secondary bank are used for balance columns. Others with the same role are ignored.
+          Only the first Primary and first Secondary bank are used for balance columns. Others with the same role are ignored.
         </div>
       )}
 

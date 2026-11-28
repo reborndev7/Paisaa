@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { maskMoney } from '../../utils/formatters.js'
 import { Card } from '../ui.jsx'
 
 const TONE = {
@@ -26,8 +27,8 @@ export function InsightsPanel({ insights = [], setPage, limit = 5, title = 'What
             <div key={i} style={{ display: 'flex', gap: 12, alignItems: 'flex-start', padding: '13px 0', borderTop: i ? '1px solid var(--border-soft)' : 'none' }}>
               <span style={{ marginTop: 2, fontSize: 10, fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', color: t.dot, background: t.bg, borderRadius: 6, padding: '3px 7px', flexShrink: 0, minWidth: 44, textAlign: 'center' }}>{t.label}</span>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)', lineHeight: 1.35 }}>{x.title}</div>
-                <div style={{ fontSize: 12.5, color: 'var(--text-2)', marginTop: 3, lineHeight: 1.5 }}>{x.detail}</div>
+                <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)', lineHeight: 1.35 }}>{maskMoney(x.title)}</div>
+                <div style={{ fontSize: 12.5, color: 'var(--text-2)', marginTop: 3, lineHeight: 1.5 }}>{maskMoney(x.detail)}</div>
               </div>
               {x.action && setPage && (
                 <button type="button" onClick={() => setPage(x.action.page)}

@@ -163,7 +163,7 @@ function SourceTicker({ items }) {
               }}>
                 <div style={{
                   width: `${pct}%`, height: '100%', borderRadius: 999,
-                  background: 'linear-gradient(90deg, var(--accent), var(--success))',
+                  background: 'var(--accent)',
                 }} />
               </div>
             </div>
@@ -231,7 +231,7 @@ function AnnualView({ income, fy, setFy }) {
                         initial={{ width: 0 }}
                         animate={{ width: `${Math.max(pct, 2)}%` }}
                         transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-                        style={{ position: 'absolute', left: 0, top: 0, bottom: 0, background: 'linear-gradient(90deg, var(--success), #5BAFC4)', borderRadius: 8 }}
+                        style={{ position: 'absolute', left: 0, top: 0, bottom: 0, background: 'var(--success)', borderRadius: 8 }}
                       />
                     )}
                     <span className="mono" style={{

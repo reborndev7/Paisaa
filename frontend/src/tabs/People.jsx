@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { Icon3D } from '../components/Icon3D.jsx'
 import { get, post, del } from '../api/client.js'
 import { fmtINR, fmtINRCompact } from '../utils/formatters.js'
 import { useToast } from '../hooks/useToast.js'
@@ -309,12 +310,7 @@ function SplitCard({ split, onSettlePart, onDelete }) {
   return (
     <Card>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
-        <div style={{
-          width: 40, height: 40, borderRadius: 12, flexShrink: 0,
-          background: allSettled ? 'rgba(148,163,184,0.15)' : 'rgba(26,58,58,0.12)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontSize: 18,
-        }}>⚖</div>
+        <Icon3D emoji="🤝" size={40} style={{ opacity: allSettled ? 0.55 : 1 }} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span style={{ fontWeight: 700, fontSize: 15, color: 'var(--text)' }}>{split.description}</span>

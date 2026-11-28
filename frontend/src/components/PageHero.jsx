@@ -228,15 +228,14 @@ export function StatCards({ items = [], minCol = 200 }) {
 }
 
 function StatTile({ it }) {
-  const t = TINTS[it.tint || 'plain']
-  const { ref, tiltStyle, shimmer } = useCardTilt(8)
+  // Uniform glass tiles like the app: no pastel tints or tilt; colour only on values that mean something (it.accent).
+  const t = TINTS.plain
   return (
-    <div ref={ref} style={{
-      ...tiltStyle,
+    <div style={{
       position: 'relative', overflow: 'hidden',
-      background: t.bg,
-      border: `1px solid ${t.bd}`,
-      borderRadius: 18,
+      background: 'var(--glass-bg)', WebkitBackdropFilter: 'var(--glass-blur)', backdropFilter: 'var(--glass-blur)',
+      border: '1px solid var(--glass-border)', boxShadow: 'var(--shadow-sm), inset 0 1px 0 rgba(255,255,255,0.55)',
+      borderRadius: 'var(--r-lg)',
       padding: it.icon ? '16px 18px' : '20px 22px',
       minWidth: 0,
       display: 'flex',
@@ -268,7 +267,6 @@ function StatTile({ it }) {
           <div style={{ marginTop: 5, fontSize: 12, color: 'var(--text-2)' }}>{it.sub}</div>
         )}
       </div>
-      <div aria-hidden style={{ position: 'absolute', inset: 0, background: shimmer, opacity: 0.5, pointerEvents: 'none' }} />
     </div>
   )
 }

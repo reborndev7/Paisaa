@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { Icon } from '../icons.jsx'
 import { get, post, del } from '../../api/client.js'
 import { fmtINR } from '../../utils/formatters.js'
 import { toast } from '../../hooks/useToast.js'
@@ -66,7 +67,7 @@ export function RecurringTemplates() {
                     >
                       {posted.has(t.id) ? '✓ Posted' : 'Post This Month'}
                     </button>
-                    <button onClick={() => remove(t.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--danger)', fontSize: 14 }}>🗑</button>
+                    <button onClick={() => remove(t.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--danger)', display: 'grid', placeItems: 'center' }} aria-label="Delete template"><Icon.trash size={16} color="var(--danger)" /></button>
                   </td>
                 </tr>
               ))}

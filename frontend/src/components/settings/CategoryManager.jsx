@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { Icon3D } from '../Icon3D.jsx'
 import { createPortal } from 'react-dom'
 import { get, post, patch, del } from '../../api/client.js'
 import { Card, CardTitle, Btn, PInput } from '../ui.jsx'
@@ -72,7 +73,7 @@ function EmojiPicker({ emojis, value, anchorRef, onChange, onClose }) {
             cursor: 'pointer', fontSize: 20, display: 'grid', placeItems: 'center',
             transition: 'background 0.1s',
           }}>
-          {e}
+          <Icon3D emoji={e} size={26} />
         </button>
       ))}
     </div>,
@@ -137,7 +138,7 @@ function CategoryRow({ item, emojis, onSave, onDelete }) {
           cursor: editing ? 'pointer' : 'default',
           fontSize: 20, display: 'grid', placeItems: 'center',
         }}>
-        {emoji}
+        <Icon3D emoji={emoji} size={24} />
       </button>
       {pickerOpen && (
         <EmojiPicker emojis={emojis} value={emoji} anchorRef={emojiAnchor}
@@ -233,7 +234,7 @@ export function CategoryManager() {
               boxShadow: tab === t ? 'var(--shadow-xs)' : 'none',
               transition: 'all 0.15s',
             }}>
-            {t === 'expense' ? '💸 Expense' : '💰 Income'}
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Icon3D emoji={t === 'expense' ? '💸' : '💰'} size={20} />{t === 'expense' ? 'Expense' : 'Income'}</span>
           </button>
         ))}
       </div>
@@ -258,7 +259,7 @@ export function CategoryManager() {
             background: 'var(--surface)', cursor: 'pointer', fontSize: 20,
             display: 'grid', placeItems: 'center', flexShrink: 0,
           }}>
-          {newEmoji}
+          <Icon3D emoji={newEmoji} size={24} />
         </button>
         {pickerOpen && (
           <EmojiPicker emojis={emojis} value={newEmoji} anchorRef={pickerRef}

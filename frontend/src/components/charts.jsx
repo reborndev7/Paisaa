@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
+import { CategoryIcon } from './Icon3D.jsx'
+import { ProgressBar } from './ui.jsx'
 import { getCategoryColor } from '../utils/categoryColors.js'
 import { fmtINRCompact, fmtINR, fmtPct } from '../utils/formatters.js'
 
@@ -29,7 +31,7 @@ export function Sparkline({ data, width, height, color, stretch }) {
     return [x, y]
   })
   const trend = data[data.length - 1] >= data[0]
-  const c = color ?? (trend ? 'var(--accent-solid)' : '#E9C5B2')
+  const c = color ?? (trend ? 'var(--accent-solid)' : '#A9C3EE')
   const line = smoothPath(pts)
   const areaPath = `${line} L${pts[pts.length - 1][0]},${H} L${pts[0][0]},${H} Z`
   // Colours can be `var(--token)`, whose punctuation is illegal in an SVG id —
@@ -56,64 +58,84 @@ export function Sparkline({ data, width, height, color, stretch }) {
 }
 
 // ── Donut Chart ───────────────────────────────────────────────────────────────
-export function DonutChart({ data, size, showLegend }) {
+// Same design as the app: thin rounded ring with the total inside, then full-width rows
+// (3D icon, name, amount, share %, share bar). Hovering a row or a slice highlights both.
+export function DonutChart({ data, size, centerLabel = 'spent' }) {
   const [hov, setHov] = useState(null)
-  const S = size ?? 200
-  const filtered = (data ?? []).filter(d => d.amount > 0)
-  const total = filtered.reduce((s, d) => s + d.amount, 0)
+  // Layout follows the space the card actually has: two columns (ring | rows) once there's room for both
+  // to breathe, stacked in narrow cards and on phones. Measured, not guessed from the viewport.
+  const boxRef = useRef(null)
+  const [wide, setWide] = useState(false)
+  useEffect(() => {
+    const el = boxRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(([e]) => setWide(e.contentRect.width >= 600))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const columns = wide
+  const S = size ?? 184
+  const all = (data ?? []).filter(d => d.amount > 0).sort((a, b) => b.amount - a.amount)
+  const total = all.reduce((s, d) => s + d.amount, 0)
   if (!total) return null
-  const cx = S / 2, cy = S / 2, r = S / 2 - 18, ir = r * 0.56
-  let angle = -Math.PI / 2
-  const arcs = filtered.map(d => {
-    const sweep = (d.amount / total) * 2 * Math.PI
-    const sa = angle, ea = angle + sweep
-    angle += sweep
-    const large = sweep > Math.PI ? 1 : 0
-    const mid = sa + sweep / 2
-    const off = hov === d.category ? 7 : 0
-    const ox = Math.cos(mid) * off, oy = Math.sin(mid) * off
-    const x1 = cx + r * Math.cos(sa) + ox, y1 = cy + r * Math.sin(sa) + oy
-    const x2 = cx + r * Math.cos(ea) + ox, y2 = cy + r * Math.sin(ea) + oy
-    const xi1 = cx + ir * Math.cos(sa) + ox, yi1 = cy + ir * Math.sin(sa) + oy
-    const xi2 = cx + ir * Math.cos(ea) + ox, yi2 = cy + ir * Math.sin(ea) + oy
-    const path = `M${x1},${y1} A${r},${r},0,${large},1,${x2},${y2} L${xi2},${yi2} A${ir},${ir},0,${large},0,${xi1},${yi1} Z`
-    return { ...d, path }
+  const top = all.slice(0, 6)
+  const rest = all.slice(6).reduce((s, d) => s + d.amount, 0)
+  const rows = rest > 0 ? [...top, { category: 'Other', amount: rest, emoji: '📦' }] : top
+  const stroke = S * 0.1, r = (S - stroke) / 2, C = 2 * Math.PI * r, gap = all.length > 1 ? Math.min(6, C * 0.012) : 0
+  let offset = 0
+  const colorOf = d => d.color ?? getCategoryColor(d.category)
+  const segs = all.map(d => {
+    const len = (d.amount / total) * C
+    const seg = { ...d, dash: Math.max(len - gap, 0.1), offset }
+    offset += len
+    return seg
   })
-  const hovItem = filtered.find(d => d.category === hov)
+  const hovItem = all.find(d => d.category === hov)
   return (
-    <div style={{ display: 'flex', gap: 20, alignItems: 'center', flexWrap: 'wrap' }}>
-      <svg width={S} height={S} style={{ flexShrink: 0, overflow: 'visible' }}>
-        {arcs.map(arc => (
-          <path key={arc.category} d={arc.path} fill={getCategoryColor(arc.category)}
-            opacity={hov === null || hov === arc.category ? 1 : 0.28}
-            style={{ cursor: 'pointer', transition: 'opacity 0.15s' }}
-            onMouseEnter={() => setHov(arc.category)} onMouseLeave={() => setHov(null)} />
-        ))}
-        <text x={cx} y={cy - 8} textAnchor="middle" fontSize={10} fill="var(--text-2)" fontFamily="'Plus Jakarta Sans Variable',sans-serif" fontWeight={600}>
-          {hovItem ? hovItem.category.slice(0, 11) : 'Total Spent'}
-        </text>
-        <text x={cx} y={cy + 11} textAnchor="middle" fontSize={16} fill="var(--text)" fontFamily="'Bricolage Grotesque Variable',sans-serif" fontWeight={800}>
-          {fmtINRCompact(hovItem ? hovItem.amount : total)}
-        </text>
-        {hovItem && (
-          <text x={cx} y={cy + 25} textAnchor="middle" fontSize={9} fill="var(--text-2)" fontFamily="'Plus Jakarta Sans Variable',sans-serif">
-            {fmtPct((hovItem.amount / total) * 100)}
-          </text>
-        )}
-      </svg>
-      {showLegend !== false && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 5, flex: 1, minWidth: 120 }}>
-          {arcs.slice(0, 8).map(arc => (
-            <div key={arc.category}
-              onMouseEnter={() => setHov(arc.category)} onMouseLeave={() => setHov(null)}
-              style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', opacity: hov === null || hov === arc.category ? 1 : 0.4, transition: 'opacity 0.15s' }}>
-              <div style={{ width: 8, height: 8, borderRadius: 2, background: getCategoryColor(arc.category), flexShrink: 0 }} />
-              <span style={{ fontSize: 12, color: 'var(--text)', flex: 1, fontWeight: 500 }}>{arc.category}</span>
-              <span style={{ fontSize: 12, color: 'var(--text-2)', fontWeight: 600 }}>{fmtINRCompact(arc.amount)}</span>
-            </div>
+    // columns: ring on the left, rows on the right (wide cards); otherwise stacked (narrow cards, mobile).
+    <div ref={boxRef} style={{ display: 'flex', flexDirection: columns ? 'row' : 'column', alignItems: 'center', gap: columns ? 48 : 22, width: '100%' }}>
+      <div style={{ position: 'relative', width: S, height: S, flexShrink: 0 }}>
+        <svg width={S} height={S} viewBox={`0 0 ${S} ${S}`} style={{ transform: 'rotate(-90deg)', display: 'block' }}>
+          {segs.map(sg => (
+            <circle key={sg.category} cx={S / 2} cy={S / 2} r={r} fill="none" stroke={colorOf(sg)}
+              strokeWidth={hov === sg.category ? stroke * 1.25 : stroke} strokeLinecap="round"
+              strokeDasharray={`${sg.dash} ${C}`} strokeDashoffset={-sg.offset}
+              opacity={hov === null || hov === sg.category ? 1 : 0.3}
+              style={{ cursor: 'pointer', transition: 'opacity 0.15s, stroke-width 0.15s' }}
+              onMouseEnter={() => setHov(sg.category)} onMouseLeave={() => setHov(null)} />
           ))}
+        </svg>
+        <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', textAlign: 'center', pointerEvents: 'none' }}>
+          <div>
+            <div className="font-display" style={{ fontSize: S * 0.14, fontWeight: 800, color: 'var(--text)', letterSpacing: '-0.03em' }}>
+              {fmtINRCompact(hovItem ? hovItem.amount : total)}
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-2)', marginTop: 2, maxWidth: S * 0.6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {hovItem ? hovItem.category : centerLabel}
+            </div>
+          </div>
         </div>
-      )}
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14, width: '100%', flex: columns ? 1 : undefined, minWidth: 0 }}>
+        {rows.map(d => {
+          const c = colorOf(d)
+          const pct = (d.amount / total) * 100
+          return (
+            <div key={d.category} onMouseEnter={() => setHov(d.category)} onMouseLeave={() => setHov(null)}
+              style={{ display: 'flex', alignItems: 'center', gap: 12, opacity: hov === null || hov === d.category ? 1 : 0.45, transition: 'opacity 0.15s' }}>
+              <CategoryIcon category={d.category} emoji={d.emoji} size={34} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 6 }}>
+                  <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.category}</span>
+                  <span className="mono" style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text)' }}>{fmtINRCompact(d.amount)}</span>
+                  <span style={{ fontSize: 12, color: 'var(--text-3)', width: 34, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{Math.round(pct)}%</span>
+                </div>
+                <ProgressBar pct={pct} color={c} height={6} />
+              </div>
+            </div>
+          )
+        })}
+      </div>
     </div>
   )
 }
@@ -137,7 +159,7 @@ export function BarChart({ data, height }) {
           const y = padT + (1 - f) * H
           return (
             <g key={f}>
-              <line x1={padL} y1={y} x2={chartW - padR} y2={y} stroke={f === 0 ? '#E2DBCF' : 'var(--border)'} strokeWidth={f === 0 ? 1.5 : 1} />
+              <line x1={padL} y1={y} x2={chartW - padR} y2={y} stroke={f === 0 ? 'var(--border-focus)' : 'var(--border)'} strokeWidth={f === 0 ? 1.5 : 1} />
               <text x={padL - 5} y={y + 4} textAnchor="end" fontSize={9} fill="var(--text-3)" fontFamily="'Plus Jakarta Sans Variable',sans-serif">{fmtINRCompact(maxVal * f)}</text>
             </g>
           )
@@ -151,19 +173,19 @@ export function BarChart({ data, height }) {
           const expY = getY(d.expenses)
           return (
             <g key={d.month ?? i} onMouseEnter={() => setHov(i)} onMouseLeave={() => setHov(null)} style={{ cursor: 'pointer' }}>
-              {isH && <rect x={gx - 3} y={padT} width={barW * 2 + gap + 6} height={H} rx={6} fill="#F1EDE4" />}
+              {isH && <rect x={gx - 3} y={padT} width={barW * 2 + gap + 6} height={H} rx={6} fill="var(--accent-light)" />}
               <defs>
                 <linearGradient id={`inc-${i}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--accent-solid)" /><stop offset="100%" stopColor="var(--accent-solid)" /></linearGradient>
-                <linearGradient id={`exp-${i}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#E9C5B2" /><stop offset="100%" stopColor="#E9C5B2" /></linearGradient>
+                <linearGradient id={`exp-${i}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#A9C3EE" /><stop offset="100%" stopColor="#A9C3EE" /></linearGradient>
               </defs>
               <rect x={gx} y={incY} width={barW} height={incH} rx={4} fill="var(--accent-solid)" opacity={isH ? 1 : 0.9} />
-              <rect x={gx + barW + gap} y={expY} width={barW} height={expH} rx={4} fill="#E9C5B2" opacity={isH ? 1 : 0.9} />
+              <rect x={gx + barW + gap} y={expY} width={barW} height={expH} rx={4} fill="#A9C3EE" opacity={isH ? 1 : 0.9} />
               {isH && (
                 <g>
                   <rect x={gx - 8} y={padT - 46} width={90} height={42} rx={7} fill="var(--text)" opacity={0.92} />
-                  <text x={gx + 28} y={padT - 31} textAnchor="middle" fontSize={9} fill="#CFC9BC" fontFamily="'Plus Jakarta Sans Variable',sans-serif">{d.month ?? d.month_key}</text>
+                  <text x={gx + 28} y={padT - 31} textAnchor="middle" fontSize={9} fill="var(--surface-3)" fontFamily="'Plus Jakarta Sans Variable',sans-serif">{d.month ?? d.month_key}</text>
                   <text x={gx + 28} y={padT - 19} textAnchor="middle" fontSize={9} fill="var(--accent-solid)" fontFamily="'Plus Jakarta Sans Variable',sans-serif">In {fmtINRCompact(d.income)}</text>
-                  <text x={gx + 28} y={padT - 8} textAnchor="middle" fontSize={9} fill="#E9C5B2" fontFamily="'Plus Jakarta Sans Variable',sans-serif">Out {fmtINRCompact(d.expenses)}</text>
+                  <text x={gx + 28} y={padT - 8} textAnchor="middle" fontSize={9} fill="#A9C3EE" fontFamily="'Plus Jakarta Sans Variable',sans-serif">Out {fmtINRCompact(d.expenses)}</text>
                 </g>
               )}
               <text x={gx + barW + gap / 2} y={H + padT + 22} textAnchor="middle" fontSize={9} fill="var(--text-2)" fontFamily="'Plus Jakarta Sans Variable',sans-serif">{d.month ?? d.month_key}</text>
@@ -173,7 +195,7 @@ export function BarChart({ data, height }) {
         <g transform={`translate(${chartW - 108},2)`}>
           <circle cx={4} cy={5} r={4} fill="var(--accent-solid)" />
           <text x={12} y={8} fontSize={10} fill="var(--text-2)" fontFamily="'Plus Jakarta Sans Variable',sans-serif">Income</text>
-          <circle cx={60} cy={5} r={4} fill="#E9C5B2" />
+          <circle cx={60} cy={5} r={4} fill="#A9C3EE" />
           <text x={68} y={8} fontSize={10} fill="var(--text-2)" fontFamily="'Plus Jakarta Sans Variable',sans-serif">Expenses</text>
         </g>
       </svg>
@@ -213,7 +235,7 @@ export function AreaChart({ series, months, height, activeCategories }) {
           const y = gy(maxVal * f)
           return (
             <g key={f}>
-              <line x1={padL} y1={y} x2={W - padR} y2={y} stroke={f === 0 ? '#E2DBCF' : 'var(--border)'} strokeWidth={f === 0 ? 1.5 : 1} strokeDasharray={f === 0 ? '0' : '4,4'} />
+              <line x1={padL} y1={y} x2={W - padR} y2={y} stroke={f === 0 ? 'var(--border-focus)' : 'var(--border)'} strokeWidth={f === 0 ? 1.5 : 1} strokeDasharray={f === 0 ? '0' : '4,4'} />
               <text x={padL - 6} y={y + 4} textAnchor="end" fontSize={9} fill="var(--text-3)" fontFamily="'Plus Jakarta Sans Variable',sans-serif">{fmtINRCompact(maxVal * f)}</text>
             </g>
           )

@@ -1,20 +1,12 @@
 import { useState, useEffect } from 'react'
 import './WalletLoader.css'
 
-export function WalletLoader() {
+/** Loading state: a ₹ coin dropping into the PAISAA piggy bank. Name kept so every existing caller picks it up. */
+export function WalletLoader({ size = 120 }) {
   return (
-    <div className="wallet-loader">
-      <div className="wallet-back" />
-      <div className="bill bill-1" />
-      <div className="bill bill-2" />
-      <div className="bill bill-3" />
-      <div className="wallet-front">
-        <div className="wl-text">
-          <span className="wl-dot">.</span>
-          <span className="wl-dot">.</span>
-          <span className="wl-dot">.</span>
-        </div>
-      </div>
+    <div className="pig-loader" role="status" aria-label="Loading" style={{ '--s': `${size}px` }}>
+      <span className="coin" aria-hidden>₹</span>
+      <img className="pig" src="/mascot.webp" alt="" aria-hidden />
     </div>
   )
 }

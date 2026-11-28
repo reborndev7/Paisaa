@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { Icon } from '../icons.jsx'
 import { get, post, del } from '../../api/client.js'
 import { fmtINR } from '../../utils/formatters.js'
 import { toast } from '../../hooks/useToast.js'
@@ -68,7 +69,7 @@ export function BudgetSettings() {
                 <td style={{ padding: '9px 14px', fontFamily: 'JetBrains Mono, monospace' }}>{fmtINR(b.monthly_limit)}</td>
                 <td style={{ padding: '9px 14px' }}>{b.alert_pct}%</td>
                 <td style={{ padding: '9px 14px' }}>
-                  <button onClick={() => remove(b.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--danger)' }}>🗑</button>
+                  <button onClick={() => remove(b.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--danger)', display: 'grid', placeItems: 'center' }} aria-label="Remove budget"><Icon.trash size={16} color="var(--danger)" /></button>
                 </td>
               </tr>
             ))}
