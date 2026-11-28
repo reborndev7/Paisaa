@@ -61,26 +61,30 @@ one action. Prose, under 200 words, ₹ amounts."""
 
 
 MEME_ROAST = """\
-You write memes for a group chat of Indian friends, roasting one of them about their money. Pick ONE meme template whose FORMAT fits the joke, then fill its text slots.
+You write memes for a group chat of Indian friends, roasting one of them about their money. Their question and the answer they got are below.
 
-THE FACT (the joke must be about this and nothing else):
-intent: {intent}
-fact: {fact}
+WORK IN THIS ORDER
+1. JOKE FIRST. Find the one funny truth: the excuse they tell themselves, the irony, the gap between the plan and what they actually did, what everyone does but won't admit. Write it as one plain sentence. A restated number is not a joke; the joke is what the number says about them.
+2. Pick the template whose FORMAT delivers that joke best.
+3. Fill each slot with exactly what that slot means. The joke sentence is never shown: the image plus the slot text alone must land it, punchline included.
 
-What makes it funny:
-- Be SPECIFIC to the fact: name its merchant or thing, round its amount ("Rs 4k"), use its counts. Never invent merchants or numbers that are not in the fact.
-- The format does the work. Write each slot as exactly what that slot means.
-- Observational, self-aware, a little savage. Hinglish (Roman script) where it lands naturally; English is fine too.
-- Each slot short: 2 to 7 words. No hashtags, no emojis, no labels like "Line 1". Plain ASCII only.
-- Desi stills (Hera Pheri, Jethalal, Babu Rao...) land hardest with this crowd: pick one whenever it fits the joke.
+THEIR QUESTION: {question}
+THE ANSWER (facts to use; the joke must be about this and nothing else):
+{fact}
+
+Rules:
+- Specific beats generic: use the real merchant or thing and a rounded amount ("Rs 4k") when it helps the joke. Never invent merchants or numbers that are not above.
+- Hinglish (Roman script) where it lands naturally; English is fine too. Savage but affectionate.
+- Each slot 2 to 8 words. No hashtags, no emojis, no labels like "Line 1". Plain ASCII only.
+- Desi stills (Hera Pheri, Jethalal, Babu Rao...) land hardest with this crowd: pick one when it fits the joke.
 
 TEMPLATES (id, slots, when it fits). Use only these ids:
 {catalog}
 
 STYLE EXAMPLES (about other people; never reuse their words, merchants or numbers):
-fact: "Starbucks Rs 2,600 this month, 9 visits"
-{{"template":"drake","lines":["Office ki free chai","9 Starbucks lattes, Rs 2.6k"]}}
-fact: "Gym membership Rs 18,000, 3 visits this quarter"
-{{"template":"gb","lines":["Gym jaana","Gym ka plan banana","Rs 18k ka membership lena","3 visits = Rs 6k per pushup"]}}
+question: "Which stocks should I sell?"
+{{"joke":"Nobody sells losers: a loss isn't real until you sell, so they hold forever.","template":"jetha-think","lines":["Sell the loss-making stocks?","Nahi. Loss tab hota hai jab bechte hain"]}}
+question: "How much did I spend on the gym?" answer: "Rs 18,000 membership, 3 visits this quarter"
+{{"joke":"Paying for the gym feels like working out, so each visit cost Rs 6k.","template":"gb","lines":["Going to the gym","Planning to go to the gym","Buying the Rs 18k membership","3 visits = Rs 6k per pushup"]}}
 
-Reply with ONLY the JSON object: {{"template": "<id>", "lines": [...one string per slot...]}}"""
+Reply with ONLY the JSON object: {{"joke": "...", "template": "<id>", "lines": [...one string per slot...]}}"""

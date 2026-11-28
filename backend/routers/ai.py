@@ -4,7 +4,15 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from models.schemas import ChatRequest
 from models.prompts import MONTHLY_SUMMARY, ANOMALY, CHAT_SYSTEM, INVESTMENT_ANALYSIS, MEME_ROAST
-from services import ollama_client, llm as llm_client, memes
+import logging
+import os
+from services import ollama_client, llm as llm_client, memes, grok_client
+
+log = logging.getLogger(__name__)
+# Optional separate model for memes: any OpenAI-compatible endpoint (defaults to the main LLM's).
+MEME_MODEL    = os.getenv('MEME_MODEL', '').strip()
+MEME_BASE_URL = os.getenv('MEME_BASE_URL', '').strip()
+MEME_API_KEY  = os.getenv('MEME_API_KEY', '').strip()
 
 router = APIRouter(prefix='/ai', tags=['ai'])
 
@@ -56,12 +64,23 @@ async def roast(body: dict):
     fact   = body.get('fact', '')
     if not fact:
         raise HTTPException(status_code=400, detail='fact is required')
-    prompt = MEME_ROAST.format(catalog=memes.catalog_text(), intent=intent, fact=fact[:500])
-    try:
-        # gpt-oss reasons before answering (often 700+ tokens); too small a cap returns empty content.
-        content = await llm_client.complete([{'role': 'user', 'content': prompt}], thinking=False, max_tokens=2000)
-    except Exception as e:
-        raise HTTPException(status_code=503, detail=str(e))
+    question = body.get('question') or f'(about their {intent})'
+    prompt = MEME_ROAST.format(catalog=memes.catalog_text(), question=str(question)[:200], fact=fact[:500])
+    messages = [{'role': 'user', 'content': prompt}]
+    content = None
+    if MEME_MODEL or MEME_API_KEY:
+        # A separate (funnier) model for memes; any failure falls back to the main LLM.
+        try:
+            content = await grok_client.complete(messages, max_tokens=2000, model=MEME_MODEL or None,
+                                                 base=MEME_BASE_URL or None, key=MEME_API_KEY or None)
+        except Exception as e:
+            log.warning(f'meme model failed ({e}), using the main LLM')
+    if not memes.parse(content or ''):
+        try:
+            # gpt-oss reasons before answering (often 700+ tokens); too small a cap returns empty content.
+            content = await llm_client.complete(messages, thinking=False, max_tokens=2000)
+        except Exception as e:
+            raise HTTPException(status_code=503, detail=str(e))
     parsed = memes.parse(content or '')
     if not parsed:
         # The clients substitute a curated fallback meme on any error.
