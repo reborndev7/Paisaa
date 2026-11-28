@@ -45,6 +45,7 @@ import com.paisaa.tracker.data.Settings
 import com.paisaa.tracker.data.User
 import com.paisaa.tracker.data.Vocab
 import com.paisaa.tracker.data.fmtINR
+import com.paisaa.tracker.data.fmtINRCompact
 import com.paisaa.tracker.data.monthKeyNow
 import com.paisaa.tracker.data.toJson
 import kotlinx.coroutines.launch
@@ -75,15 +76,14 @@ fun SettingsScreen(user: User, contentPadding: PaddingValues) {
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = contentPadding.calculateBottomPadding() + 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(start = Dim.gutter, end = Dim.gutter, top = 8.dp, bottom = contentPadding.calculateBottomPadding()),
+        verticalArrangement = Arrangement.spacedBy(Dim.gap),
     ) {
-        item { Text("Settings", style = displayStyle(32)) }
+        item { ScreenTitle("Settings") }
         item {
             SoftCard {
-                Text("Signed in as", fontSize = 12.sp, color = p.text2)
-                Text(user.name ?: user.email, fontWeight = FontWeight.Bold, color = p.text, fontSize = 16.sp)
-                Text(user.email, fontSize = 13.sp, color = p.text2)
+                FitText(user.name ?: user.email, bodyStyle().copy(fontSize = 16.sp))
+                FitText(user.email, labelStyle())
             }
         }
         item {
@@ -99,11 +99,10 @@ fun SettingsScreen(user: User, contentPadding: PaddingValues) {
         item {
             SoftCard {
                 CardTitle("Import & export")
-                Text("Excel import, Groww holdings import and exports are on the website for now (paisaa-tracker.vercel.app → Settings). Changes show up here straight away.",
-                    fontSize = 13.sp, color = p.text2, lineHeight = 19.sp)
+                FitText("Available on the website", labelStyle())
             }
         }
-        item { SoftCard(onClick = { confirmLogout = true }) { Text("Sign out", color = p.danger, fontWeight = FontWeight.Bold) } }
+        item { GlassButton("Sign out", { confirmLogout = true }, Modifier.fillMaxWidth(), tone = Tone.Danger, icon = Glyph.Logout) }
     }
     if (confirmLogout) ConfirmDialog("Sign out?", "You'll need to sign in with Google again on this phone. Your other devices stay signed in.", "Sign out",
         onConfirm = { Auth.logout() }, onDismiss = { confirmLogout = false })
@@ -124,17 +123,18 @@ private fun BudgetsCard() {
     LaunchedEffect(version) { budgets = runCatching { Api.get<List<BudgetUse>>("/analytics/budgets/${monthKeyNow()}") }.getOrDefault(budgets) }
 
     SoftCard {
-        CardTitle("Monthly budgets") { TextButton({ adding = true }) { Text("+ Add", color = p.accentDeep, fontWeight = FontWeight.Bold) } }
-        if (budgets.isEmpty()) EmptyNote("No budgets yet. Set a monthly limit per category to get alerts.")
+        CardTitle("Budgets") { GlassIconButton(Glyph.Add, { adding = true }, contentDescription = "Add budget") }
+        if (budgets.isEmpty()) EmptyNote("No budgets yet")
         budgets.forEach { b ->
             val over = b.pct >= 100; val warn = b.pct >= b.alertPct
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(b.category, fontWeight = FontWeight.SemiBold, color = p.text, modifier = Modifier.weight(1f))
-                Text("${fmtINR(b.spent)} / ${fmtINR(b.limit)}", fontSize = 12.sp, color = if (over) p.danger else p.text2, fontFamily = fonts.mono)
-                IconButton({ act("Budget removed") { Api.delete<JsonElement>("/budgets/${b.id}") } }) { Icon(Icons.Rounded.Close, "Remove", tint = p.text3) }
+                FitText(b.category, bodyStyle(), Modifier.weight(1f))
+                FitText("${fmtINRCompact(b.spent)} / ${fmtINRCompact(b.limit)}", moneyStyle(12).copy(color = if (over) p.danger else p.text2))
+                Spacer(Modifier.width(8.dp))
+                AnimatedIcon(Glyph.Close, 16.dp, p.text3, modifier = Modifier.pressable({ act("Budget removed") { Api.delete<JsonElement>("/budgets/${b.id}") } }))
             }
-            Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(99.dp)).background(p.surface2)) {
-                Box(Modifier.fillMaxWidth((b.pct / 100f).coerceIn(0f, 1f)).height(8.dp).clip(RoundedCornerShape(99.dp))
+            Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(p.surface2)) {
+                Box(Modifier.fillMaxWidth((b.pct / 100f).coerceIn(0f, 1f)).height(8.dp).clip(RoundedCornerShape(4.dp))
                     .background(if (over) p.danger else if (warn) p.warning else p.success))
             }
         }
@@ -159,7 +159,7 @@ private fun BudgetsCard() {
     }
 }
 
-private enum class LabelKind(val title: String) { Expense("Expense"), Income("Income"), Modes("Payment modes") }
+private enum class LabelKind(val title: String) { Expense("Expense"), Income("Income"), Modes("Modes") }
 
 /** CategoryManager.jsx + PaymentModeManager.jsx: add, rename (with emoji), delete. */
 @Composable
@@ -181,39 +181,31 @@ private fun LabelsCard() {
     fun after(msg: String, block: suspend () -> Unit) = act(msg) { block(); Vocab.load(force = true) }
 
     SoftCard {
-        CardTitle("Categories & modes") { TextButton({ creating = true }) { Text("+ Add", color = p.accentDeep, fontWeight = FontWeight.Bold) } }
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            LabelKind.entries.forEachIndexed { i, k ->
-                SegmentedButton(kind == k, { kind = k }, SegmentedButtonDefaults.itemShape(i, LabelKind.entries.size), icon = {}) { Text(k.title, fontSize = 12.sp) }
-            }
-        }
+        CardTitle("Lists") { GlassIconButton(Glyph.Add, { creating = true }, contentDescription = "Add") }
+        Segmented(LabelKind.entries, kind, { kind = it }, { it.title })
         Spacer(Modifier.height(6.dp))
-        if (items.isEmpty()) EmptyNote("None yet.")
+        if (items.isEmpty()) EmptyNote("None yet")
         items.forEach { it ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(it.emoji ?: "📦", fontSize = 18.sp)
-                Spacer(Modifier.width(10.dp))
-                Text(it.label, color = p.text, modifier = Modifier.weight(1f))
-                IconButton({ editing = it }) { Icon(Icons.Rounded.Edit, "Rename", tint = p.text2) }
-                IconButton({ deleting = it }) { Icon(Icons.Rounded.Close, "Delete", tint = p.text3) }
+            Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (kind == LabelKind.Modes) EmojiBadge(it.emoji?.takeIf { e -> e.isNotBlank() } ?: modeEmoji(it.label), 32.dp) else CategoryIcon(it.label, 32.dp)
+                Spacer(Modifier.width(12.dp))
+                FitText(it.label, bodyStyle(), Modifier.weight(1f))
+                AnimatedIcon(Glyph.Edit, 18.dp, p.text2, modifier = Modifier.pressable({ editing = it }))
+                Spacer(Modifier.width(16.dp))
+                AnimatedIcon(Glyph.Trash, 18.dp, p.text3, modifier = Modifier.pressable({ deleting = it }))
             }
         }
     }
     if (creating || editing != null) {
         val e = editing
         var label by remember(e) { mutableStateOf(e?.label ?: "") }
-        var emoji by remember(e) { mutableStateOf(e?.emoji ?: if (kind == LabelKind.Modes) "💳" else "📦") }
         val close = { creating = false; editing = null }
         FormSheet(if (e == null) "Add ${kind.title.lowercase()}" else "Edit ${e.label}", close) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TextInput("Emoji", emoji, { emoji = it.take(4) }, Modifier.width(96.dp))
-                TextInput("Name", label, { label = it }, Modifier.weight(1f))
-            }
-            if (e != null) Text("Past transactions keep the old name.", fontSize = 12.sp, color = p.text2)
+            TextInput("Name", label, { label = it })
             SheetButtons(if (e == null) "Add" else "Save", label.isNotBlank(), false, onPrimary = {
                 after(if (e == null) "Added" else "Saved") {
-                    if (e == null) Api.post<JsonElement>(base, NewLabel(if (kind == LabelKind.Modes) null else kind.name.lowercase(), label.trim(), emoji.ifBlank { "📦" }).toJson())
-                    else Api.patch<JsonElement>("$base/${e.id}", EditLabel(label.trim(), emoji.ifBlank { "📦" }).toJson())
+                    if (e == null) Api.post<JsonElement>(base, NewLabel(if (kind == LabelKind.Modes) null else kind.name.lowercase(), label.trim(), if (kind == LabelKind.Modes) "💳" else "📦").toJson())
+                    else Api.patch<JsonElement>("$base/${e.id}", EditLabel(label.trim(), e.emoji ?: "📦").toJson())
                 }
                 close()
             }, onCancel = close)
@@ -240,25 +232,24 @@ private fun BanksCard() {
 
     SoftCard {
         CardTitle("Banks")
-        Text("Primary and secondary banks get balance columns in the ledger.", fontSize = 12.sp, color = p.text2, modifier = Modifier.padding(bottom = 6.dp))
         list.forEachIndexed { i, b ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
                 TextInput("Bank", field(b, "name"), { set(i, "name", it) }, Modifier.weight(1.2f))
                 SelectInput("Role", field(b, "role").ifBlank { "other" }, listOf("primary", "secondary", "other"), { set(i, "role", it) }, Modifier.weight(1f),
                     display = { it.replaceFirstChar { c -> c.uppercase() } })
-                IconButton({ banks = list.filterIndexed { j, _ -> j != i }; dirty = true }) { Icon(Icons.Rounded.Close, "Remove", tint = p.text3) }
+                GlassIconButton(Glyph.Close, { banks = list.filterIndexed { j, _ -> j != i }; dirty = true })
             }
         }
         Row {
-            TextButton({
+            GlassButton("Bank", {
                 banks = list + JsonObject(mapOf("id" to JsonPrimitive(newRowId()), "name" to JsonPrimitive(""), "role" to JsonPrimitive(if (list.isEmpty()) "primary" else "other")))
                 dirty = true
-            }) { Text("+ Bank", color = p.accentDeep) }
-            Spacer(Modifier.weight(1f))
-            TextButton({
+            }, Modifier.weight(1f), tone = Tone.Plain, icon = Glyph.Add)
+            Spacer(Modifier.width(8.dp))
+            GlassButton("Save", {
                 act("Banks saved") { Api.put<JsonElement>("/settings", JsonObject(mapOf("banks" to JsonArray(list.filter { field(it, "name").isNotBlank() })))); Settings.load() }
                 dirty = false
-            }, enabled = dirty) { Text("Save banks", fontWeight = FontWeight.Bold, color = if (dirty) p.accentDeep else p.text3) }
+            }, Modifier.weight(1f), enabled = dirty)
         }
     }
 }

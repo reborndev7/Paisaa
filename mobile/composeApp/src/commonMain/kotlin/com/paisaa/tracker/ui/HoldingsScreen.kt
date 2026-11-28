@@ -14,7 +14,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Refresh
@@ -87,6 +90,7 @@ private fun pct(gain: Double, base: Double) = if (base > 0) gain / base * 100 el
 private fun pctStr(v: Double): String { val r = (abs(v) * 10).roundToLong(); return (if (v < 0) "-" else "+") + "${r / 10}.${r % 10}%" }
 private fun num(v: Double): String = if (v % 1.0 == 0.0) v.toLong().toString() else ((v * 10000).roundToLong() / 10000.0).toString()
 
+
 /** frontend/src/tabs/Investments.jsx: mutual funds, stocks, RSU vests and other holdings (FDs, EPF, gold…). */
 @Composable
 fun HoldingsScreen(contentPadding: PaddingValues) {
@@ -133,79 +137,59 @@ fun HoldingsScreen(contentPadding: PaddingValues) {
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = contentPadding.calculateTopPadding() + 16.dp, bottom = contentPadding.calculateBottomPadding() + 96.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item { Text("Holdings", style = displayStyle(32)) }
+            item { ScreenTitle("Holdings") }
             val d = data
             if (d != null) item {
                 // Same totals as portfolioTotals() on the web: funds + stocks.
                 val inv = d.mf.sumOf { it.investedAmt ?: 0.0 } + d.stocks.sumOf { it.investedAmt ?: 0.0 }
                 val cur = d.mf.sumOf { it.currentValue ?: 0.0 } + d.stocks.sumOf { it.currentValue ?: it.investedAmt ?: 0.0 }
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        StatTile("Portfolio value", fmtINRCompact(cur), Tint.Sage, Modifier.weight(1f))
-                        StatTile("Invested", fmtINRCompact(inv), Tint.Peach, Modifier.weight(1f))
-                    }
-                    StatTile("Total returns", "${if (cur - inv >= 0) "+" else ""}${fmtINRCompact(cur - inv)}", Tint.Lavender, Modifier.fillMaxWidth(),
-                        valueColor = if (cur - inv >= 0) p.success else p.danger, sub = pctStr(pct(cur - inv, inv)))
+                Row(horizontalArrangement = Arrangement.spacedBy(Dim.gap)) {
+                    StatTile("Value", fmtINRCompact(cur), Tint.Sage, Modifier.weight(1f))
+                    StatTile("Invested", fmtINRCompact(inv), Tint.Peach, Modifier.weight(1f))
+                    StatTile("Returns", pctStr(pct(cur - inv, inv)), Tint.Lavender, Modifier.weight(1f), valueColor = if (cur - inv >= 0) p.success else p.danger)
                 }
             }
             item {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                    HTab.entries.forEachIndexed { i, t ->
-                        SegmentedButton(tab == t, { tab = t }, SegmentedButtonDefaults.itemShape(i, HTab.entries.size),
-                            colors = SegmentedButtonDefaults.colors(activeContainerColor = p.accentLight, activeContentColor = p.accentDeep,
-                                inactiveContainerColor = p.surface, inactiveContentColor = p.text2, activeBorderColor = p.border, inactiveBorderColor = p.border),
-                            icon = {}) { Text(t.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
-                    }
-                }
+                Segmented(HTab.entries, tab, { tab = it }, { it.label })
             }
             if (tab != HTab.Other) item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton({ refresh() }, enabled = !refreshing) {
-                        Icon(Icons.Rounded.Refresh, null, tint = p.accentDeep, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (refreshing) "Refreshing…" else when (tab) { HTab.Funds -> "Refresh NAVs"; else -> "Live prices" }, color = p.accentDeep, fontWeight = FontWeight.Bold)
-                    }
-                }
+                GlassButton(if (refreshing) "Refreshing" else if (tab == HTab.Funds) "Refresh NAVs" else "Refresh prices", { refresh() },
+                    Modifier.fillMaxWidth(), tone = Tone.Plain, enabled = !refreshing, icon = Glyph.Refresh)
             }
             when {
                 d == null && error != null -> item { ErrorBox(error!!) { DataVersion.bump() } }
-                d == null -> item { LoadingBox() }
-                tab == HTab.Funds -> if (d.mf.isEmpty()) item { EmptyNote("No mutual funds yet.") } else items(d.mf, key = { "mf${it.id}" }) { f ->
+                d == null -> item { SkeletonGroup(6) }
+                tab == HTab.Funds -> if (d.mf.isEmpty()) item { EmptyNote("No funds yet") } else item { Group(d.mf, inset = 16.dp) { f ->
                     val gain = (f.currentValue ?: 0.0) - (f.investedAmt ?: 0.0)
-                    HoldingCard(f.fundName, "${num(f.units)} units · NAV ${f.nav?.let { "₹" + num(it) } ?: "—"}", f.currentValue ?: 0.0,
+                    HoldingCard(f.fundName, "${num(f.units)} units", f.currentValue ?: 0.0,
                         f.investedAmt, gain, pct(gain, f.investedAmt ?: 0.0)) { editing = HEdit.Fund(f) }
-                }
-                tab == HTab.Stocks -> if (d.stocks.isEmpty()) item { EmptyNote("No stocks yet.") } else items(d.stocks, key = { "st${it.id}" }) { s ->
+                } }
+                tab == HTab.Stocks -> if (d.stocks.isEmpty()) item { EmptyNote("No stocks yet") } else item { Group(d.stocks, inset = 16.dp) { s ->
                     val value = s.currentValue ?: s.investedAmt ?: 0.0
                     val gain = s.pnl ?: (value - (s.investedAmt ?: 0.0))
-                    HoldingCard(s.symbol, "${num(s.quantity)} @ ₹${num(s.avgBuyPrice)} · LTP ${s.currentPrice?.let { "₹" + num(it) } ?: "—"}", value,
+                    HoldingCard(s.symbol, "${num(s.quantity)} @ ₹${num(s.avgBuyPrice)}", value,
                         s.investedAmt, gain, s.pnlPct ?: pct(gain, s.investedAmt ?: 0.0)) { editing = HEdit.Stk(s) }
-                }
-                tab == HTab.Rsus -> if (d.rsu.isEmpty()) item { EmptyNote("No RSU vests yet.") } else items(d.rsu, key = { "rsu${it.id}" }) { r ->
+                } }
+                tab == HTab.Rsus -> if (d.rsu.isEmpty()) item { EmptyNote("No RSU vests yet") } else item { Group(d.rsu, inset = 16.dp) { r ->
                     val value = r.currentValue ?: r.investedAmt
-                    HoldingCard(r.symbol, "${num(r.quantity)} sh · vested ${fmtDate(r.vestDate)} @ $${num(r.vestPrice)}", value, r.investedAmt,
+                    HoldingCard(r.symbol, "${num(r.quantity)} sh · ${fmtDate(r.vestDate)}", value, r.investedAmt,
                         r.pnl ?: 0.0, r.pnlPct ?: 0.0) { editing = HEdit.R(r) }
-                }
+                } }
                 else -> {
                     val manual = d.assets.filter { it.m.auto == null }
-                    if (manual.isEmpty()) item { EmptyNote("Add FDs, EPF, PPF, NPS, gold, real estate…") }
+                    if (manual.isEmpty()) item { EmptyNote("No other holdings yet") }
                     manual.groupBy { bucketOf(it) }.entries.sortedBy { BUCKET_META.keys.indexOf(it.key).let { i -> if (i < 0) 99 else i } }.forEach { (bucket, list) ->
                         item(key = "h-$bucket") {
-                            Text("${BUCKET_META[bucket]?.emoji ?: "📊"}  ${BUCKET_META[bucket]?.label ?: bucket.replaceFirstChar { it.uppercase() }} · ${fmtINRCompact(list.sumOf { fdCurrentValue(it) })}",
-                                fontWeight = FontWeight.Bold, color = p.text2, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                            SectionHeader("${BUCKET_META[bucket]?.label ?: bucket.replaceFirstChar { it.uppercase() }}  ·  ${fmtINRCompact(list.sumOf { fdCurrentValue(it) })}")
                         }
-                        items(list, key = { "a${it.id}" }) { a -> AssetCard(a) { editing = HEdit.A(a) } }
+                        item(key = "g-$bucket") { Group(list) { a -> AssetCard(a) { editing = HEdit.A(a) } } }
                     }
                 }
             }
         }
-        ExtendedFloatingActionButton(
-            onClick = { editing = when (tab) { HTab.Funds -> HEdit.Fund(null); HTab.Stocks -> HEdit.Stk(null); HTab.Rsus -> HEdit.R(null); HTab.Other -> HEdit.A(null) } },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = contentPadding.calculateBottomPadding() + 16.dp),
-            containerColor = p.accent, contentColor = p.onAccent,
-            icon = { Icon(Icons.Rounded.Add, null) },
-            text = { Text(when (tab) { HTab.Funds -> "Fund"; HTab.Stocks -> "Stock"; HTab.Rsus -> "RSU vest"; HTab.Other -> "Holding" }, fontWeight = FontWeight.Bold) },
-        )
+        GlassButton(when (tab) { HTab.Funds -> "Fund"; HTab.Stocks -> "Stock"; HTab.Rsus -> "RSU"; HTab.Other -> "Holding" },
+            { editing = when (tab) { HTab.Funds -> HEdit.Fund(null); HTab.Stocks -> HEdit.Stk(null); HTab.Rsus -> HEdit.R(null); HTab.Other -> HEdit.A(null) } },
+            Modifier.align(Alignment.BottomEnd).padding(end = Dim.gutter, bottom = contentPadding.calculateBottomPadding() - 8.dp), icon = Glyph.Add)
     }
 
     when (val e = editing) {
@@ -219,18 +203,15 @@ fun HoldingsScreen(contentPadding: PaddingValues) {
 
 @Composable
 private fun HoldingCard(title: String, sub: String, value: Double, invested: Double?, gain: Double, gainPct: Double, onClick: () -> Unit) {
-    SoftCard(padding = 14.dp, onClick = onClick) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.Bold, fontSize = 14.5.sp, color = p.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(sub, fontSize = 12.sp, color = p.text2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(horizontalAlignment = Alignment.End) {
-                Text(fmtINR(value), fontFamily = fonts.mono, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = p.text)
-                if (invested != null) Text("${if (gain >= 0) "+" else ""}${fmtINRCompact(gain)} (${pctStr(gainPct)})", fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold, color = if (gain >= 0) p.success else p.danger)
-            }
+    Row(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(16.dp)).pressable(onClick).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            FitText(title, bodyStyle(), min = 15.sp)
+            FitText(sub, metaStyle())
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            FitText(fmtINR(value), moneyStyle(), align = TextAlign.End)
+            if (invested != null) FitText(pctStr(gainPct), metaStyle().copy(fontWeight = FontWeight.Bold, color = if (gain >= 0) p.success else p.danger), align = TextAlign.End)
         }
     }
 }
@@ -239,24 +220,19 @@ private fun HoldingCard(title: String, sub: String, value: Double, invested: Dou
 private fun AssetCard(a: Asset, onClick: () -> Unit) {
     val cur = fdCurrentValue(a)
     val mat = fdMaturityValue(a)
-    val emoji = KIND_META[a.kind]?.emoji ?: BUCKET_META[bucketOf(a)]?.emoji ?: "📊"
-    SoftCard(padding = 14.dp, onClick = onClick) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(p.tintSage), contentAlignment = Alignment.Center) { Text(emoji, fontSize = 17.sp) }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(a.name, fontWeight = FontWeight.Bold, fontSize = 14.5.sp, color = p.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(listOfNotNull(KIND_META[a.kind]?.label, a.maturityDate?.let { "matures ${fmtDate(it)}" }, if (countsToGoal(a)) "counts to goal" else null).joinToString(" · "),
-                    fontSize = 11.5.sp, color = p.text2, maxLines = 1)
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(fmtINR(cur), fontFamily = fonts.mono, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = p.text)
-                a.invested?.takeIf { it > 0 }?.let { inv ->
-                    val g = cur - inv
-                    Text("${if (g >= 0) "+" else ""}${fmtINRCompact(g)} (${pctStr(pct(g, inv))})", fontSize = 11.5.sp, color = if (g >= 0) p.success else p.danger)
-                }
-                mat?.let { Text("at maturity ${fmtINRCompact(it)}", fontSize = 11.sp, color = p.text3) }
-            }
+    Row(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(16.dp)).pressable(onClick).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        EmojiBadge(assetEmoji(a.kind), 44.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            FitText(a.name, bodyStyle(), min = 15.sp)
+            FitText(listOfNotNull(KIND_META[a.kind]?.label, a.maturityDate?.let { fmtDate(it) }).joinToString("  ·  "), metaStyle())
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            FitText(fmtINR(cur), moneyStyle(), align = TextAlign.End)
+            val inv = a.invested?.takeIf { it > 0 }
+            if (mat != null) FitText(fmtINRCompact(mat) + " at maturity", metaStyle(), align = TextAlign.End)
+            else if (inv != null) FitText(pctStr(pct(cur - inv, inv)), metaStyle().copy(fontWeight = FontWeight.Bold, color = if (cur >= inv) p.success else p.danger), align = TextAlign.End)
         }
     }
 }
@@ -282,20 +258,16 @@ private fun TradeBlock(qtyLabel: String, priceLabel: String, busy: Boolean, onTr
     var qty by remember { mutableStateOf("") }
     var price by remember { mutableStateOf("") }
     SoftCard(padding = 14.dp) {
-        CardTitle("Record a trade")
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            SegmentedButton(buy, { buy = true }, SegmentedButtonDefaults.itemShape(0, 2), icon = {}) { Text("Buy") }
-            SegmentedButton(!buy, { buy = false }, SegmentedButtonDefaults.itemShape(1, 2), icon = {}) { Text("Sell") }
-        }
+        CardTitle("Trade")
+        Segmented(listOf(true, false), buy, { buy = it }, { if (it) "Buy" else "Sell" })
         Spacer(Modifier.size(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             AmountInput(qtyLabel, qty, { qty = it }, Modifier.weight(1f))
             AmountInput(priceLabel, price, { price = it }, Modifier.weight(1f))
         }
         val q = qty.toDoubleOrNull() ?: 0.0; val pr = price.toDoubleOrNull() ?: 0.0
-        TextButton({ onTrade(buy, q, pr) }, enabled = q > 0 && pr > 0 && !busy, modifier = Modifier.align(Alignment.End)) {
-            Text(if (buy) "Record buy" else "Record sell", color = p.accentDeep, fontWeight = FontWeight.Bold)
-        }
+        Spacer(Modifier.size(10.dp))
+        GlassButton(if (buy) "Record buy" else "Record sell", { onTrade(buy, q, pr) }, Modifier.fillMaxWidth(), enabled = q > 0 && pr > 0 && !busy)
     }
 }
 
@@ -381,7 +353,6 @@ private fun RsuSheet(r: Rsu?, onDismiss: () -> Unit) {
     val valid = Regex("^[A-Z][A-Z.\\-]{0,11}$").matches(symbol) && (qty.toDoubleOrNull() ?: 0.0) > 0 && (price.toDoubleOrNull() ?: 0.0) > 0
 
     FormSheet(if (r == null) "Add RSU vest" else "Edit RSU vest", onDismiss) {
-        Text("US-listed shares, valued in ₹ at the live USD/INR rate. Cost basis uses the rate on the vest date.", fontSize = 12.5.sp, color = p.text2)
         TextInput("Ticker", symbol, { symbol = it.uppercase().filter { c -> c.isLetter() || c == '.' || c == '-' }.take(12) }, placeholder = "e.g. ENPH")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             AmountInput("Shares", qty, { qty = it }, Modifier.weight(1f))
@@ -421,7 +392,7 @@ private fun AssetSheet(a: Asset?, onDismiss: () -> Unit) {
 
     FormSheet(if (a == null) "Add holding" else "Edit holding", onDismiss) {
         SelectInput("Type", kind, KIND_META.keys.toList(), { kind = it; if (a == null) counts = KIND_META[it]?.counts ?: false },
-            display = { "${KIND_META[it]?.emoji}  ${KIND_META[it]?.label}" })
+            display = { KIND_META[it]?.label ?: it })
         TextInput("Name", name, { name = it }, placeholder = if (isFd) "e.g. HDFC FD 2027" else "e.g. EPF")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             AmountInput(if (isFd) "Principal (₹)" else "Invested (₹)", invested, { invested = it }, Modifier.weight(1f))
@@ -435,7 +406,7 @@ private fun AssetSheet(a: Asset?, onDismiss: () -> Unit) {
         }
         if (!fdComputed) AmountInput("Current value (₹)", current, { current = it })
         DateInput("Maturity date (optional)", maturity.ifBlank { "" }, { maturity = it })
-        ToggleRow("Counts toward goal", counts, { counts = it }, "Included in the Wealth Plan corpus")
+        ToggleRow("Counts toward goal", counts, { counts = it })
         SheetButtons(if (a == null) "Add holding" else "Update", valid, busy,
             onPrimary = {
                 // Keep every meta field the web set (bank, instrument…), then apply ours.

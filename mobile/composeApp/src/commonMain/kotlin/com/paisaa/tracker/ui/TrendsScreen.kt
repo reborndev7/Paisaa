@@ -44,9 +44,9 @@ import com.paisaa.tracker.data.Api
 import com.paisaa.tracker.data.DataVersion
 import com.paisaa.tracker.data.LedgerPage
 import com.paisaa.tracker.data.Snapshot
-import com.paisaa.tracker.data.catEmoji
 import com.paisaa.tracker.data.categoryColor
 import com.paisaa.tracker.data.fmtINRCompact
+import com.paisaa.tracker.data.fmtDate
 import com.paisaa.tracker.data.fmtMonthKey
 import com.paisaa.tracker.data.monthKeyNow
 import com.paisaa.tracker.data.toJson
@@ -115,21 +115,13 @@ fun TrendsScreen(contentPadding: PaddingValues) {
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = contentPadding.calculateBottomPadding() + 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { Text("Trends", style = displayStyle(32)) }
+        item { ScreenTitle("Trends") }
         item {
             val ranges = listOf(3, 6, 12, 24)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                ranges.forEachIndexed { i, r ->
-                    SegmentedButton(range == r, { range = r }, SegmentedButtonDefaults.itemShape(i, ranges.size), icon = {},
-                        colors = SegmentedButtonDefaults.colors(activeContainerColor = p.accentLight, activeContentColor = p.accentDeep,
-                            inactiveContainerColor = p.surface, inactiveContentColor = p.text2, activeBorderColor = p.border, inactiveBorderColor = p.border)) {
-                        Text(if (r == 24) "2Y" else "${r}M", fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
+            Segmented(ranges, range, { range = it }, { if (it == 24) "2Y" else "${it}M" })
         }
         val d = data
-        if (d == null) { item { if (error != null) ErrorBox(error!!) { DataVersion.bump() } else LoadingBox() }; return@LazyColumn }
+        if (d == null) { item { if (error != null) ErrorBox(error!!) { DataVersion.bump() } else SkeletonScreen(rows = 2) }; return@LazyColumn }
 
         // Spend excludes transfers/investments, matching the web's flows.
         val spendBy = d.mom.matrix.filterKeys { it !in NOT_SPEND }
@@ -144,7 +136,7 @@ fun TrendsScreen(contentPadding: PaddingValues) {
         }
         item {
             SoftCard {
-                CardTitle("Income vs spend")
+                CardTitle("Cash flow")
                 FlowBars(flows.map { it.first }, flows.map { it.second }, flows.map { it.third })
             }
         }
@@ -168,7 +160,7 @@ fun TrendsScreen(contentPadding: PaddingValues) {
         val top = spendBy.entries.sortedByDescending { e -> e.value.values.sum() }.take(5)
         if (top.isNotEmpty() && d.mom.months.size >= 2) item {
             SoftCard {
-                CardTitle("Category spend over time")
+                CardTitle("Top categories")
                 MultiLine(top.map { (cat, row) -> Color(categoryColor(cat)) to d.mom.months.map { row[it] ?: 0.0 } })
                 Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     top.forEach { (cat, row) -> LegendDot(Color(categoryColor(cat)), cat, fmtINRCompact(row.values.sum()), Modifier.fillMaxWidth()) }
@@ -180,18 +172,19 @@ fun TrendsScreen(contentPadding: PaddingValues) {
         }
         if (d.history.size >= 2) item {
             SoftCard {
-                CardTitle("Net worth trajectory")
-                Sparkline(d.history.map { it.total }, Modifier.fillMaxWidth().height(120.dp))
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                    Text(d.history.first().date, fontSize = 10.sp, color = p.text2, modifier = Modifier.weight(1f))
-                    Text("${d.history.last().date} · ${fmtINRCompact(d.history.last().total)}", fontSize = 10.sp, color = p.text2)
-                }
+                FitText("Net worth", labelStyle())
+                HeroAmount(d.history.last().total, 30)
+                val first = d.history.first().total
+                if (first > 0) { val ch = (d.history.last().total - first) / first * 100
+                    Delta("${kotlin.math.abs(ch).roundToLong()}% since ${fmtDate(d.history.first().date)}", good = ch >= 0, up = ch >= 0) }
+                Spacer(Modifier.height(14.dp))
+                LineChart(d.history.map { it.total }, d.history.map { fmtDate(it.date).take(6) })
             }
         }
         anomalies?.takeIf { it.anomalies.isNotEmpty() || !it.narration.isNullOrBlank() }?.let { a ->
             item {
                 SoftCard {
-                    CardTitle("AI anomaly highlights")
+                    CardTitle("Unusual spends")
                     a.narration?.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 13.sp, color = p.text2, lineHeight = 20.sp) }
                     a.anomalies.forEach { x ->
                         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.Top) {
@@ -237,13 +230,12 @@ private fun MomCard(mom: Mom) {
     val trendMonth = if (mom.months.size > 1 && mom.months.last() == now) mom.months[mom.months.size - 2] else mom.months.last()
     SoftCard {
         CardTitle("Month-over-month")
-        Text("Avg/mo over complete months vs ${fmtMonthKey(trendMonth)}", fontSize = 12.sp, color = p.text2, modifier = Modifier.padding(bottom = 8.dp))
         mom.categories.sortedByDescending { avg[it] }.take(12).forEach { c ->
             val last = mom.matrix[c]?.get(trendMonth) ?: 0.0
             val a = avg[c] ?: 0.0
             val delta = if (a > 0) (last - a) / a * 100 else 0.0
             Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(catEmoji(c), fontSize = 15.sp)
+                CategoryIcon(c, 28.dp)
                 Spacer(Modifier.width(8.dp))
                 Text(c, fontSize = 13.sp, color = p.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Text(fmtINRCompact(a), fontFamily = fonts.mono, fontSize = 12.sp, color = p.text2, modifier = Modifier.padding(end = 10.dp))

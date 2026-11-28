@@ -1,76 +1,115 @@
 package com.paisaa.tracker
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountBalance
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
-import androidx.compose.material.icons.automirrored.rounded.ShowChart
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.paisaa.tracker.data.AuthState
 import com.paisaa.tracker.data.Auth
+import com.paisaa.tracker.data.AuthState
 import com.paisaa.tracker.data.User
+import androidx.compose.foundation.Image
+import org.jetbrains.compose.resources.painterResource
+import com.paisaa.tracker.res.Res
+import com.paisaa.tracker.res.ai_pig
+import com.paisaa.tracker.ui.AnimatedIcon
 import com.paisaa.tracker.ui.ErrorBox
+import com.paisaa.tracker.ui.FitText
+import com.paisaa.tracker.ui.Glyph
 import com.paisaa.tracker.ui.HoldingsScreen
 import com.paisaa.tracker.ui.HomeScreen
 import com.paisaa.tracker.ui.LedgerScreen
+import com.paisaa.tracker.ui.LightField
+import com.paisaa.tracker.ui.LoginScreen
 import com.paisaa.tracker.ui.MorePage
 import com.paisaa.tracker.ui.MoreScreen
+import com.paisaa.tracker.ui.PaisaaTheme
+import com.paisaa.tracker.ui.SkeletonScreen
 import com.paisaa.tracker.ui.SystemBack
 import com.paisaa.tracker.ui.Toast
+import com.paisaa.tracker.ui.UpdatePrompt
 import com.paisaa.tracker.ui.WealthScreen
-import com.paisaa.tracker.ui.LoadingBox
-import com.paisaa.tracker.ui.LoginScreen
-import com.paisaa.tracker.ui.PaisaaTheme
-import com.paisaa.tracker.ui.displayStyle
+import com.paisaa.tracker.ui.fonts
+import com.paisaa.tracker.ui.glass
 import com.paisaa.tracker.ui.p
+import com.paisaa.tracker.ui.pressable
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import com.paisaa.tracker.ui.Backdrop
+import com.paisaa.tracker.ui.LiquidGlass
+import com.paisaa.tracker.ui.backdropSource
+import com.paisaa.tracker.ui.liquidAccent
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import com.paisaa.tracker.ui.rememberBackdrop
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
-private enum class Tab(val label: String, val icon: ImageVector) {
-    Home("Home", Icons.Rounded.Home),
-    Ledger("Ledger", Icons.AutoMirrored.Rounded.ReceiptLong),
-    Holdings("Holdings", Icons.AutoMirrored.Rounded.ShowChart),
-    Wealth("Wealth", Icons.Rounded.AccountBalance),
-    More("More", Icons.Rounded.MoreHoriz), // Trends, People, Settings
+private enum class Tab(val label: String, val icon: Glyph) {
+    Home("Home", Glyph.Home), Ledger("Ledger", Glyph.Ledger), Holdings("Holdings", Glyph.Holdings),
+    Wealth("Wealth", Glyph.Wealth), More("More", Glyph.More),
 }
 
 @Composable
 fun App() {
-    // Startup check is kicked off by the platform entry point (MainActivity), which
-    // knows whether this launch is the sign-in redirect.
     val state by Auth.state.collectAsState()
     PaisaaTheme {
-        Box(Modifier.fillMaxSize().background(p.bg)) {
+        Box(Modifier.fillMaxSize()) {
+            LightField()
             when (val s = state) {
-                AuthState.Loading -> LoadingBox(Modifier.fillMaxSize())
+                AuthState.Loading -> Box(Modifier.fillMaxSize().padding(WindowInsets.statusBars.asPaddingValues()).padding(20.dp)) { SkeletonScreen() }
                 is AuthState.SignedOut -> LoginScreen(s.error)
-                is AuthState.Offline -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ErrorBox(s.error) { Auth.refresh() } }
+                is AuthState.Offline -> Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) { ErrorBox(s.error) { Auth.refresh() } }
                 is AuthState.SignedIn -> MainShell(s.user)
             }
+            UpdatePrompt()
         }
     }
 }
@@ -79,34 +118,78 @@ fun App() {
 private fun MainShell(user: User) {
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     var morePage by rememberSaveable { mutableStateOf<MorePage?>(null) }
-    SystemBack(enabled = morePage != null || tab != Tab.Home) {
-        if (morePage != null) morePage = null else tab = Tab.Home
-    }
-    Scaffold(
-        containerColor = p.bg,
-        snackbarHost = { SnackbarHost(Toast.host) },
-        bottomBar = {
-            NavigationBar(containerColor = p.surface, tonalElevation = 0.dp) {
-                Tab.entries.forEach { t ->
-                    NavigationBarItem(
-                        selected = tab == t, onClick = { if (tab == t && t == Tab.More) morePage = null; tab = t },
-                        icon = { Icon(t.icon, null) },
-                        label = { Text(t.label, fontSize = 11.sp, fontWeight = if (tab == t) FontWeight.Bold else FontWeight.Medium) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = p.accentDeep, selectedTextColor = p.accentDeep, indicatorColor = p.accentLight,
-                            unselectedIconColor = p.text2, unselectedTextColor = p.text2,
-                        ),
-                    )
+    SystemBack(enabled = morePage != null || tab != Tab.Home) { if (morePage != null) morePage = null else tab = Tab.Home }
+    val backdrop = rememberBackdrop()
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val content = PaddingValues(top = top + 12.dp, bottom = bottomInset + 116.dp)
+
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().backdropSource(backdrop)) {
+            LightField()
+            AnimatedContent(tab, transitionSpec = { (fadeIn(tween(220)) + scaleIn(tween(260), 0.98f)) togetherWith fadeOut(tween(150)) }) { t ->
+                when (t) {
+                    Tab.Home -> HomeScreen(user, content) { tab = Tab.Ledger }
+                    Tab.Ledger -> LedgerScreen(content)
+                    Tab.Holdings -> HoldingsScreen(content)
+                    Tab.Wealth -> WealthScreen(content)
+                    Tab.More -> MoreScreen(user, content, morePage to { morePage = it })
                 }
             }
-        },
-    ) { padding ->
-        when (tab) {
-            Tab.Home -> HomeScreen(user, padding) { tab = Tab.Ledger }
-            Tab.Ledger -> LedgerScreen(padding)
-            Tab.Holdings -> HoldingsScreen(padding)
-            Tab.Wealth -> WealthScreen(padding)
-            Tab.More -> MoreScreen(user, padding, morePage to { morePage = it })
+        }
+        // Status-bar scrim: solid behind the clock, then a short fade so scrolling content slips under it.
+        val scrimH = top + 28.dp
+        val solid = (top / scrimH).coerceIn(0f, 1f)
+        Box(Modifier.fillMaxWidth().height(scrimH).background(Brush.verticalGradient(
+            0f to p.bg.copy(alpha = 0.96f), solid to p.bg.copy(alpha = 0.88f), 1f to p.bg.copy(alpha = 0f))))
+        SnackbarHost(Toast.host, Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset + 96.dp))
+        GlassTabBar(tab, backdrop, Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = bottomInset + 14.dp),
+            onAi = { tab = Tab.More; morePage = MorePage.Chat }) {
+            if (tab == it && it == Tab.More) morePage = null
+            tab = it
+        }
+    }
+}
+
+/**
+ * Liquid-glass tab bar: an icon-only capsule that refracts the content behind it, the active tab marked by
+ * a glossy blue orb that springs between tabs (stretching with speed), plus a separate round glass button
+ * for the AI assistant.
+ */
+@Composable
+private fun GlassTabBar(selected: Tab, backdrop: Backdrop, modifier: Modifier, onAi: () -> Unit, onSelect: (Tab) -> Unit) {
+    val shadow = Color(0xFF3A5E99).copy(alpha = if (p.isDark) 0.45f else 0.18f)
+    Row(modifier.fillMaxWidth().height(72.dp), verticalAlignment = Alignment.CenterVertically) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().shadow(16.dp, RoundedCornerShape(22.dp), ambientColor = shadow, spotColor = shadow)) {
+            LiquidGlass(backdrop, Modifier.fillMaxSize(), cornerRadius = 22.dp, refraction = 26.dp, blur = 7.dp, frost = 0.38f)
+            val cell = (maxWidth - 12.dp) / Tab.entries.size
+            val orb = 56.dp
+            val target = with(LocalDensity.current) { (cell * selected.ordinal + (cell - orb) / 2).toPx() }
+            val x = remember { Animatable(target) }
+            LaunchedEffect(target) { x.animateTo(target, spring(0.6f, 360f)) }
+            val stretch = (abs(x.velocity) / 3600f).coerceAtMost(0.45f)
+            Box(Modifier.padding(6.dp).fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+                // Selection is a clear magnifying lens sliding over the bar, not a painted pill.
+                LiquidGlass(backdrop, Modifier.offset { IntOffset(x.value.roundToInt(), 0) }
+                    .graphicsLayer { scaleX = 1f + stretch; scaleY = 1f - stretch * 0.3f }
+                    .size(orb), cornerRadius = 16.dp, refraction = 12.dp, blur = 2.dp, magnify = 1.18f,
+                    tint = p.accent.copy(alpha = 0.16f), frost = 0.30f)
+            }
+            Row(Modifier.fillMaxSize().padding(6.dp)) {
+                Tab.entries.forEach { t ->
+                    val on = t == selected
+                    Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).pressable({ onSelect(t) }), contentAlignment = Alignment.Center) {
+                        AnimatedIcon(t.icon, 25.dp, if (on) p.accentDeep else p.text, stroke = if (on) 2.2f else 1.8f, replayKey = on)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        // Glass pig: the artwork's blue body is translucent, so the refracted content shows through it.
+        Box(Modifier.size(72.dp).shadow(16.dp, RoundedCornerShape(20.dp), ambientColor = shadow, spotColor = shadow).clip(RoundedCornerShape(20.dp)).pressable(onAi),
+            contentAlignment = Alignment.Center) {
+            LiquidGlass(backdrop, Modifier.fillMaxSize(), cornerRadius = 20.dp, refraction = 16.dp, blur = 8.dp, frost = 0.25f)
+            Image(painterResource(Res.drawable.ai_pig), "Paisaa bolega", Modifier.fillMaxSize())
         }
     }
 }

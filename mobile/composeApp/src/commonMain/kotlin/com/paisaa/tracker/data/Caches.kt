@@ -1,5 +1,7 @@
 package com.paisaa.tracker.data
 
+import kotlinx.coroutines.sync.withLock
+
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -10,9 +12,11 @@ object Vocab {
     var current by mutableStateOf<Vocabulary?>(null)
         private set
 
-    suspend fun load(force: Boolean = false): Vocabulary {
+    private val lock = kotlinx.coroutines.sync.Mutex()
+
+    suspend fun load(force: Boolean = false): Vocabulary = lock.withLock {
         current?.takeIf { !force }?.let { return it }
-        return runCatching { Api.get<Vocabulary>("/analytics/vocabulary") }.getOrDefault(Vocabulary()).also { current = it }
+        runCatching { Api.get<Vocabulary>("/analytics/vocabulary") }.getOrDefault(Vocabulary()).also { current = it }
     }
 }
 

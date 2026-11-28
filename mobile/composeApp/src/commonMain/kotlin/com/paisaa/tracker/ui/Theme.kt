@@ -34,27 +34,28 @@ data class Palette(
     val accent: Color, val accentDeep: Color, val accentLight: Color, val onAccent: Color,
     val success: Color, val danger: Color, val dangerLight: Color, val warning: Color,
     val tintSage: Color, val tintPeach: Color, val tintLavender: Color, val tintBlue: Color,
-    val ctaBg: Color, val ctaFg: Color, val expenseBar: Color, val isDark: Boolean,
+    val ctaBg: Color, val ctaFg: Color, val expenseBar: Color, val selection: Color, val isDark: Boolean,
 )
 
+// Cool, serene palette: periwinkle-blue canvas, frosted white glass, azure accent, navy ink.
 val LightPalette = Palette(
-    bg = Color(0xFFFFFAF0), bg2 = Color(0xFFFAF5E8), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF5F0E0),
-    surface3 = Color(0xFFEBE6D6), border = Color(0xFFE5E5E5), text = Color(0xFF0A0A0A), text2 = Color(0xFF5E5E5E),
-    text3 = Color(0xFF8F8A7E), accent = Color(0xFF1A3A3A), accentDeep = Color(0xFF14302F), accentLight = Color(0xFFE4F1EA),
-    onAccent = Color.White, success = Color(0xFF1E6A55), danger = Color(0xFFFF6B5A), dangerLight = Color(0xFFFFEAE6),
-    warning = Color(0xFFD99A3B), tintSage = Color(0xFFE4F1EA), tintPeach = Color(0xFFFFF0E4),
-    tintLavender = Color(0xFFF1ECFB), tintBlue = Color(0xFFE4EEEC), ctaBg = Color(0xFF0A0A0A), ctaFg = Color(0xFFFFFAF0),
-    expenseBar = Color(0xFFE9C5B2), isDark = false,
+    bg = Color(0xFFE6EDF9), bg2 = Color(0xFFDCE6F6), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFEFF4FB),
+    surface3 = Color(0xFFE3EBF7), border = Color(0xFFD6E0EF), text = Color(0xFF13233B), text2 = Color(0xFF5A6A84),
+    text3 = Color(0xFF94A1B8), accent = Color(0xFF3A86E8), accentDeep = Color(0xFF1D5CB5), accentLight = Color(0xFFE1ECFC),
+    onAccent = Color.White, success = Color(0xFF1FA56B), danger = Color(0xFFE05A5A), dangerLight = Color(0xFFFCE9E9),
+    warning = Color(0xFFDDA03B), tintSage = Color(0xFFDDF3E8), tintPeach = Color(0xFFDDEBFB),
+    tintLavender = Color(0xFFE4E6FB), tintBlue = Color(0xFFDAF0F7), ctaBg = Color(0xFF3A86E8), ctaFg = Color.White,
+    expenseBar = Color(0xFFB7C8EE), selection = Color(0xFF3A86E8), isDark = false,
 )
 
 val DarkPalette = Palette(
-    bg = Color(0xFF15130F), bg2 = Color(0xFF1B1914), surface = Color(0xFF1D1B16), surface2 = Color(0xFF221F18),
-    surface3 = Color(0xFF302B22), border = Color(0xFF3A352B), text = Color(0xFFF6F0E2), text2 = Color(0xFFA8A090),
-    text3 = Color(0xFF7C7667), accent = Color(0xFFA4D4C5), accentDeep = Color(0xFFC3E3D7), accentLight = Color(0xFF223029),
-    onAccent = Color(0xFF15130F), success = Color(0xFFA4D4C5), danger = Color(0xFFFF8A7A), dangerLight = Color(0xFF2E1A17),
-    warning = Color(0xFFE8B94A), tintSage = Color(0xFF1E2B25), tintPeach = Color(0xFF2E2016),
-    tintLavender = Color(0xFF241D33), tintBlue = Color(0xFF16241F), ctaBg = Color(0xFFA4D4C5), ctaFg = Color(0xFF15130F),
-    expenseBar = Color(0xFFB98A73), isDark = true,
+    bg = Color(0xFF0C1526), bg2 = Color(0xFF101C31), surface = Color(0xFF15233A), surface2 = Color(0xFF1A2A44),
+    surface3 = Color(0xFF22344F), border = Color(0xFF2A3D5A), text = Color(0xFFE8EFFA), text2 = Color(0xFFA2B1C9),
+    text3 = Color(0xFF6E7F9A), accent = Color(0xFF5AA2F5), accentDeep = Color(0xFFB7D6FB), accentLight = Color(0xFF173055),
+    onAccent = Color.White, success = Color(0xFF4FD19A), danger = Color(0xFFF07B7B), dangerLight = Color(0xFF3A1F25),
+    warning = Color(0xFFE9C062), tintSage = Color(0xFF12302A), tintPeach = Color(0xFF132B48),
+    tintLavender = Color(0xFF1B2348), tintBlue = Color(0xFF10303D), ctaBg = Color(0xFF5AA2F5), ctaFg = Color.White,
+    expenseBar = Color(0xFF3E5C8C), selection = Color(0xFF4C93EC), isDark = true,
 )
 
 @Immutable
@@ -103,9 +104,9 @@ fun PaisaaTheme(content: @Composable () -> Unit) {
     }
 }
 
-/** Display headline style (Bricolage, tight tracking) like .font-display on the web. */
+/** Headings: the body sans at semibold with slightly tight tracking (clean, not heavy). */
 @Composable
-fun displayStyle(size: Int, weight: FontWeight = FontWeight.ExtraBold) = TextStyle(
-    fontFamily = LocalFonts.current.display, fontWeight = weight, fontSize = size.sp,
-    letterSpacing = (-0.04 * size).sp, lineHeight = (size * 1.05).sp, color = LocalPalette.current.text,
+fun displayStyle(size: Int, weight: FontWeight = FontWeight.SemiBold) = TextStyle(
+    fontFamily = LocalFonts.current.body, fontWeight = weight, fontSize = size.sp,
+    letterSpacing = (-0.02 * size).sp, lineHeight = (size * 1.15).sp, color = LocalPalette.current.text,
 )

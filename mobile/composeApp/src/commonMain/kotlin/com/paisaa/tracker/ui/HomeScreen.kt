@@ -1,7 +1,7 @@
 package com.paisaa.tracker.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,8 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -41,6 +38,9 @@ import com.paisaa.tracker.data.Summary
 import com.paisaa.tracker.data.TrendPoint
 import com.paisaa.tracker.data.User
 import com.paisaa.tracker.data.fmtINRCompact
+import com.paisaa.tracker.data.fmtMonthKey
+import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.Box
 import com.paisaa.tracker.data.loadNetWorth
 import com.paisaa.tracker.data.monthKeyNow
 import com.paisaa.tracker.data.timeGreeting
@@ -48,7 +48,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 
-/** One row in "Recent activity": both sides of the ledger merged, newest first. */
 private data class Activity(val key: String, val date: String, val title: String, val category: String?, val mode: String?,
                             val amount: Double, val credit: Boolean, val balance: Double?)
 
@@ -74,7 +73,7 @@ fun HomeScreen(user: User, contentPadding: PaddingValues, openLedger: () -> Unit
     }
     LaunchedEffect(reloadKey, DataVersion.value) { netWorth = runCatching { loadNetWorth() }.getOrNull() }
     LaunchedEffect(month, reloadKey, DataVersion.value) {
-        while (true) { // the web refreshes every 60 s while visible; same here while this screen is shown
+        while (true) { // refresh every 60 s while visible, like the web
             try {
                 data = coroutineScope {
                     val s = async { Api.get<Summary>("/analytics/summary/$month") }
@@ -98,63 +97,63 @@ fun HomeScreen(user: User, contentPadding: PaddingValues, openLedger: () -> Unit
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = { refreshing = true; reloadKey++ }, modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = contentPadding.calculateTopPadding() + 16.dp, bottom = contentPadding.calculateBottomPadding() + 24.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            contentPadding = PaddingValues(start = Dim.gutter, end = Dim.gutter, top = contentPadding.calculateTopPadding() + 8.dp, bottom = contentPadding.calculateBottomPadding()),
+            verticalArrangement = Arrangement.spacedBy(Dim.gap),
         ) {
             item { Greeting(user) }
             item {
-                Column {
-                    Text("Total Net Worth", fontSize = 13.5.sp, color = p.text2, fontWeight = FontWeight.Medium)
-                    Text(netWorth?.let { fmtINRCompact(it) } ?: "—",
-                        style = displayStyle(44).copy(color = if ((netWorth ?: 0.0) < 0) p.danger else p.text),
-                        modifier = Modifier.padding(top = 4.dp))
-                    Spacer(Modifier.height(14.dp))
-                    MonthNav(months, month, { month = it }, Modifier.fillMaxWidth())
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FitText("Net worth", labelStyle())
+                    if (netWorth == null) Bone(200.dp, 52.dp)
+                    else HeroAmount(netWorth!!, 52, if (netWorth!! < 0) p.danger else p.text)
                 }
             }
             val d = data
             when {
                 d == null && error != null -> item { ErrorBox(error!!) { reloadKey++ } }
-                d == null -> item { LoadingBox() }
+                d == null -> item { SkeletonScreen(rows = 4) }
                 else -> {
                     item {
-                        val spend = d.trend.takeLast(12).map { it.expenses }
-                        SoftCard {
-                            Row(verticalAlignment = Alignment.Bottom) {
-                                Text("Spending trend", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = p.text, modifier = Modifier.weight(1f))
-                                if (spend.isNotEmpty()) Text("${fmtINRCompact(spend.average())} avg/mo", fontFamily = fonts.mono, fontSize = 12.sp, color = p.accentDeep, fontWeight = FontWeight.Bold)
-                            }
-                            Spacer(Modifier.height(10.dp))
-                            if (spend.size >= 2) Sparkline(spend) else EmptyNote("Not enough months yet")
-                        }
-                    }
-                    item {
                         val inc = d.summary.totalIncome; val exp = d.summary.totalExpense
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                StatTile("Income this Month", fmtINRCompact(inc), Tint.Sage, Modifier.weight(1f))
-                                StatTile("Expenses this Month", fmtINRCompact(exp), Tint.Peach, Modifier.weight(1f))
+                        Column(Modifier.fillMaxWidth().glass()) {
+                            MonthNav(months, month, { month = it }, Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp))
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(p.border.copy(alpha = 0.6f)))
+                            Row(Modifier.fillMaxWidth().height(92.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Figure("Income", fmtINRCompact(inc), p.text, Modifier.weight(1f))
+                                Box(Modifier.width(1.dp).height(40.dp).background(p.border.copy(alpha = 0.6f)))
+                                Figure("Spent", fmtINRCompact(exp), p.text, Modifier.weight(1f))
+                                Box(Modifier.width(1.dp).height(40.dp).background(p.border.copy(alpha = 0.6f)))
+                                Figure("Saved", fmtINRCompact(inc - exp), if (inc - exp < 0) p.danger else p.success, Modifier.weight(1f))
                             }
-                            StatTile("Savings Balance", fmtINRCompact(inc - exp), Tint.Lavender, Modifier.fillMaxWidth(),
-                                valueColor = if (inc - exp < 0) p.danger else p.text)
                         }
                     }
                     item {
-                        SoftCard {
-                            CardTitle("Flow Analysis")
-                            FlowBars(d.trend.map { it.key }, d.trend.map { it.income }, d.trend.map { it.expenses })
+                        val trend = d.trend.takeLast(12)
+                        val spend = trend.map { it.expenses }
+                        val thisMonth = d.summary.totalExpense
+                        val prev = trend.dropLast(1).lastOrNull()?.expenses
+                        SoftCard(onClick = openLedger) {
+                            Row(verticalAlignment = Alignment.Top) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    FitText("Total spending", labelStyle())
+                                    HeroAmount(thisMonth, 40)
+                                    if (prev != null && prev > 0) {
+                                        val ch = (thisMonth - prev) / prev * 100
+                                        Delta("${kotlin.math.abs(ch).roundToInt()}% ${if (ch <= 0) "less" else "more"} than last month", good = ch <= 0, up = ch > 0)
+                                    }
+                                }
+                                AnimatedIcon(Glyph.ChevronRight, 20.dp, p.text3)
+                            }
+                            Spacer(Modifier.height(22.dp))
+                            if (spend.size >= 2) LineChart(spend, trend.map { fmtMonthKey(it.key).take(3) }) else EmptyNote("Not enough months yet")
                         }
                     }
-                    item {
-                        SoftCard {
-                            CardTitle("Category Mix")
-                            CategoryDonut(d.summary.categoryBreakdown.map { it.category to it.value })
-                        }
-                    }
-                    item { SectionHeader("Recent activity", "View ledger", openLedger) }
-                    if (d.recent.isEmpty()) item { EmptyNote("No transactions this month yet.") }
-                    items(d.recent, key = { it.key }) {
-                        TxnRow(it.title, it.category, it.mode, it.amount, it.credit, it.balance, onClick = openLedger)
+                    item { SoftCard { CardTitle("Cash flow"); FlowBars(d.trend.map { it.key }, d.trend.map { it.income }, d.trend.map { it.expenses }) } }
+                    item { SoftCard { CardTitle("Categories"); CategoryDonut(d.summary.categoryBreakdown.map { it.category to it.value }) } }
+                    item { SectionHeader("Recent transactions", "See all", openLedger) }
+                    if (d.recent.isEmpty()) item { EmptyNote("No transactions this month") }
+                    if (d.recent.isNotEmpty()) item {
+                        Group(d.recent) { TxnRow(it.title, it.category, it.mode, it.amount, it.credit, it.balance, onClick = openLedger) }
                     }
                 }
             }
@@ -165,14 +164,21 @@ fun HomeScreen(user: User, contentPadding: PaddingValues, openLedger: () -> Unit
 @Composable
 private fun Greeting(user: User) {
     val first = user.name?.trim()?.split(" ")?.firstOrNull()?.ifBlank { null } ?: "there"
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(72.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("${timeGreeting()},", fontSize = 15.sp, color = p.text2, fontWeight = FontWeight.Medium)
-            Text("$first 👋", style = displayStyle(38), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            FitText(timeGreeting().replaceFirstChar { it.uppercase() }, labelStyle().copy(fontSize = 14.sp))
+            FitText(first, displayStyle(30))
         }
-        AsyncImage(
-            model = user.pictureUrl, contentDescription = user.name,
-            modifier = Modifier.size(56.dp).clip(CircleShape).background(p.surface2).border(1.dp, p.border, CircleShape),
-        )
+        AsyncImage(model = user.pictureUrl, contentDescription = user.name,
+            modifier = Modifier.size(48.dp).clip(CircleShape).glass(CircleShape, elevation = 0.dp))
+    }
+}
+
+
+@Composable
+private fun Figure(label: String, value: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
+    Column(modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FitText(label, metaStyle())
+        FitText(value, displayStyle(22, androidx.compose.ui.text.font.FontWeight.Bold).copy(color = color, fontFeatureSettings = "tnum"))
     }
 }
