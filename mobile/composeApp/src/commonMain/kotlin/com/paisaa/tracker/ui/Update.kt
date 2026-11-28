@@ -38,10 +38,13 @@ data class Release(val versionCode: Int, val versionName: String = "", val url: 
 /** Installs a newer APK over the current one (same signing key → data and sign-in are kept). */
 expect object AppUpdater {
     val installedVersion: Int
-    /** Downloads [url]; reports 0..1 progress. Returns false on failure. */
-    suspend fun download(url: String, onProgress: (Float) -> Unit): Boolean
-    /** Hands the downloaded APK to the system installer (asks for the one-time "install unknown apps" permission if needed). */
-    fun install()
+    /** Downloads and verifies [url]; reports 0..1 progress. Returns null on success, else a short reason. */
+    suspend fun download(url: String, onProgress: (Float) -> Unit): String?
+    /**
+     * Hands the downloaded APK to the system installer. Returns false when Android first needs the one-time
+     * "install unknown apps" permission (its settings screen is opened; tap Try again after allowing).
+     */
+    fun install(): Boolean
 }
 
 /** Checks the feed on launch; if a newer build exists, offers a one-tap update. */
@@ -49,7 +52,7 @@ expect object AppUpdater {
 fun UpdatePrompt() {
     var release by remember { mutableStateOf<Release?>(null) }
     var progress by remember { mutableFloatStateOf(-1f) }
-    var failed by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         release = runCatching { Api.json.decodeFromString<Release>(Api.client.get(UPDATE_FEED).bodyAsText()) }.getOrNull()
@@ -63,17 +66,27 @@ fun UpdatePrompt() {
                 FitText("Update available", displayStyle(20))
             }
             FitText("Version ${r.versionName}", labelStyle())
-            if (progress >= 0f) ProgressBar(progress, p.accent)
-            if (failed) FitText("Download failed. Try again.", labelStyle().copy(color = p.danger))
+            val downloading = progress >= 0f
+            if (downloading) ProgressBar(progress, p.accent)
+            problem?.let { FitText(it, labelStyle().copy(color = p.danger)) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GlassButton("Later", { release = null }, Modifier.weight(1f), tone = Tone.Plain, enabled = progress < 0f)
-                GlassButton(if (progress >= 0f) "Downloading" else "Update", {
-                    failed = false; progress = 0f
+                GlassButton("Later", { release = null }, Modifier.weight(1f), tone = Tone.Plain, enabled = !downloading)
+                GlassButton(if (downloading) "Downloading ${(progress * 100).toInt()}%" else if (problem != null) "Try again" else "Update", {
+                    problem = null; progress = 0f
                     scope.launch {
-                        if (AppUpdater.download(r.url) { progress = it }) AppUpdater.install() else failed = true
-                        progress = -1f
+                        // Whatever happens, the dialog comes back to a usable state.
+                        try {
+                            val err = AppUpdater.download(r.url) { progress = it }
+                            problem = when {
+                                err != null -> "Download failed: $err."
+                                !AppUpdater.install() -> "Allow PAISAA to install updates, then tap Try again."
+                                else -> null
+                            }
+                        } catch (e: Exception) {
+                            problem = "Update failed: ${e.message ?: "unknown error"}."
+                        } finally { progress = -1f }
                     }
-                }, Modifier.weight(1.3f), enabled = progress < 0f, icon = Glyph.Check)
+                }, Modifier.weight(1.4f), enabled = !downloading, icon = if (downloading) null else Glyph.Check)
             }
         }
     }

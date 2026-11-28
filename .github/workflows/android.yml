@@ -55,15 +55,17 @@ jobs:
           gh release delete android-latest --yes --cleanup-tag || true
           gh release create android-latest paisaa.apk --title "PAISAA Android (build ${{ github.run_number }})" --notes "Open on your Android phone and install paisaa.apk."
 
-      # In-app updates: the app reads https://paisaa-tracker.vercel.app/app/version.json on launch and installs
-      # the APK it points to over itself. The APK itself is the "android-latest" release asset above (APKs are
-      # git-ignored and too big for the repo); this step only commits the small feed file, after the release exists.
+      # In-app updates: the app reads https://paisaa-tracker.vercel.app/app/version.json on launch and installs the
+      # APK it points to over itself. The repo is private, so release assets aren't downloadable without a login:
+      # the APK is published on Vercel next to the feed (force-added, *.apk is git-ignored). Runs after the release.
+      # ponytail: each build adds ~3 MB to git history; move the APK to the Lightsail host if the repo gets heavy.
       - name: Publish update feed
         run: |
           mkdir -p frontend/public/app
-          printf '{"versionCode": %d, "versionName": "2.0.%d", "url": "https://github.com/${{ github.repository }}/releases/download/android-latest/paisaa.apk"}\n' \
-            "$VERSION_CODE" "$VERSION_CODE" > frontend/public/app/version.json
+          cp paisaa.apk frontend/public/app/paisaa.apk
+          printf '{"versionCode": %d, "versionName": "2.0.%d", "url": "https://paisaa-tracker.vercel.app/app/paisaa.apk?v=%d"}\n' \
+            "$VERSION_CODE" "$VERSION_CODE" "$VERSION_CODE" > frontend/public/app/version.json
           git config user.name "paisaa-release-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add frontend/public/app/version.json
+          git add -f frontend/public/app/paisaa.apk frontend/public/app/version.json
           git commit -m "chore(app): publish Android build $VERSION_CODE" && git pull --rebase && git push
