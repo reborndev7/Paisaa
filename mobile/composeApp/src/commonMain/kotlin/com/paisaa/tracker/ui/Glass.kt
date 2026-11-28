@@ -155,7 +155,7 @@ fun GlassButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
                 icon: Glyph? = null) {
     val fg = when (tone) { Tone.Primary -> Color.White; Tone.Danger -> p.danger; Tone.Plain -> p.text }
     val surface = when {
-        tone == Tone.Primary -> if (enabled) Modifier.liquidAccent() else Modifier.clip(RoundedCornerShape(Dim.radiusSm)).background(p.accent.copy(alpha = 0.35f))
+        tone == Tone.Primary -> if (enabled) Modifier.liquidAccent() else Modifier.clip(RoundedCornerShape(Dim.radiusSm)).background(p.accent.copy(alpha = 0.6f))
         tone == Tone.Danger -> Modifier.glass(RoundedCornerShape(Dim.radiusSm), tint = p.danger, elevation = 6.dp)
         else -> Modifier.glass(RoundedCornerShape(Dim.radiusSm), elevation = 0.dp)
     }
