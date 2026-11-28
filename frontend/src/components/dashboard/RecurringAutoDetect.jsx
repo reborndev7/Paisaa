@@ -315,7 +315,7 @@ export function RecurringAutoDetect() {
   if (!rows.length) {
     return (
       <Card>
-        <CardTitle>Recurring & Subscriptions</CardTitle>
+        <CardTitle>Things that bill you forever</CardTitle>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 0', color: 'var(--text-2)' }}>
           <div style={{
             width: 36, height: 36, borderRadius: 11, background: 'var(--surface-3)',
@@ -351,7 +351,7 @@ export function RecurringAutoDetect() {
         border: '1px solid var(--border)',
       }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="eyebrow" style={{ fontSize: 10, color: 'var(--text-2)' }}>Monthly load</div>
+          <div className="eyebrow" style={{ fontSize: 10, color: 'var(--text-2)' }}>Monthly damage</div>
           <div className="font-display" style={{ fontWeight: 800, fontSize: 'clamp(11px, 3.5vw, 21px)', color: 'var(--accent)', letterSpacing: '-0.025em', lineHeight: 1.1, marginTop: 3, whiteSpace: 'nowrap' }}>
             {fmtINR(monthlyTotal)}
           </div>

@@ -197,7 +197,7 @@ fun TrendsScreen(contentPadding: PaddingValues) {
         anomalies?.takeIf { it.anomalies.isNotEmpty() || !it.narration.isNullOrBlank() }?.let { a ->
             item {
                 SoftCard {
-                    CardTitle("Unusual spends")
+                    CardTitle("Plot twists")
                     a.narration?.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 13.sp, color = p.text2, lineHeight = 20.sp) }
                     a.anomalies.forEach { x ->
                         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.Top) {
