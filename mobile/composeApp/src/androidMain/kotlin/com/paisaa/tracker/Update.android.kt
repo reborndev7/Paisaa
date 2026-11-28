@@ -27,11 +27,12 @@ actual object AppUpdater {
             if (Build.VERSION.SDK_INT >= 28) it.longVersionCode.toInt() else @Suppress("DEPRECATION") it.versionCode
         }
 
-    actual suspend fun download(url: String, onProgress: (Float) -> Unit): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
+    actual suspend fun download(url: String, onProgress: (Float) -> Unit): String? = withContext(Dispatchers.IO) {
+        try {
             apk.parentFile?.mkdirs()
+            apk.delete()
             Api.client.prepareGet(url).execute { resp ->
-                if (!resp.status.isSuccess()) error("HTTP ${resp.status.value}")
+                if (!resp.status.isSuccess()) error("server returned ${resp.status.value}")
                 val total = resp.contentLength() ?: -1L
                 val ch = resp.bodyAsChannel()
                 val buf = ByteArray(64 * 1024)
@@ -46,19 +47,26 @@ actual object AppUpdater {
                     }
                 }
             }
-            apk.length() > 0
-        }.getOrDefault(false)
+            // An error page or a cut-off download must never reach the installer: an APK is a zip, so it starts "PK".
+            val head = ByteArray(2).also { b -> apk.inputStream().use { it.read(b) } }
+            if (apk.length() < 500_000 || head[0] != 'P'.code.toByte() || head[1] != 'K'.code.toByte()) error("the file isn't a valid app package")
+            null
+        } catch (e: Exception) {
+            apk.delete()
+            e.message ?: "no connection"
+        }
     }
 
-    actual fun install() {
+    actual fun install(): Boolean = runCatching {
         if (Build.VERSION.SDK_INT >= 26 && !app.packageManager.canRequestPackageInstalls()) {
             // One-time permission: Android requires the user to allow PAISAA to install its own updates.
             app.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            return
+            return@runCatching false
         }
         val uri = FileProvider.getUriForFile(app, "${app.packageName}.updates", apk)
         app.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
+        true
+    }.getOrDefault(false)
 }
