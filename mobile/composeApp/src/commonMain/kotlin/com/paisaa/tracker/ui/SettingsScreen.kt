@@ -1,5 +1,6 @@
 package com.paisaa.tracker.ui
 
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -93,6 +94,8 @@ fun SettingsScreen(user: User, contentPadding: PaddingValues) {
                     display = { mapOf("system" to "Match phone", "light" to "Light", "dark" to "Dark")[it] ?: it })
             }
         }
+        if (PaymentDetect.supported) item { DetectCard() }
+        item { EmailAlertsCard() }
         item { BudgetsCard() }
         item { LabelsCard() }
         item { BanksCard() }
@@ -133,10 +136,7 @@ private fun BudgetsCard() {
                 Spacer(Modifier.width(8.dp))
                 AnimatedIcon(Glyph.Close, 16.dp, p.text3, modifier = Modifier.pressable({ act("Budget removed") { Api.delete<JsonElement>("/budgets/${b.id}") } }))
             }
-            Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(p.surface2)) {
-                Box(Modifier.fillMaxWidth((b.pct / 100f).coerceIn(0f, 1f)).height(8.dp).clip(RoundedCornerShape(4.dp))
-                    .background(if (over) p.danger else if (warn) p.warning else p.success))
-            }
+            ProgressBar(b.pct / 100f, if (over) p.danger else if (warn) p.warning else p.success, Modifier.padding(top = 8.dp))
         }
     }
     if (adding) {
@@ -256,3 +256,49 @@ private fun BanksCard() {
 
 /** Short unique id for a new bank row (the web keys rows by id). */
 private fun newRowId(): String = com.paisaa.tracker.Platform.secureRandomBytes(6).joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
+
+/** Opt-in: bank SMS → "add to ledger" popup over other apps. Shows which permission is still missing. */
+@Composable
+private fun DetectCard() {
+    val tick = ResumeTick.value
+    var on by remember(tick) { mutableStateOf(PaymentDetect.enabled()) }
+    val active = remember(tick, on) { PaymentDetect.active() }
+    SoftCard {
+        CardTitle("Payment detection")
+        ToggleRow("Pop up new payments", on, { PaymentDetect.setEnabled(it); on = it },
+            hint = when { !on -> "Reads bank SMS on this phone only"; active -> "On: UPI, card and bank SMS"; else -> "Allow SMS and display over other apps" })
+        if (on && !active) GlassButton("Grant permissions", { PaymentDetect.setEnabled(true) }, Modifier.fillMaxWidth(), tone = Tone.Plain)
+    }
+}
+
+/** Token for the Gmail Apps Script that forwards card/bank alert emails. Shown once; generating again revokes the old one. */
+@Composable
+private fun EmailAlertsCard() {
+    var token by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    SoftCard {
+        CardTitle("Email alerts")
+        FitText("Card and bank emails from Gmail pop up here too", labelStyle())
+        Spacer(Modifier.height(14.dp))
+        val t = token
+        if (t == null) {
+            GlassButton(if (busy) "Creating" else "Create Gmail token", {
+                busy = true
+                scope.launch {
+                    token = runCatching { Api.post<kotlinx.serialization.json.JsonObject>("/alerts/token")["token"]?.toString()?.trim('"') }.getOrNull()
+                    if (token == null) Toast.show("Couldn't create a token")
+                    busy = false
+                }
+            }, Modifier.fillMaxWidth(), tone = Tone.Plain, enabled = !busy, icon = Glyph.Refresh)
+        } else {
+            FitText(t, TextStyle(fontFamily = fonts.mono, fontSize = 14.sp, color = p.text))
+            Spacer(Modifier.height(10.dp))
+            GlassButton("Copy token", { clipboard.setText(androidx.compose.ui.text.AnnotatedString(t)); Toast.show("Token copied. Paste it into the Gmail script.") },
+                Modifier.fillMaxWidth(), icon = Glyph.Check)
+            Spacer(Modifier.height(6.dp))
+            FitText("Shown once. Creating a new one stops the old one.", metaStyle())
+        }
+    }
+}
