@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { get, post, del } from '../api/client.js'
 import { fmtINR } from '../utils/formatters.js'
-import { Card, CardTitle, Badge, FormField, PInput, PSelect, ProgressBar, Btn } from '../components/ui.jsx'
+import { Card, CardTitle, Badge, FormField, PInput, PSelect, ProgressBar, Btn, useBreakpoint } from '../components/ui.jsx'
 import { ImportExport } from '../components/settings/ImportExport.jsx'
 import { CategoryManager } from '../components/settings/CategoryManager.jsx'
 import { PaymentModeManager } from '../components/settings/PaymentModeManager.jsx'
@@ -172,8 +172,12 @@ const ROLE_OPTIONS = [
 ]
 
 // ── Bank & Credit Card Settings ───────────────────────────────────────────────
+const DAY_OPTIONS = Array.from({ length: 31 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))
+
 function BankSettings() {
   const { settings, loading, save } = useUserSettings()
+  const { paymentModes } = useVocabulary()
+  const [error, setError] = useState(null)
   const [banks, setBanks] = useState(null)
   const [groups, setGroups] = useState(null)
   const [saving, setSaving] = useState(false)
@@ -182,7 +186,8 @@ function BankSettings() {
   useEffect(() => {
     if (!loading && banks === null) {
       setBanks(settings.banks.map(b => ({ ...b })))
-      setGroups(settings.credit_groups.map(g => ({ ...g })))
+      // Older entries were regex-only; they start with no modes and the default cycle until edited.
+      setGroups(settings.credit_groups.map(g => ({ statement_day: 1, due_day: 20, ...g, modes: g.modes ?? [] })))
     }
   }, [loading, settings, banks])
 
@@ -199,16 +204,20 @@ function BankSettings() {
   const updateGroup = (i, field, val) =>
     setGroups(prev => prev.map((g, j) => j === i ? { ...g, [field]: val } : g))
   const addGroup = () =>
-    setGroups(prev => [...prev, { key: `card_${Date.now()}`, label: '', pattern: '' }])
+    setGroups(prev => [...prev, { key: `card_${Date.now()}`, label: '', modes: [], statement_day: 1, due_day: 20 }])
+  const toggleMode = (i, mode) =>
+    setGroups(prev => prev.map((g, j) => j !== i ? g : { ...g, modes: g.modes.includes(mode) ? g.modes.filter(m => m !== mode) : [...g.modes, mode] }))
+  // A mode can belong to one card only.
+  const takenBy = (mode, i) => groups.find((g, j) => j !== i && g.modes.includes(mode))?.label
   const removeGroup = (i) => setGroups(prev => prev.filter((_, j) => j !== i))
 
   const submit = async () => {
-    setSaving(true)
+    setSaving(true); setError(null)
     try {
-      await save({ banks, credit_groups: groups })
+      await save({ banks, credit_groups: groups.filter(g => g.label.trim()).map(g => ({ ...g, statement_day: +g.statement_day, due_day: +g.due_day })) })
       setSaved(true)
       setTimeout(() => setSaved(false), 2500)
-    } finally { setSaving(false) }
+    } catch (e) { setError(e.message) } finally { setSaving(false) }
   }
 
   const primaryCount = banks.filter(b => b.role === 'primary').length
@@ -254,25 +263,43 @@ function BankSettings() {
         <AddRowBtn onClick={addBank} label="Add bank" />
       </div>
 
-      {/* ── Credit card groups ── */}
-      <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)', marginBottom: 4 }}>Credit card groups</div>
-      <div style={{ fontSize: 12, color: 'var(--text-2)', marginBottom: 12 }}>
-        Each group tracks dues separately. <code style={{ background: 'var(--surface-3)', padding: '1px 5px', borderRadius: 4, fontSize: 11 }}>pattern</code> is a regex matched against the payment mode string (e.g. <code style={{ background: 'var(--surface-3)', padding: '1px 5px', borderRadius: 4, fontSize: 11 }}>scapia|rupay</code>).
+      {/* ── Credit cards ── */}
+      <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)', marginBottom: 4 }}>Credit cards</div>
+      <div style={{ fontSize: 12, color: 'var(--text-2)', marginBottom: 12, lineHeight: 1.5 }}>
+        Each card has its own billing cycle. Pick the payment modes that are this card; spends on them build up the card's
+        bill instead of leaving your bank. When you pay a card's bill, log it as <strong>Credit Card Bill</strong> and choose the card.
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
         {groups.map((g, i) => (
-          <div key={g.key} style={{ display: 'flex', gap: 8, alignItems: 'center', background: 'var(--surface-2)', borderRadius: 12, padding: '10px 14px', border: '1px solid var(--border)' }}>
-            <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <FormField label="Key (unique)">
-                <PInput value={g.key} onChange={e => updateGroup(i, 'key', e.target.value)} placeholder="hdfc_cc" />
+          <div key={g.key} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', background: 'var(--surface-2)', borderRadius: 12, padding: '12px 14px', border: '1px solid var(--border)' }}>
+            <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <FormField label="Card name">
+                <PInput value={g.label} onChange={e => updateGroup(i, 'label', e.target.value)} placeholder="e.g. Scapia, HDFC Millennia" />
               </FormField>
-              <FormField label="Display label">
-                <PInput value={g.label} onChange={e => updateGroup(i, 'label', e.target.value)} placeholder="HDFC CC" />
+              <FormField label="Payment modes on this card">
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {paymentModes.map(m => {
+                    const on = g.modes.includes(m), other = takenBy(m, i)
+                    return (
+                      <button key={m} type="button" disabled={!!other} onClick={() => toggleMode(i, m)} title={other ? `Already on ${other}` : undefined}
+                        style={{ padding: '5px 11px', borderRadius: 999, fontSize: 12, fontWeight: 600, cursor: other ? 'not-allowed' : 'pointer',
+                          border: `1.5px solid ${on ? 'var(--accent)' : 'var(--border)'}`, background: on ? 'color-mix(in srgb, var(--accent) 12%, transparent)' : 'transparent',
+                          color: on ? 'var(--accent)' : other ? 'var(--text-3)' : 'var(--text-2)', opacity: other ? 0.5 : 1 }}>
+                        {m}
+                      </button>
+                    )
+                  })}
+                </div>
               </FormField>
-              <FormField label="Pattern (regex)">
-                <PInput value={g.pattern} onChange={e => updateGroup(i, 'pattern', e.target.value)} placeholder="credit|rupay" />
-              </FormField>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+                <FormField label="Statement day">
+                  <PSelect value={String(g.statement_day)} onChange={e => updateGroup(i, 'statement_day', e.target.value)} options={DAY_OPTIONS} />
+                </FormField>
+                <FormField label="Payment due day">
+                  <PSelect value={String(g.due_day)} onChange={e => updateGroup(i, 'due_day', e.target.value)} options={DAY_OPTIONS} />
+                </FormField>
+              </div>
             </div>
             <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center' }}><RemoveBtn onClick={() => removeGroup(i)} /></div>
           </div>
@@ -286,12 +313,83 @@ function BankSettings() {
       {/* ── Save ── */}
       <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
         <Btn onClick={submit} disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</Btn>
-        {saved && <span style={{ fontSize: 12, color: 'var(--success)', fontWeight: 600 }}>Saved ✓</span>}
+        {saved && <span style={{ fontSize: 12, color: 'var(--success)', fontWeight: 600 }}>Saved</span>}
+        {error && <span style={{ fontSize: 12, color: 'var(--danger)', fontWeight: 600 }}>{error}</span>}
       </div>
 
       <div style={{ marginTop: 16, padding: '10px 14px', background: 'var(--surface-2)', borderRadius: 10, border: '1px solid var(--border)', fontSize: 12, color: 'var(--text-3)' }}>
-        Bank names and labels update column headers immediately. Credit card regex patterns take effect after a server restart (compiled at startup).
+        Changes apply right away: bank names update column headers, and cards update balances and upcoming dues.
       </div>
+    </Card>
+  )
+}
+
+const SUPPORT_EMAIL = 'mail.debjyotisaha@gmail.com'
+const COFFEE_UPI = 'reborndev7@okhdfcbank'
+
+// ── Help & support: where anyone using PAISAA can send questions, bugs and ideas ──
+function SupportCard() {
+  return (
+    <Card>
+      <CardTitle>Kuch toota? Batao</CardTitle>
+      <div style={{ fontSize: 13, color: 'var(--text-2)', lineHeight: 1.55, marginBottom: 12 }}>
+        Bug mila, idea aaya, ya bas paise dekh ke rona aa raha hai? Mail karo. Reply aayega, therapy nahi.
+      </div>
+      <div className="mono" style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)', marginBottom: 14, wordBreak: 'break-all' }}>{SUPPORT_EMAIL}</div>
+      <a href={`mailto:${SUPPORT_EMAIL}?subject=PAISAA%20mein%20gadbad`} style={{ textDecoration: 'none' }}>
+        <Btn variant="ghost">Mail thok do</Btn>
+      </a>
+    </Card>
+  )
+}
+
+// ── Buy me a coffee: UPI with the amount filled in. Phones open a UPI app; computers show a QR to scan. ──
+function CoffeeCard() {
+  const [amount, setAmount] = useState(99)
+  const [qr, setQr] = useState(null)
+  const { isMobile } = useBreakpoint()
+  const link = `upi://pay?pa=${COFFEE_UPI}&pn=PAISAA&am=${amount}.00&cu=INR&tn=Coffee%20for%20PAISAA`
+  useEffect(() => {
+    if (isMobile) return
+    let live = true
+    import('qrcode').then(({ toDataURL }) => toDataURL(link, { margin: 1, width: 360, color: { dark: '#111111', light: '#FFFFFF' } }))
+      .then(url => { if (live) setQr(url) }).catch(() => {})
+    return () => { live = false }
+  }, [link, isMobile])
+
+  return (
+    <Card>
+      <CardTitle>Chai-paani ka scene</CardTitle>
+      <div style={{ fontSize: 13, color: 'var(--text-2)', lineHeight: 1.55, marginBottom: 14 }}>
+        App free hai, developer nahi. Ek coffee pila do, warna agla feature bhi muft mein banana padega.
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8, marginBottom: 14 }}>
+        {[49, 99, 199, 499].map(a => (
+          <button key={a} type="button" onClick={() => setAmount(a)} className="mono"
+            style={{ height: 42, borderRadius: 12, cursor: 'pointer', fontSize: 14, fontWeight: 700,
+              border: `1.5px solid ${a === amount ? 'var(--accent)' : 'var(--border)'}`,
+              background: a === amount ? 'color-mix(in srgb, var(--accent) 12%, transparent)' : 'var(--surface-2)',
+              color: a === amount ? 'var(--accent)' : 'var(--text)' }}>
+            ₹{a}
+          </button>
+        ))}
+      </div>
+      {isMobile ? (
+        <a href={link} style={{ textDecoration: 'none', display: 'block' }}>
+          <Btn style={{ width: '100%' }}>₹{amount} bhejo, dua lo</Btn>
+        </a>
+      ) : (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+          <div style={{ width: 132, height: 132, flexShrink: 0, borderRadius: 14, background: '#fff', padding: 8, border: '1px solid var(--border)' }}>
+            {qr && <img src={qr} alt={`UPI QR for ₹${amount}`} style={{ width: '100%', height: '100%', display: 'block' }} />}
+          </div>
+          <div style={{ fontSize: 13, color: 'var(--text-2)', lineHeight: 1.55 }}>
+            <div style={{ fontWeight: 700, color: 'var(--text)', marginBottom: 4 }}>Phone nikalo, scan karo, karma kamao.</div>
+            Kisi bhi UPI app se scan karo, ₹{amount} pehle se bhara hai.
+            <div style={{ marginTop: 6, fontSize: 12 }}>UPI ID: <span className="mono" style={{ color: 'var(--text)' }}>{COFFEE_UPI}</span></div>
+          </div>
+        </div>
+      )}
     </Card>
   )
 }
@@ -338,6 +436,18 @@ export default function Settings() {
       <div>
         <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 8 }}>Import &amp; Export Ledger</div>
         <ImportExport months={months} onImported={loadMonths} />
+      </div>
+
+      {/* Row 4: Help & support + Buy me a coffee */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))', gap: 20, alignItems: 'start' }}>
+        <div>
+          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 8 }}>Help &amp; Support</div>
+          <SupportCard />
+        </div>
+        <div>
+          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 8 }}>Buy me a coffee</div>
+          <CoffeeCard />
+        </div>
       </div>
 
     </div>

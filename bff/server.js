@@ -1,4 +1,5 @@
 import { config } from 'dotenv'
+import { cardStatus, billDues, sanitizeCards } from './services/cards.js'
 import { resolve, dirname } from 'path'
 import { fileURLToPath } from 'url'
 import { existsSync } from 'fs'
@@ -110,6 +111,10 @@ userArea.put('/settings', sanitizeBody, (req, res) => {
     INSERT INTO user_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))
     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
   `)
+  if ('credit_groups' in req.body) {
+    try { req.body.credit_groups = sanitizeCards(req.body.credit_groups) }
+    catch (e) { return res.status(400).json({ error: e.message }) }
+  }
   const tx = req.db.transaction(() => {
     for (const key of allowed) {
       if (key in req.body) {
@@ -121,6 +126,9 @@ userArea.put('/settings', sanitizeBody, (req, res) => {
   tx()
   res.json({ ok: true })
 })
+
+// Upcoming dues: each credit card's billing cycle (statement, unbilled, due date) and recurring bills' due dates.
+userArea.get('/dues', (req, res) => res.json({ ...cardStatus(req.db, req.crypto), bills: billDues(req.db, req.crypto) }))
 
 userArea.get('/budgets', (req, res) => {
   res.json(req.db.prepare('SELECT * FROM budgets ORDER BY category').all())

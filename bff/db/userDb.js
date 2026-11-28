@@ -126,6 +126,8 @@ function initUserSchema(db) {
   // Investment routing: JSON of what an investment expense bought (fund/stock/
   // asset + units/qty applied) so edits/deletes can reverse it exactly.
   ensure('expenses', 'invest_target', 'TEXT')
+  // Which card a "Credit Card Bill" payment paid (key from user_settings.credit_groups).
+  ensure('expenses', 'card_key', 'TEXT')
   // NPS amount auto-added to the NPS holding when this salary row was logged.
   ensure('income', 'nps_added', 'REAL')
   ensure('split_participants', 'amount_paid', 'REAL NOT NULL DEFAULT 0')

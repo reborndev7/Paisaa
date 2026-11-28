@@ -8,6 +8,7 @@ import { Icon } from '../components/icons.jsx'
 import { StatCards } from '../components/PageHero.jsx'
 import { GreetingHeader, TrendMiniCard, TxnCard } from '../components/paisaa.jsx'
 import { RecurringAutoDetect } from '../components/dashboard/RecurringAutoDetect.jsx'
+import { UpcomingDues } from '../components/dashboard/UpcomingDues.jsx'
 import { SkelWrap } from '../components/Skeletons.jsx'
 import { useWealth } from '../hooks/useWealth.js'
 import { useInsights } from '../hooks/useInsights.js'
@@ -173,6 +174,9 @@ export default function Dashboard({ user, setPage }) {
           { label: 'Savings Balance',     value: fmtINRCompact(income - expense), tint: 'lavender', accent: (income - expense) < 0 ? 'var(--danger)' : 'var(--success)' },
         ]} />
       )}
+
+      {/* Card statements and bills, soonest first */}
+      <UpcomingDues />
 
       {/* Flow + Category mix */}
       <div style={{ display: 'grid', gridTemplateColumns: stackCharts ? '1fr' : '1.5fr 1fr', gap: 20, minWidth: 0 }}>

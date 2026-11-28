@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import com.paisaa.tracker.data.Api
 import com.paisaa.tracker.data.DataVersion
 import com.paisaa.tracker.data.ExpenseBody
+import com.paisaa.tracker.data.Settings
 import com.paisaa.tracker.data.INCOME_ACCOUNTS
 import com.paisaa.tracker.data.IncomeBody
 import com.paisaa.tracker.data.LedgerRow
@@ -94,10 +95,18 @@ fun ExpenseSheet(initial: LedgerRow?, prefill: DetectedTxn? = null, onDismiss: (
         ToggleRow("Credit card", credit, { credit = it })
         ToggleRow("Lent to someone", loan, { loan = it })
         if (loan) TextInput("Person", person, { person = it })
+        // A card bill payment says which card it paid, so each card's dues stay right.
+        LaunchedEffect(Unit) { if (Settings.current.creditGroups.isEmpty()) Settings.load() }
+        val cards = Settings.current.cards
+        val isBill = category == "Credit Card Bill" && cards.isNotEmpty()
+        var cardKey by remember(cards) { mutableStateOf(initial?.cardKey?.takeIf { k -> cards.any { it.key == k } } ?: cards.singleOrNull()?.key) }
+        if (isBill) SelectInput("Which card did this pay?", cardKey ?: "", cards.map { it.key }, { cardKey = it },
+            display = { k -> cards.firstOrNull { it.key == k }?.label ?: "Choose card" })
         SheetButtons(
             if (initial == null) "Add expense" else "Update", valid, busy,
             onPrimary = {
-                val body = ExpenseBody(date, amount.toDouble(), desc.trim(), category, mode, credit, loan, person.trim().ifBlank { null }, initial?.emoji).toJson()
+                val body = ExpenseBody(date, amount.toDouble(), desc.trim(), category, mode, credit, loan, person.trim().ifBlank { null }, initial?.emoji,
+                    cardKey = if (isBill) cardKey else null).toJson()
                 save(if (initial == null) "Expense added" else "Expense updated",
                     Outbox.Op(if (initial == null) "POST" else "PUT", if (initial == null) "/expenses" else "/expenses/${initial.id}", body, desc.trim()))
             },

@@ -1,3 +1,4 @@
+import { cardModeSet } from './cards.js'
 /**
  * Walks expenses + income chronologically for ONE month and stamps each
  * expense row with:
@@ -61,7 +62,11 @@ const CREDIT_BILL_TARGET_RE = process.env.CREDIT_BILL_TARGET_RE
   ? new RegExp(process.env.CREDIT_BILL_TARGET_RE, 'i')
   : /scapia/i  // matches description; "scapia" → scapia group, else default
 
-const isCreditMode = (m) => typeof m === 'string' && CREDIT_MODE_PATTERN.test(m)
+// Modes assigned to a card in Settings are card spends too, whatever they're called. Set at the top of every
+// exported function from that user's db (requests run synchronously here, so it can't leak across users).
+let CARD_MODES = new Set()
+const useCards = (db) => { CARD_MODES = cardModeSet(db) }
+const isCreditMode = (m) => typeof m === 'string' && (CREDIT_MODE_PATTERN.test(m) || CARD_MODES.has(m.trim().toLowerCase()))
 const isSbiMode    = (m) => typeof m === 'string' && /^sbi\b/i.test(m)
 // Money that isn't in a bank account: cash, and prepaid wallets like the Pluxee/Sodexo meal card.
 // These neither leave HDFC/SBI nor add to them; anything else that isn't credit or SBI is HDFC.
@@ -109,6 +114,7 @@ const r2 = n => Math.round((n + Number.EPSILON) * 100) / 100
  * only the eventual "Credit Card Bill" repayment payment does.
  */
 export function calcDynamicClosing(db, monthKey, openingBal) {
+  useCards(db)
   // Only HDFC-destination income counts toward HDFC closing balance; SBI/cash/
   // credit-card destinations flow into their own balance instead (see below).
   const incRows = db.prepare(`SELECT amount, account FROM income WHERE month_key = ?`).all(monthKey)
@@ -129,6 +135,7 @@ export function calcDynamicClosing(db, monthKey, openingBal) {
  * and return the final HDFC bankBal. Used for carry-forward into the next month.
  */
 export function calcMonthClosingFull(db, monthKey, openingBal) {
+  useCards(db)
   let bankBal = openingBal
   const expRows = db.prepare(`SELECT id, date, amount, payment_mode, category, 'expense' AS row_type FROM expenses WHERE month_key = ? ORDER BY date ASC, id ASC`).all(monthKey)
   const incRows = db.prepare(`SELECT id, date, amount, account, description, 'income' AS row_type FROM income WHERE month_key = ? ORDER BY date ASC, id ASC`).all(monthKey)
@@ -187,6 +194,7 @@ export function calcMonthClosingFull(db, monthKey, openingBal) {
  * every gap month using the full walker logic.
  */
 export function getCarriedOpeningBal(db, monthKey) {
+  useCards(db)
   const mb = db.prepare('SELECT opening_bal FROM monthly_balance WHERE month_key = ?').get(monthKey)
   if (mb?.opening_bal != null) return mb.opening_bal
 
@@ -214,6 +222,7 @@ function incomeLine(row, bankBal, sbiBal, dues, totalDues) {
 }
 
 export function fetchExpensesWithBalance(db, { monthKey, category, mode, q, page = 1, limit = 50, crypto, includeIncome = false }) {
+  useCards(db)
   if (!monthKey) throw new Error('monthKey required')
 
   const mb = db.prepare('SELECT opening_bal FROM monthly_balance WHERE month_key = ?').get(monthKey)
@@ -411,6 +420,7 @@ function getPrevMonthKey(mk) {
  * Credit-mode spends don't reduce bankBal; CC bill repayments do.
  */
 export function fetchAllWithBalance(db, { category, mode, q, page = 1, limit = 50, crypto, includeIncome = false }) {
+  useCards(db)
   const months = db.prepare(`
     SELECT DISTINCT month_key FROM (
       SELECT month_key FROM expenses
