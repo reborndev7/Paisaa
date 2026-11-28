@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.paisaa.tracker.data.Api
 import com.paisaa.tracker.data.Asset
+import com.paisaa.tracker.data.BankBalance
 import com.paisaa.tracker.data.AssetBody
 import com.paisaa.tracker.data.BUCKET_META
 import com.paisaa.tracker.data.COMPOUND_FREQ
@@ -111,7 +112,11 @@ fun HoldingsScreen(contentPadding: PaddingValues) {
                 val st = async { Api.get<List<Stock>>("/investments/stocks") }
                 val rsu = async { runCatching { Api.get<List<Rsu>>("/investments/rsu") }.getOrDefault(emptyList()) }
                 val a = async { runCatching { Api.get<List<Asset>>("/wealth/assets") }.getOrDefault(emptyList()) }
-                Holdings(mf.await(), st.await(), rsu.await(), a.await())
+                val bank = async { runCatching { Api.get<BankBalance>("/wealth/bank-balance") }.getOrNull() }
+                // "Bank balance" shows the live ledger balance (same as the Wealth tab), not the figure typed in once.
+                val b = bank.await()
+                val assets = a.await().map { if (b != null && it.name == "Bank balance") it.copy(currentValue = b.total) else it }
+                Holdings(mf.await(), st.await(), rsu.await(), assets)
             }
             error = null
         } catch (e: Exception) { error = e.message ?: "Couldn't load holdings" }
