@@ -78,6 +78,8 @@ object Auth {
     fun logout() = scope.launch {
         runCatching { Api.post<Map<String, Boolean>>("/auth/logout") }
         Api.token = null
+        // Nothing of this account may leak into the next one signed in on this phone.
+        ApiCache.clear(); Outbox.clear(); ReviewQueue.clear()
         _state.value = AuthState.SignedOut()
     }
 }

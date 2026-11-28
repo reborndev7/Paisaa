@@ -1,5 +1,8 @@
 package com.paisaa.tracker.ui
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import com.paisaa.tracker.data.ReviewQueue
 import com.paisaa.tracker.data.PendingTxn
 import com.paisaa.tracker.data.DetectedTxn
 import androidx.compose.ui.text.font.FontWeight
@@ -84,9 +87,9 @@ fun LedgerScreen(contentPadding: PaddingValues) {
     LaunchedEffect(Unit) { Vocab.load(); Settings.load() }
     LaunchedEffect(version) {
         months = runCatching { Api.get<List<String>>("/analytics/available-months") }.getOrDefault(months)
-        balances = runCatching { Api.get<LedgerPage>("/expenses", "with_balance" to 1, "page" to 1, "limit" to 1).rows.firstOrNull() }.getOrNull()
+        balances = runCatching { Api.get<LedgerPage>("/expenses", "with_balance" to 1, "page" to 1, "limit" to 1).rows.firstOrNull() }.getOrNull() ?: balances
     }
-    LaunchedEffect(month, version) { summary = month?.let { m -> runCatching { Api.get<Summary>("/analytics/summary/$m") }.getOrNull() } }
+    LaunchedEffect(month, version) { summary = month?.let { m -> runCatching { Api.get<Summary>("/analytics/summary/$m") }.getOrNull() } ?: summary }
     LaunchedEffect(month, category, mode, query, version) {
         if (query.isNotEmpty()) delay(300)
         page = 1
@@ -119,6 +122,7 @@ fun LedgerScreen(contentPadding: PaddingValues) {
                 verticalArrangement = Arrangement.spacedBy(Dim.gap),
             ) {
                 item { ScreenTitle("Ledger") }
+                if (ReviewQueue.items.isNotEmpty()) item { ReviewCard() }
                 if (balances?.accountBal != null || balances?.sbiBal != null) item {
                     Row(horizontalArrangement = Arrangement.spacedBy(Dim.gap)) {
                         balances?.accountBal?.let { StatTile(settings.primaryBank, fmtINR(it), Tint.Blue, Modifier.weight(1f), valueColor = if (it < 0) p.danger else p.text) }
@@ -238,4 +242,36 @@ private fun LedgerItem(r: LedgerRow, onClick: () -> Unit) {
         else -> listOfNotNull(r.paymentMode, if (r.loan) "lent" else null).joinToString(" · ")
     }
     TxnRow(title, if (r.isTransfer) "Self Transfer" else r.category, meta, r.amount, r.isIncome, if (r.isTransfer) r.sbiBal else r.accountBal, onClick)
+}
+
+/** Payments spotted in bank SMS that weren't added yet (popup missed, ignored by timeout, or phone was offline). */
+@Composable
+private fun ReviewCard() {
+    val items = ReviewQueue.items
+    SoftCard {
+        CardTitle("To review") { FitText("${items.size}", labelStyle()) }
+        items.take(5).forEachIndexed { i, it ->
+            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(p.border.copy(alpha = 0.6f)))
+            val t = it.txn
+            Row(Modifier.fillMaxWidth().height(68.dp), verticalAlignment = Alignment.CenterVertically) {
+                EmojiBadge(if (t.credit) "💰" else if (t.mode == "Card") "💳" else "📱", 40.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    FitText((if (t.credit) "+" else "") + fmtINR(t.amount) + (t.payee?.let { "  ${if (t.credit) "from" else "to"} $it" } ?: ""),
+                        bodyStyle().copy(color = if (t.credit) p.success else p.text), min = 13.sp)
+                    FitText(listOfNotNull(t.bank, t.account?.let { a -> "··$a" }, t.mode, ago(it.at)).joinToString("  ·  "), metaStyle())
+                }
+                GlassIconButton(Glyph.Close, { ReviewQueue.remove(it.key) }, Modifier.padding(end = 8.dp), contentDescription = "Dismiss")
+                Box(Modifier.size(48.dp).liquidAccent().pressable({ ReviewQueue.remove(it.key); PendingTxn.value = t }), contentAlignment = Alignment.Center) {
+                    AnimatedIcon(Glyph.Add, 20.dp, androidx.compose.ui.graphics.Color.White)
+                }
+            }
+        }
+        if (items.size > 5) FitText("+${items.size - 5} more", metaStyle(), Modifier.padding(top = 6.dp))
+    }
+}
+
+private fun ago(at: Long): String {
+    val m = (kotlinx.datetime.Clock.System.now().toEpochMilliseconds() - at) / 60_000
+    return when { m < 1 -> "just now"; m < 60 -> "${m}m ago"; m < 24 * 60 -> "${m / 60}h ago"; else -> "${m / (24 * 60)}d ago" }
 }

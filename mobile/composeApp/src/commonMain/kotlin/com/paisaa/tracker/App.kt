@@ -1,5 +1,9 @@
 package com.paisaa.tracker
 
+import com.paisaa.tracker.ui.Dim
+import com.paisaa.tracker.ui.labelStyle
+import com.paisaa.tracker.data.Api
+import com.paisaa.tracker.data.Outbox
 import androidx.compose.animation.core.animateFloatAsState
 import com.paisaa.tracker.ui.ExpenseSheet
 import com.paisaa.tracker.ui.IncomeSheet
@@ -157,7 +161,31 @@ private fun MainShell(user: User) {
             val close = { PendingTxn.value = null }
             androidx.compose.runtime.key(t) { if (t.credit) IncomeSheet(null, t, close) else ExpenseSheet(null, t, close) }
         }
-        SnackbarHost(Toast.host, Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset + 96.dp))
+        // Toasts sit above the sync/offline pill when it's showing, never on top of it.
+        SnackbarHost(Toast.host, Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset + if (Outbox.items.isNotEmpty() || Api.offline) 144.dp else 96.dp))
+        // Offline queue: retry on resume and every 20 s while anything is waiting; a tap on the pill retries now.
+        val syncScope = rememberCoroutineScope()
+        val syncNow: () -> Unit = {
+            syncScope.launch {
+                val n = Outbox.flush { op, why -> Toast.show("Couldn't sync \"${op.label.ifBlank { "entry" }}\": $why") }
+                if (n > 0) Toast.show("Synced $n ${if (n == 1) "entry" else "entries"}")
+            }
+        }
+        LaunchedEffect(ResumeTick.value) { while (true) { if (Outbox.items.isNotEmpty()) syncNow(); kotlinx.coroutines.delay(20_000) } }
+        val pending = Outbox.items.size
+        if (pending > 0 || Api.offline) {
+            Row(Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset + 100.dp).height(36.dp)
+                .glass(RoundedCornerShape(Dim.radiusSm), elevation = 8.dp).pressable(syncNow).padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                AnimatedIcon(Glyph.Refresh, 16.dp, if (Api.offline) p.warning else p.accentDeep)
+                Spacer(Modifier.width(8.dp))
+                FitText(when {
+                    pending > 0 && Api.offline -> "Offline · $pending waiting to sync"
+                    pending > 0 -> "$pending waiting to sync"
+                    else -> "Offline · showing saved data"
+                }, labelStyle().copy(color = p.text, fontSize = 13.sp))
+            }
+        }
         // Card/bank email alerts (Gmail script → backend): same popup as SMS, shown inside the app.
         val scope = rememberCoroutineScope()
         LaunchedEffect(ResumeTick.value) { EmailAlerts.refresh() }
