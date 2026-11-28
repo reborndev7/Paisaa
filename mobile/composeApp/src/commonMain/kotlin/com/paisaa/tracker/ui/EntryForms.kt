@@ -21,7 +21,6 @@ import com.paisaa.tracker.data.IncomeBody
 import com.paisaa.tracker.data.LedgerRow
 import com.paisaa.tracker.data.TransferBody
 import com.paisaa.tracker.data.Vocab
-import com.paisaa.tracker.data.catEmoji
 import com.paisaa.tracker.data.toJson
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
@@ -69,7 +68,7 @@ fun ExpenseSheet(initial: LedgerRow?, onDismiss: () -> Unit) {
 
     FormSheet(if (initial == null) "Add expense" else "Edit expense", onDismiss) {
         if (vocab != null && (cats.isEmpty() || modes.isEmpty()) && initial == null) {
-            Text("Add your expense categories and payment modes in Settings first.", color = p.text2)
+            EmptyNote("Add categories and payment modes in Settings")
             return@FormSheet
         }
         DateInput("Date", date, { date = it })
@@ -78,13 +77,12 @@ fun ExpenseSheet(initial: LedgerRow?, onDismiss: () -> Unit) {
             AmountInput("Amount (₹)", amount, { amount = it }, Modifier.weight(1f))
             SelectInput("Mode", mode, modes, { mode = it }, Modifier.weight(1f))
         }
-        SelectInput("Category", category, cats, { category = it }, display = { "${catEmoji(it)}  $it" })
+        SelectInput("Category", category, cats, { category = it })
         if (category.trim().lowercase().startsWith("invest")) {
-            Text("Choose which holding this goes into from the website for now; the app books it as a plain expense.",
-                fontSize = 12.sp, color = p.warning)
+            FitText("Assign the holding on the website", metaStyle().copy(color = p.warning))
         }
-        ToggleRow("Credit card spend", credit, { credit = it }, "Adds to card dues instead of the bank balance")
-        ToggleRow("Lent to someone", loan, { loan = it }, "Tracked under People until settled")
+        ToggleRow("Credit card", credit, { credit = it })
+        ToggleRow("Lent to someone", loan, { loan = it })
         if (loan) TextInput("Person", person, { person = it })
         SheetButtons(
             if (initial == null) "Add expense" else "Update", valid, busy,
@@ -120,7 +118,7 @@ fun IncomeSheet(initial: LedgerRow?, onDismiss: () -> Unit) {
         DateInput("Date", date, { date = it })
         TextInput("Description", desc, { desc = it }, placeholder = "e.g. Monthly Salary")
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SelectInput("Category", category, cats, { category = it }, Modifier.weight(1f), display = { "${catEmoji(it)}  $it" })
+            SelectInput("Category", category, cats, { category = it }, Modifier.weight(1f))
             AmountInput("Amount (₹)", amount, { amount = it }, Modifier.weight(1f))
         }
         SelectInput("Income destination", account, INCOME_ACCOUNTS, { account = it })
@@ -150,8 +148,7 @@ fun TransferSheet(initial: LedgerRow?, primary: String, secondary: String, onDis
     val (busy, save) = rememberSaver(onDismiss)
     val valid = desc.isNotBlank() && (amount.toDoubleOrNull() ?: 0.0) > 0
 
-    FormSheet(if (initial == null) "Self transfer" else "Edit transfer", onDismiss) {
-        Text("$primary → $secondary. Moves money between your own accounts; not counted as spending.", color = p.text2, fontSize = 13.sp)
+    FormSheet(if (initial == null) "Transfer" else "Edit transfer", onDismiss) {
         DateInput("Date", date, { date = it })
         AmountInput("Amount (₹)", amount, { amount = it })
         TextInput("Description", desc, { desc = it })

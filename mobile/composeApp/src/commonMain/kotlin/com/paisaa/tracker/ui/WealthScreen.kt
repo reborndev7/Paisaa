@@ -98,103 +98,84 @@ fun WealthScreen(contentPadding: PaddingValues) {
     val pl = plan
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = contentPadding.calculateTopPadding() + 16.dp, bottom = contentPadding.calculateBottomPadding() + 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(start = Dim.gutter, end = Dim.gutter, top = contentPadding.calculateTopPadding() + 8.dp, bottom = contentPadding.calculateBottomPadding()),
+        verticalArrangement = Arrangement.spacedBy(Dim.gap),
     ) {
         if (pl == null) {
-            item { if (error != null) ErrorBox(error!!) { DataVersion.bump() } else LoadingBox() }
+            item { if (error != null) ErrorBox(error!!) { DataVersion.bump() } else SkeletonScreen(rows = 3) }
             return@LazyColumn
         }
         val totals = bucketTotals(assets)
         val roadmap = projectRoadmap(pl, totals.goal)
         val s = computeStandings(pl, totals.goal, roadmap)
         item {
-            Text("GOAL · AGE ${pl.currentAge} → ${pl.goalAge}", fontFamily = fonts.mono, fontSize = 10.5.sp, letterSpacing = 1.5.sp, color = p.text2)
-            Text("${pl.goalName.substringBefore(':')}.", style = displayStyle(30), modifier = Modifier.padding(top = 6.dp))
-            Text("Target ${fmtINRCompact(pl.targetCorpus)} in ${(pl.months / 12.0).roundToLong()} years. EPF, PPF and NPS are tracked separately.",
-                color = p.text2, fontSize = 13.5.sp, modifier = Modifier.padding(top = 6.dp))
+            ScreenTitle(pl.goalName.substringBefore(':')) { GlassIconButton(Glyph.Edit, { editPlan = true }, contentDescription = "Edit plan") }
+            FitText("${fmtINRCompact(pl.targetCorpus)} by age ${pl.goalAge}", labelStyle())
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StatTile("Progress", pct1(s.progressPct), Tint.Sage, Modifier.weight(1f))
-                StatTile("Projected @ goal", fmtINRCompact(s.projectedBase), Tint.Blue, Modifier.weight(1f),
-                    valueColor = if (s.onTrackBase) p.success else p.danger, sub = if (s.onTrackBase) "on plan" else "behind plan")
+                StatTile("Projected", fmtINRCompact(s.projectedBase), Tint.Blue, Modifier.weight(1f), valueColor = if (s.onTrackBase) p.success else p.danger)
+                StatTile("Net worth", fmtINRCompact(totals.netWorth), Tint.Plain, Modifier.weight(1f))
             }
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton({ editPlan = true }, shape = RoundedCornerShape(999.dp)) { Text("Edit plan", color = p.text) }
-                OutlinedButton({
-                    scope.launch {
-                        try {
-                            Api.post<JsonElement>("/wealth/snapshot", SnapshotBody(totals.netWorth, totals.byBucket).toJson())
-                            Toast.show("Net worth snapshot saved")
-                        } catch (e: Exception) { Toast.show(e.message ?: "Couldn't save snapshot") }
-                    }
-                }, shape = RoundedCornerShape(999.dp)) { Text("Snapshot net worth", color = p.text) }
-            }
-        }
-        item {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                WTab.entries.forEachIndexed { i, t ->
-                    SegmentedButton(tab == t, { tab = t }, SegmentedButtonDefaults.itemShape(i, WTab.entries.size), icon = {},
-                        colors = SegmentedButtonDefaults.colors(activeContainerColor = p.accentLight, activeContentColor = p.accentDeep,
-                            inactiveContainerColor = p.surface, inactiveContentColor = p.text2, activeBorderColor = p.border, inactiveBorderColor = p.border)) {
-                        Text(t.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    }
+            GlassButton("Save net worth snapshot", {
+                scope.launch {
+                    try {
+                        Api.post<JsonElement>("/wealth/snapshot", SnapshotBody(totals.netWorth, totals.byBucket).toJson())
+                        Toast.show("Snapshot saved")
+                    } catch (e: Exception) { Toast.show(e.message ?: "Couldn't save snapshot") }
                 }
-            }
+            }, Modifier.fillMaxWidth(), tone = Tone.Plain, icon = Glyph.Check)
+        }
+        item {
+            Segmented(WTab.entries, tab, { tab = it }, { it.name })
         }
         when (tab) {
             WTab.Overview -> {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            StatTile("Goal corpus today", fmtINRCompact(s.goalCorpus), Tint.Sage, Modifier.weight(1f), sub = "${pct1(s.progressPct)} of target")
-                            StatTile("Net worth", fmtINRCompact(totals.netWorth), Tint.Plain, Modifier.weight(1f))
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            StatTile("Projected (stress)", fmtINRCompact(s.projectedStress), Tint.Peach, Modifier.weight(1f),
-                                valueColor = if (s.onTrackStress) p.success else p.danger, sub = "equity @ ${pl.stressEquity}%")
-                            StatTile("Target in today's ₹", fmtINRCompact(s.targetTodayMoney), Tint.Lavender, Modifier.weight(1f), sub = "after ${pl.inflationPct}% inflation")
+                    Row(horizontalArrangement = Arrangement.spacedBy(Dim.gap)) {
+                        StatTile("Goal corpus", fmtINRCompact(s.goalCorpus), Tint.Sage, Modifier.weight(1f))
+                        StatTile("Stress case", fmtINRCompact(s.projectedStress), Tint.Peach, Modifier.weight(1f), valueColor = if (s.onTrackStress) p.success else p.danger)
+                        StatTile("Today's ₹", fmtINRCompact(s.targetTodayMoney), Tint.Lavender, Modifier.weight(1f))
+                    }
+                }
+                item {
+                    SoftCard {
+                        CardTitle("Projection")
+                        LineChart(roadmap.map { it.corpus }, roadmap.map { "${it.age}" }, secondary = roadmap.map { it.corpusStress },
+                            target = pl.targetCorpus, markEnd = true)
+                        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            LegendDot(p.accent, "Base"); LegendDot(p.text3, "Stress"); LegendDot(p.danger, "Target")
                         }
                     }
                 }
                 item {
                     SoftCard {
-                        CardTitle("The path to your goal")
-                        RoadmapChart(roadmap.map { it.corpus }, roadmap.map { it.corpusStress }, roadmap.map { it.age }, pl.targetCorpus)
-                    }
-                }
-                item {
-                    SoftCard {
-                        CardTitle("Target vs current mix")
+                        CardTitle("Allocation")
                         allocationRows(pl, totals.goal).forEach { a ->
                             val color = Color(BUCKET_META[a.bucket]!!.color)
-                            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Bottom) {
-                                Text("${BUCKET_META[a.bucket]!!.emoji} ${BUCKET_META[a.bucket]!!.label}", fontWeight = FontWeight.SemiBold, color = p.text, modifier = Modifier.weight(1f))
-                                Text(pct1(a.currentPct), fontWeight = FontWeight.Bold, color = if (a.onTrack) p.success else p.danger, fontSize = 13.sp)
-                                Text(" now · ${pct1(a.targetPct)} target", fontSize = 13.sp, color = p.text2)
+                            Row(Modifier.fillMaxWidth().height(28.dp).padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                FitText(BUCKET_META[a.bucket]!!.label, bodyStyle(), Modifier.weight(1f))
+                                FitText("${pct1(a.currentPct)} / ${pct1(a.targetPct)}", moneyStyle(12).copy(color = if (a.onTrack) p.success else p.danger))
                             }
-                            Box(Modifier.fillMaxWidth().padding(top = 6.dp).height(8.dp).clip(RoundedCornerShape(99.dp)).background(p.surface2)) {
-                                Box(Modifier.fillMaxWidth((a.currentPct / 100).toFloat().coerceIn(0f, 1f)).height(8.dp).clip(RoundedCornerShape(99.dp)).background(color))
+                            Box(Modifier.fillMaxWidth().padding(top = 6.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(p.surface2)) {
+                                Box(Modifier.fillMaxWidth((a.currentPct / 100).toFloat().coerceIn(0f, 1f)).height(8.dp).clip(RoundedCornerShape(4.dp)).background(color))
                             }
-                            Text("${fmtINR(a.value)} of ${fmtINR(a.targetValue)} · ${if (a.gap > 0) "${fmtINRCompact(a.gap)} to add" else "target met"}",
-                                fontSize = 12.sp, color = p.text2, modifier = Modifier.padding(top = 4.dp))
+                            FitText(if (a.gap > 0) "${fmtINRCompact(a.gap)} to add" else "Target met", metaStyle(), Modifier.padding(top = 4.dp))
                         }
-                        Text("Green when within 5 points of target. Fix drift with new money, not by selling.", fontSize = 12.sp, color = p.text3, modifier = Modifier.padding(top = 12.dp))
                     }
                 }
                 item {
                     SoftCard {
-                        CardTitle("Your action plan")
+                        CardTitle("Playbook")
                         actionPlan(pl).forEach { Text("•  $it", fontSize = 14.sp, color = p.text, lineHeight = 21.sp, modifier = Modifier.padding(bottom = 8.dp)) }
                     }
                 }
             }
             WTab.Tracker -> {
                 val rows = trackerRows(pl, actuals, monthKeyNow()).reversed()
-                item { Text("Planned SIP vs what you actually invested (Investments-category ledger entries).", fontSize = 13.sp, color = p.text2) }
                 items(rows, key = { it.mk }) { r ->
                     val (fg, bg) = when (r.status) {
                         TrackStatus.OnTrack -> p.success to p.tintSage; TrackStatus.Short -> p.warning to p.tintPeach
@@ -208,7 +189,7 @@ fun WealthScreen(contentPadding: PaddingValues) {
                                 r.cumGap?.let { Text("Running gap ${if (it >= 0) "+" else "−"}${fmtINRCompact(abs(it))}", fontSize = 11.5.sp, color = if (it >= 0) p.success else p.danger) }
                             }
                             Text(r.status.label, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = fg,
-                                modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(bg).padding(horizontal = 10.dp, vertical = 3.dp))
+                                modifier = Modifier.clip(RoundedCornerShape(Dim.radiusSm)).background(bg).padding(horizontal = 10.dp, vertical = 3.dp))
                         }
                     }
                 }
@@ -232,34 +213,6 @@ fun WealthScreen(contentPadding: PaddingValues) {
     }
 
     if (editPlan && pl != null) PlanSheet(pl) { editPlan = false }
-}
-
-/** Base corpus (filled line), stress (dashed) and the target rule, by age. */
-@Composable
-private fun RoadmapChart(base: List<Double>, stress: List<Double>, ages: List<Int>, target: Double) {
-    if (base.size < 2) return
-    val accent = p.accent; val muted = p.text3; val danger = p.danger; val grid = p.border
-    Column {
-        Canvas(Modifier.fillMaxWidth().height(190.dp)) {
-            val maxY = max(target * 1.08, base.max())
-            val x = { i: Int -> i * size.width / (base.size - 1) }
-            val y = { v: Double -> size.height - (v / maxY).toFloat() * size.height }
-            for (f in 0..4) drawLine(grid, Offset(0f, size.height * f / 4), Offset(size.width, size.height * f / 4), 1f)
-            val line = Path().apply { base.forEachIndexed { i, v -> if (i == 0) moveTo(x(i), y(v)) else lineTo(x(i), y(v)) } }
-            drawPath(Path().apply { addPath(line); lineTo(size.width, size.height); lineTo(0f, size.height); close() }, accent.copy(alpha = 0.14f))
-            drawPath(line, accent, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round))
-            drawPath(Path().apply { stress.forEachIndexed { i, v -> if (i == 0) moveTo(x(i), y(v)) else lineTo(x(i), y(v)) } }, muted,
-                style = Stroke(1.6.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f))))
-            drawLine(danger, Offset(0f, y(target)), Offset(size.width, y(target)), 1.4.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 9f)))
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-            Text("age ${ages.first()}", fontSize = 10.sp, color = p.text2, modifier = Modifier.weight(1f))
-            Text("age ${ages.last()}", fontSize = 10.sp, color = p.text2)
-        }
-        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            LegendDot(accent, "Base"); LegendDot(muted, "Stress"); LegendDot(danger, "Target ${fmtINRCompact(target)}")
-        }
-    }
 }
 
 /** PlanModal.jsx: every plan input. */

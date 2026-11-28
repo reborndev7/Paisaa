@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
@@ -45,6 +46,7 @@ import com.paisaa.tracker.data.Api
 import com.paisaa.tracker.data.DataVersion
 import com.paisaa.tracker.data.fmtDate
 import com.paisaa.tracker.data.fmtINR
+import com.paisaa.tracker.data.fmtINRCompact
 import com.paisaa.tracker.data.toJson
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -118,10 +120,10 @@ fun PeopleScreen(contentPadding: PaddingValues) {
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = contentPadding.calculateBottomPadding() + 96.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(start = Dim.gutter, end = Dim.gutter, top = 8.dp, bottom = contentPadding.calculateBottomPadding() + 64.dp),
+            verticalArrangement = Arrangement.spacedBy(Dim.gap),
         ) {
-            item { Text("People", style = displayStyle(32)) }
+            item { ScreenTitle("People") }
             if (loans != null) item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     StatTile("They owe you", fmtINR(people.sumOf { it.owedToMe }), Tint.Sage, Modifier.weight(1f), valueColor = p.success)
@@ -131,34 +133,33 @@ fun PeopleScreen(contentPadding: PaddingValues) {
             item { ToggleRow("Show settled", showSettled, { showSettled = it }) }
             when {
                 loans == null && error != null -> item { ErrorBox(error!!) { DataVersion.bump() } }
-                loans == null -> item { LoadingBox() }
-                people.isEmpty() -> item { EmptyNote("All square. Lend, borrow or split a bill to start tracking.") }
-                else -> items(people, key = { it.name.lowercase() }) { pr ->
-                    SoftCard(padding = 14.dp, onClick = { open = pr.name }) {
+                loans == null -> item { SkeletonGroup(4) }
+                people.isEmpty() -> item { EmptyNote("All square") }
+                else -> item { Group(people) { pr ->
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).pressable({ open = pr.name }).padding(horizontal = 14.dp, vertical = 12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(42.dp).clip(CircleShape).background(p.accentLight), contentAlignment = Alignment.Center) {
                                 Text(pr.name.take(1).uppercase(), style = displayStyle(18).copy(color = p.accent))
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(pr.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = p.text)
-                                Text("${pr.loans.size} loans · ${pr.splitParts.size} splits", fontSize = 12.sp, color = p.text2)
+                                FitText(pr.name, bodyStyle())
+                                FitText("${pr.loans.size} loans  ·  ${pr.splitParts.size} splits", metaStyle())
                             }
                             Column(horizontalAlignment = Alignment.End) {
-                                Text(fmtINR(abs(pr.net)), fontFamily = fonts.mono, fontWeight = FontWeight.Bold, color = if (pr.net >= 0) p.success else p.danger)
-                                Text(if (abs(pr.net) < 0.005) "settled" else if (pr.net > 0) "owes you" else "you owe", fontSize = 11.sp, color = p.text2)
+                                FitText(fmtINR(abs(pr.net)), moneyStyle().copy(color = if (pr.net >= 0) p.success else p.danger))
+                                FitText(if (abs(pr.net) < 0.005) "settled" else if (pr.net > 0) "owes you" else "you owe", metaStyle())
                             }
                         }
                     }
                 }
-            }
+            } }
         }
-        Box(Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = contentPadding.calculateBottomPadding() + 16.dp)) {
-            ExtendedFloatingActionButton(onClick = { addMenu = true }, containerColor = p.accent, contentColor = p.onAccent,
-                icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("Add", fontWeight = FontWeight.Bold) })
+        Box(Modifier.align(Alignment.BottomEnd).padding(end = Dim.gutter, bottom = contentPadding.calculateBottomPadding() - 8.dp)) {
+            GlassButton("Add", { addMenu = true }, icon = Glyph.Add)
             DropdownMenu(addMenu, { addMenu = false }, containerColor = p.surface) {
-                DropdownMenuItem({ Text("Lend / borrow") }, { addMenu = false; adding = "loan" }, leadingIcon = { Text("🤝") })
-                DropdownMenuItem({ Text("Split a bill") }, { addMenu = false; adding = "split" }, leadingIcon = { Text("🧾") })
+                DropdownMenuItem({ Text("Lend / borrow") }, { addMenu = false; adding = "loan" }, leadingIcon = { AnimatedIcon(Glyph.People, 18.dp, p.text2) })
+                DropdownMenuItem({ Text("Split a bill") }, { addMenu = false; adding = "split" }, leadingIcon = { AnimatedIcon(Glyph.Ledger, 18.dp, p.text2) })
             }
         }
     }
@@ -186,7 +187,7 @@ private fun PersonSheet(pr: Person, onDismiss: () -> Unit) {
     FormSheet(pr.name, onDismiss) {
         Text(if (abs(pr.net) < 0.005) "All settled." else if (pr.net > 0) "Owes you ${fmtINR(pr.net)}" else "You owe ${fmtINR(-pr.net)}",
             fontWeight = FontWeight.Bold, color = if (pr.net >= 0) p.success else p.danger)
-        if (pr.loans.isNotEmpty()) Text("Loans", fontWeight = FontWeight.Bold, color = p.text2, fontSize = 13.sp)
+        if (pr.loans.isNotEmpty()) SectionHeader("Loans")
         pr.loans.forEach { l ->
             SoftCard(padding = 12.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -196,16 +197,16 @@ private fun PersonSheet(pr: Person, onDismiss: () -> Unit) {
                             fontSize = 12.sp, color = p.text2)
                     }
                     if (l.settled) Text("settled", fontSize = 11.sp, color = p.success, fontWeight = FontWeight.Bold)
-                    IconButton({ deleting = "this loan" to "/loans/${l.id}" }) { Icon(Icons.Rounded.Close, "Delete", tint = p.text3) }
+                    GlassIconButton(Glyph.Trash, { deleting = "this loan" to "/loans/${l.id}" })
                 }
-                if (!l.settled) Row {
-                    TextButton({ act("Loan settled") { Api.post<JsonElement>("/loans/${l.id}/settle") } }) { Text("Settle all ${fmtINR(l.remaining)}", color = p.success, fontWeight = FontWeight.Bold) }
-                    TextButton({ partial = l }) { Text("Part payment", color = p.accentDeep) }
+                if (!l.settled) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlassButton("Settle ${fmtINRCompact(l.remaining)}", { act("Loan settled") { Api.post<JsonElement>("/loans/${l.id}/settle") } }, Modifier.weight(1f))
+                    GlassButton("Part pay", { partial = l }, Modifier.weight(1f), tone = Tone.Plain)
                 }
             }
         }
         val open = pr.splitParts.filter { !it.second.settled }
-        if (pr.splitParts.isNotEmpty()) Text("Splits", fontWeight = FontWeight.Bold, color = p.text2, fontSize = 13.sp)
+        if (pr.splitParts.isNotEmpty()) SectionHeader("Splits")
         pr.splitParts.forEach { (s, part) ->
             SoftCard(padding = 12.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -215,22 +216,21 @@ private fun PersonSheet(pr: Person, onDismiss: () -> Unit) {
                             fontSize = 12.sp, color = p.text2)
                     }
                     if (part.settled) Text("settled", fontSize = 11.sp, color = p.success, fontWeight = FontWeight.Bold)
-                    else TextButton({ act("Marked paid") { Api.post<JsonElement>("/splits/${s.id}/participants/${part.id}/settle") } }) { Text("Paid", color = p.success) }
+                    else GlassChip("Paid", accent = p.success, onClick = { act("Marked paid") { Api.post<JsonElement>("/splits/${s.id}/participants/${part.id}/settle") } })
                 }
             }
         }
         if (open.isNotEmpty()) {
-            Text("Settle splits", fontWeight = FontWeight.Bold, color = p.text, modifier = Modifier.padding(top = 6.dp))
-            Text("Applies to their oldest unpaid splits first; part amounts are fine.", fontSize = 12.sp, color = p.text2)
+            SectionHeader("Settle splits")
             AmountInput("Amount received (₹)", settleAmt, { settleAmt = it })
-            TextButton({ act("Settlement recorded") { Api.post<JsonElement>("/splits/person-settle", PersonSettle(pr.name, settleAmt.toDouble()).toJson()) } },
-                enabled = (settleAmt.toDoubleOrNull() ?: 0.0) > 0) { Text("Record settlement", color = p.accentDeep, fontWeight = FontWeight.Bold) }
+            GlassButton("Record settlement", { act("Settlement recorded") { Api.post<JsonElement>("/splits/person-settle", PersonSettle(pr.name, settleAmt.toDouble()).toJson()) } },
+                Modifier.fillMaxWidth(), enabled = (settleAmt.toDoubleOrNull() ?: 0.0) > 0)
         }
     }
     partial?.let { l ->
         var amt by remember(l.id) { mutableStateOf("") }
         FormSheet("Part payment", { partial = null }) {
-            Text("${fmtINR(l.remaining)} still open on this loan.", color = p.text2)
+            FitText("${fmtINR(l.remaining)} open", labelStyle())
             AmountInput("Amount (₹)", amt, { amt = it })
             SheetButtons("Record", (amt.toDoubleOrNull() ?: 0.0) > 0, false, onPrimary = {
                 act("Part payment recorded") { Api.post<JsonElement>("/loans/${l.id}/partial-settle", AmountBody(amt.toDouble()).toJson()) }; partial = null
@@ -258,7 +258,7 @@ private fun NameInput(label: String, value: String, onChange: (String) -> Unit, 
     TextInput(label, value, onChange)
     val hits = names.filter { value.isNotBlank() && it.contains(value, true) && !it.equals(value, true) }.take(4)
     if (hits.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        hits.forEach { n -> TextButton({ onChange(n) }) { Text(n, color = p.accentDeep, fontSize = 12.sp) } }
+        hits.forEach { n -> GlassChip(n, onClick = { onChange(n) }) }
     }
 }
 
@@ -273,10 +273,7 @@ private fun LoanSheet(onDismiss: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     FormSheet("Lend or borrow", onDismiss) {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            SegmentedButton(lent, { lent = true }, SegmentedButtonDefaults.itemShape(0, 2), icon = {}) { Text("I lent") }
-            SegmentedButton(!lent, { lent = false }, SegmentedButtonDefaults.itemShape(1, 2), icon = {}) { Text("I borrowed") }
-        }
+        Segmented(listOf(true, false), lent, { lent = it }, { if (it) "I lent" else "I borrowed" })
         NameInput("Person", person, { person = it }, names)
         AmountInput("Amount (₹)", amount, { amount = it })
         TextInput("What for (optional)", desc, { desc = it })
@@ -304,7 +301,6 @@ private fun SplitSheet(onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val valid = desc.isNotBlank() && (total.toDoubleOrNull() ?: 0.0) > 0 && parts.any { it.first.isNotBlank() && (it.second.toDoubleOrNull() ?: 0.0) > 0 }
     FormSheet("Split a bill", onDismiss) {
-        Text("You paid; each person owes you their share.", fontSize = 12.5.sp, color = p.text2)
         TextInput("Description", desc, { desc = it }, placeholder = "e.g. Goa villa")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             AmountInput("Total (₹)", total, { total = it }, Modifier.weight(1f))
@@ -314,16 +310,16 @@ private fun SplitSheet(onDismiss: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1.4f)) { NameInput("Name", n, { v -> parts = parts.toMutableList().also { it[i] = v to sh } }, names) }
                 AmountInput("Share ₹", sh, { v -> parts = parts.toMutableList().also { it[i] = n to v } }, Modifier.weight(1f))
-                if (parts.size > 1) IconButton({ parts = parts.filterIndexed { j, _ -> j != i } }) { Icon(Icons.Rounded.Close, "Remove", tint = p.text3) }
+                if (parts.size > 1) GlassIconButton(Glyph.Close, { parts = parts.filterIndexed { j, _ -> j != i } })
             }
         }
-        Row {
-            TextButton({ parts = parts + ("" to "") }) { Text("+ Person", color = p.accentDeep) }
-            TextButton({
-                val t = total.toDoubleOrNull() ?: return@TextButton
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GlassButton("Person", { parts = parts + ("" to "") }, Modifier.weight(1f), tone = Tone.Plain, icon = Glyph.Add)
+            GlassButton("Split evenly", {
+                val t = total.toDoubleOrNull() ?: return@GlassButton
                 val share = fmtPlain(round(t / (parts.size + 1) * 100) / 100) // you count as one of the people
                 parts = parts.map { it.first to share }
-            }) { Text("Split evenly (incl. you)", color = p.accentDeep) }
+            }, Modifier.weight(1f), tone = Tone.Plain)
         }
         SheetButtons("Save split", valid, busy, onPrimary = {
             scope.launch {

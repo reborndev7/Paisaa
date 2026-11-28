@@ -88,19 +88,18 @@ fun RecurringScreen(contentPadding: PaddingValues) {
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = contentPadding.calculateTopPadding() + 16.dp, bottom = contentPadding.calculateBottomPadding() + 96.dp),
+            contentPadding = PaddingValues(start = Dim.gutter, end = Dim.gutter, top = contentPadding.calculateTopPadding() + 8.dp, bottom = contentPadding.calculateBottomPadding() + 96.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
-                Text("Recurring", style = displayStyle(32))
-                val list = items.orEmpty()
-                Text("${list.size} templates · ${fmtINR(list.sumOf { it.amount })}/mo", color = p.text2, modifier = Modifier.padding(top = 6.dp, bottom = 6.dp))
+                ScreenTitle("Recurring")
+                FitText("${fmtINR(items.orEmpty().sumOf { it.amount })} / month", labelStyle())
             }
             val list = items
             when {
                 list == null && error != null -> item { ErrorBox(error!!) { DataVersion.bump() } }
-                list == null -> item { LoadingBox() }
-                list.isEmpty() -> item { EmptyNote("No recurring templates yet. Add rent, SIPs, subscriptions…") }
+                list == null -> items(4) { SkeletonRow() }
+                list.isEmpty() -> item { EmptyNote("No templates yet") }
                 else -> items(list.sortedBy { daysUntilNext(it.dayOfMonth) }, key = { it.id }) { t ->
                     val days = daysUntilNext(t.dayOfMonth)
                     val (fg, bg) = when { days <= 3 -> Color(0xFFD85070) to p.dangerLight; days <= 7 -> Color(0xFFE09040) to p.tintPeach; else -> p.success to p.tintSage }
@@ -118,24 +117,19 @@ fun RecurringScreen(contentPadding: PaddingValues) {
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(fmtINR(t.amount), style = displayStyle(16))
                                 if (t.dayOfMonth != null) Text(if (days == 0) "Due today" else "In $days days", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = fg,
-                                    modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(999.dp)).background(bg).padding(horizontal = 8.dp, vertical = 2.dp))
+                                    modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(Dim.radiusSm)).background(bg).padding(horizontal = 8.dp, vertical = 2.dp))
                             }
                         }
-                        Row(Modifier.padding(top = 6.dp)) {
-                            TextButton({ act("Posted to ledger") { Api.post<JsonElement>("/recurring/${t.id}/post") } }) { Text("+ Post to ledger", color = p.success, fontWeight = FontWeight.Bold) }
-                            Spacer(Modifier.weight(1f))
-                            TextButton({ deleting = t }) { Text("Delete", color = p.danger) }
+                        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            GlassButton("Post", { act("Posted to ledger") { Api.post<JsonElement>("/recurring/${t.id}/post") } }, Modifier.weight(1f), icon = Glyph.Check)
+                            Spacer(Modifier.width(8.dp))
+                            GlassIconButton(Glyph.Trash, { deleting = t })
                         }
                     }
                 }
             }
         }
-        ExtendedFloatingActionButton(
-            onClick = { adding = true },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = contentPadding.calculateBottomPadding() + 16.dp),
-            containerColor = p.accent, contentColor = p.onAccent,
-            icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("Template", fontWeight = FontWeight.Bold) },
-        )
+        GlassButton("Template", { adding = true }, Modifier.align(Alignment.BottomEnd).padding(end = Dim.gutter, bottom = contentPadding.calculateBottomPadding() - 8.dp), icon = Glyph.Add)
     }
 
     if (adding) RecurringSheet { adding = false }
