@@ -39,6 +39,8 @@ services:
       - GOOGLE_REDIRECT_URI=${GOOGLE_REDIRECT_URI}
       - FRONTEND_URL=${FRONTEND_URL}
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS}
+      # Extra emails allowed to create an account (comma-separated). Empty = invite-only, existing users only.
+      - ALLOWED_EMAILS=${ALLOWED_EMAILS}
       - EXTRA_CSP_CONNECT=${EXTRA_CSP_CONNECT}
       # One proxy hop: Caddy. Keeps req.ip and express-rate-limit honest.
       - TRUST_PROXY=1

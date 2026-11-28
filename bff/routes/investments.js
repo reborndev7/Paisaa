@@ -445,7 +445,7 @@ export function investmentsRouter() {
       })()
       const updated = Object.values(prices).filter(Boolean).length
       res.json({ ok: true, updated, market_open: true, prices })
-    } catch (e) { res.status(502).json({ error: e.message }) }
+    } catch (e) { (console.error('[upstream]', req.originalUrl, e.message), res.status(502).json({ error: 'Upstream service unavailable' })) }
   })
 
   /**
@@ -654,7 +654,7 @@ export function investmentsRouter() {
         VALUES (?, ?, ?, ?, ?, ?)`).run(b.symbol, b.quantity, b.vest_price, b.vest_date, fx, b.notes ? req.crypto.encrypt(b.notes) : null)
       await refreshRsu(req.db, [b.symbol]).catch(() => {})
       res.status(201).json({ id: info.lastInsertRowid, vest_fx: fx })
-    } catch (e) { res.status(502).json({ error: e.message }) }
+    } catch (e) { (console.error('[upstream]', req.originalUrl, e.message), res.status(502).json({ error: 'Upstream service unavailable' })) }
   })
 
   r.put('/rsu/:id', sanitizeBody, validate(rsuSchema), async (req, res) => {
@@ -668,7 +668,7 @@ export function investmentsRouter() {
         .run(b.symbol, b.quantity, b.vest_price, b.vest_date, fx, b.notes ? req.crypto.encrypt(b.notes) : null, row.id)
       if (b.symbol !== row.symbol) await refreshRsu(req.db, [b.symbol]).catch(() => {})
       res.json({ ok: true })
-    } catch (e) { res.status(502).json({ error: e.message }) }
+    } catch (e) { (console.error('[upstream]', req.originalUrl, e.message), res.status(502).json({ error: 'Upstream service unavailable' })) }
   })
 
   r.delete('/rsu/:id', (req, res) => {
@@ -679,13 +679,13 @@ export function investmentsRouter() {
   r.post('/rsu/refresh', async (req, res) => {
     const symbols = req.db.prepare('SELECT DISTINCT symbol FROM rsu_holdings').all().map(x => x.symbol)
     try { res.json({ ok: true, ...(await refreshRsu(req.db, symbols)) }) }
-    catch (e) { res.status(502).json({ error: e.message }) }
+    catch (e) { (console.error('[upstream]', req.originalUrl, e.message), res.status(502).json({ error: 'Upstream service unavailable' })) }
   })
 
   r.get('/sparkline/rsu/:symbol', async (req, res) => {
     const days = Math.min(Math.max(parseInt(req.query.days) || 3, 1), 14)
     try { res.json(await pyJson(`/investments/sparkline/us/${encodeURIComponent(req.params.symbol)}?days=${days}`)) }
-    catch (e) { res.status(502).json({ error: e.message }) }
+    catch (e) { (console.error('[upstream]', req.originalUrl, e.message), res.status(502).json({ error: 'Upstream service unavailable' })) }
   })
 
   // Stock sparkline — proxied through Python/yfinance
@@ -701,7 +701,7 @@ export function investmentsRouter() {
       if (!resp.ok) return res.status(resp.status).json({ error: 'price history unavailable' })
       res.json(await resp.json())
     } catch (e) {
-      res.status(502).json({ error: e.message })
+      (console.error('[upstream]', req.originalUrl, e.message), res.status(502).json({ error: 'Upstream service unavailable' }))
     }
   })
 
@@ -724,7 +724,7 @@ export function investmentsRouter() {
       const detailUrl = `https://groww.in/mutual-funds/search?q=${encodeURIComponent(fundName)}`
       res.json({ fund_name: fundName, prices, detail_url: detailUrl })
     } catch (e) {
-      res.status(502).json({ error: e.message })
+      (console.error('[upstream]', req.originalUrl, e.message), res.status(502).json({ error: 'Upstream service unavailable' }))
     }
   })
 

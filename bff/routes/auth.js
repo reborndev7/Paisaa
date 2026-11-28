@@ -19,7 +19,7 @@ import { getMasterDb } from '../db/master.js'
 import { getUserDb } from '../db/userDb.js'
 import {
   createSession, setSessionCookie, clearSessionCookie,
-  readSessionId, destroySession, requireAuth, invalidateDekCache,
+  readSessionId, destroySession, requireAuth, invalidateDekCache, sessionUserId, readCookie,
 } from '../middleware/auth.js'
 import { strictLimiter } from '../middleware/security.js'
 import { generateDek, wrapDek } from '../services/crypto.js'
@@ -46,6 +46,24 @@ function frontendUrl() {
   return process.env.FRONTEND_URL || 'http://localhost:5173'
 }
 
+/**
+ * Who may create a NEW account. Existing users always sign in. In production sign-up is closed unless the email is
+ * listed in ALLOWED_EMAILS (comma-separated); locally anyone can sign up so a fresh dev DB still works.
+ */
+function signupAllowed(email) {
+  const list = (process.env.ALLOWED_EMAILS ?? '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
+  if (list.length) return list.includes(String(email).toLowerCase())
+  return process.env.NODE_ENV !== 'production'
+}
+
+// The OAuth state is also set as a cookie on this browser and must match in the callback, so a callback URL
+// minted by someone else can't sign this browser into their account (login CSRF).
+const STATE_COOKIE = 'oauth_state'
+function stateCookie(value, maxAge) {
+  const secure = process.env.NODE_ENV === 'production' ? 'Secure; ' : ''
+  return `${STATE_COOKIE}=${value}; HttpOnly; ${secure}SameSite=Lax; Path=/api/auth; Max-Age=${maxAge}`
+}
+
 function safeRedirect(target) {
   // Only allow redirecting to our configured frontend origin.
   try {
@@ -67,7 +85,10 @@ export function authRouter() {
     try { client = getOAuthClient() } catch (e) {
       return res.status(e.status ?? 500).json({ error: e.message })
     }
+    master.prepare(`DELETE FROM oauth_states WHERE (julianday('now') - julianday(created_at)) * 24 * 60 > ?`).run(STATE_TTL_MIN)
+    master.prepare(`DELETE FROM app_logins WHERE (julianday('now') - julianday(created_at)) * 24 * 60 > ?`).run(STATE_TTL_MIN)
     const state = randomBytes(24).toString('base64url')
+    res.append('Set-Cookie', stateCookie(state, STATE_TTL_MIN * 60))
     const rawRedirect = req.query.redirect_to ?? null
     const safeRedirectTo = rawRedirect && /^\/[^/\\]/.test(rawRedirect) ? rawRedirect : null
     master.prepare(
@@ -92,6 +113,9 @@ export function authRouter() {
   r.get('/google/callback', async (req, res) => {
     const { code, state } = req.query
     if (!code || !state) return res.status(400).send('Missing code or state')
+    const bound = readCookie(req, STATE_COOKIE)
+    res.append('Set-Cookie', stateCookie('', 0))
+    if (!bound || bound !== state) return res.status(400).send('Sign-in expired or started in another browser. Please try again.')
 
     // Verify + consume the state token (anti-CSRF). One-time use, with TTL.
     const stRow = master.prepare(
@@ -163,6 +187,7 @@ export function authRouter() {
         payload.email_verified ? 1 : 0, userId,
       )
     } else {
+      if (!signupAllowed(payload.email)) return res.status(403).send('PAISAA is invite-only. This Google account is not on the list.')
       userId = randomUUID().replace(/-/g, '')
       const dek = generateDek()
       const wrapped = wrapDek(dek)
@@ -241,9 +266,9 @@ export function authRouter() {
     const sid = readSessionId(req)
     if (sid) {
       try {
-        const row = master.prepare('SELECT user_id FROM sessions WHERE id = ?').get(sid)
+        const userId = sessionUserId(sid)
         destroySession(sid)
-        if (row) invalidateDekCache(row.user_id)
+        if (userId) invalidateDekCache(userId)
       } catch {}
     }
     clearSessionCookie(res)

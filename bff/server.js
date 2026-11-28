@@ -49,7 +49,9 @@ if (process.env.TRUST_PROXY) {
 // Defaults cover local dev (Vite at 5173, BFF own origin at 3001).
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS ?? '')
   .split(',').map(s => s.trim()).filter(Boolean)
-const devOrigins = [/^http:\/\/(localhost|127\.0\.0\.1):\d+$/]
+// Localhost origins only outside production: in prod they would let any page on the user's machine read their
+// data with their (SameSite=None) cookie.
+const devOrigins = process.env.NODE_ENV === 'production' ? [] : [/^http:\/\/(localhost|127\.0\.0\.1):\d+$/]
 
 app.use(helmetConfig)
 app.use(cors({
@@ -57,7 +59,7 @@ app.use(cors({
     if (!origin) return cb(null, true)  // curl / same-origin
     if (ALLOWED_ORIGINS.includes(origin)) return cb(null, true)
     if (devOrigins.some(re => re.test(origin))) return cb(null, true)
-    return cb(new Error(`Origin ${origin} not allowed`), false)
+    return cb(Object.assign(new Error('Origin not allowed'), { status: 403 }), false)
   },
   credentials: true,
 }))

@@ -47,7 +47,7 @@ export function aiRouter() {
       ).run(month_key, req.crypto.encrypt(data.content))
       res.json(data)
     } catch (e) {
-      res.status(502).json({ error: e.message })
+      (console.error('[upstream]', req.originalUrl, e.message), res.status(502).json({ error: 'Upstream service unavailable' }))
     }
   })
 
@@ -101,6 +101,8 @@ export function aiRouter() {
   })
 
   r.get('/anomalies/:month', strictLimiter, async (req, res) => {
+    // Goes into an internal URL that carries the internal token: never let it be a path.
+    if (!/^\d{4}-\d{2}$/.test(req.params.month)) return res.status(400).json({ error: 'month must be YYYY-MM' })
     try {
       const resp = await fetch(`${PY()}/ai/anomalies/${req.params.month}`, {
         signal: AbortSignal.timeout(60_000),
@@ -109,7 +111,7 @@ export function aiRouter() {
       const data = await resp.json()
       res.json(data)
     } catch (e) {
-      res.status(502).json({ error: e.message })
+      (console.error('[upstream]', req.originalUrl, e.message), res.status(502).json({ error: 'Upstream service unavailable' }))
     }
   })
 
@@ -194,7 +196,7 @@ export function aiRouter() {
       })
       res.json(await resp.json())
     } catch (e) {
-      res.status(502).json({ error: e.message })
+      (console.error('[upstream]', req.originalUrl, e.message), res.status(502).json({ error: 'Upstream service unavailable' }))
     }
   })
 
