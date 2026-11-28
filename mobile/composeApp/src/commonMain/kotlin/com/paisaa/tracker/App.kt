@@ -217,25 +217,30 @@ private fun GlassTabBar(selected: Tab, aiOpen: Boolean, backdrop: Backdrop, modi
     Row(modifier.fillMaxWidth().height(72.dp), verticalAlignment = Alignment.CenterVertically) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().shadow(16.dp, RoundedCornerShape(22.dp), ambientColor = shadow, spotColor = shadow)) {
             LiquidGlass(backdrop, Modifier.fillMaxSize(), cornerRadius = 22.dp, refraction = 26.dp, blur = 7.dp, frost = 0.38f)
-            val cell = (maxWidth - 12.dp) / Tab.entries.size
+            // Equal visible spacing: measured on the icons themselves (25dp), so the gap from the pill's edge to the first
+            // icon equals the gap between icons. Lens and tap areas are centred on each icon.
+            val n = Tab.entries.size
             val orb = 56.dp
-            val target = with(LocalDensity.current) { (cell * selected.ordinal + (cell - orb) / 2).toPx() }
+            val icon = 25.dp
+            val gap = (maxWidth - icon * n) / (n + 1)
+            fun centre(i: Int) = gap * (i + 1) + icon * i + icon / 2
+            val target = with(LocalDensity.current) { (centre(selected.ordinal) - orb / 2).toPx() }
             val x = remember { Animatable(target) }
             // While the AI chat is open the lens stays put and fades out: the pig button is the selection then.
             LaunchedEffect(target, aiOpen) { if (!aiOpen) x.animateTo(target, spring(0.6f, 360f)) }
             val lensAlpha by animateFloatAsState(if (aiOpen) 0f else 1f, tween(180))
             val stretch = (abs(x.velocity) / 3600f).coerceAtMost(0.45f)
-            Box(Modifier.padding(6.dp).fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
                 // Selection is a clear magnifying lens sliding over the bar, not a painted pill.
                 LiquidGlass(backdrop, Modifier.offset { IntOffset(x.value.roundToInt(), 0) }
                     .graphicsLayer { scaleX = 1f + stretch; scaleY = 1f - stretch * 0.3f; alpha = lensAlpha }
                     .size(orb), cornerRadius = 16.dp, refraction = 12.dp, blur = 2.dp, magnify = 1.18f,
                     tint = p.accent.copy(alpha = 0.16f), frost = 0.30f)
             }
-            Row(Modifier.fillMaxSize().padding(6.dp)) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
                 Tab.entries.forEach { t ->
                     val on = !aiOpen && t == selected
-                    Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).pressable({ onSelect(t) }), contentAlignment = Alignment.Center) {
+                    Box(Modifier.offset(x = centre(t.ordinal) - orb / 2).size(orb).clip(RoundedCornerShape(16.dp)).pressable({ onSelect(t) }), contentAlignment = Alignment.Center) {
                         AnimatedIcon(t.icon, 25.dp, if (on) p.accentDeep else p.text, stroke = if (on) 2.2f else 1.8f, replayKey = on)
                     }
                 }
