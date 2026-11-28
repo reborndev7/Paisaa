@@ -1,5 +1,7 @@
 package com.paisaa.tracker.ui
 
+import com.paisaa.tracker.data.isOffline
+import com.paisaa.tracker.data.Outbox
 import com.paisaa.tracker.data.DetectedTxn
 import com.paisaa.tracker.data.guessCategory
 import androidx.compose.foundation.layout.Arrangement
@@ -34,16 +36,22 @@ fun todayIso(): String = Clock.System.todayIn(TimeZone.currentSystemDefault()).t
 
 private fun Double.plain(): String = if (this % 1.0 == 0.0) toLong().toString() else toString()
 
-/** Runs a write, toasts the result, bumps DataVersion so every screen reloads, then closes. */
+/**
+ * Runs a write, toasts the result, bumps DataVersion so every screen reloads, then closes. With no connection the
+ * write goes to the Outbox instead and syncs by itself later; a server rejection (validation) is shown as before.
+ */
 @Composable
-private fun rememberSaver(onDone: () -> Unit): Pair<Boolean, (String, suspend () -> Unit) -> Unit> {
+private fun rememberSaver(onDone: () -> Unit): Pair<Boolean, (String, Outbox.Op) -> Unit> {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
-    return busy to { okMsg, block ->
+    return busy to { okMsg, op ->
         scope.launch {
             busy = true
-            try { block(); Toast.show(okMsg); DataVersion.bump(); onDone() }
-            catch (e: Exception) { Toast.show(e.message ?: "Couldn't save") }
+            try { Outbox.send(op); Toast.show(okMsg); DataVersion.bump(); onDone() }
+            catch (e: Exception) {
+                if (e.isOffline()) { Outbox.add(op); Toast.show("You're offline. Saved on this phone; it will sync automatically."); onDone() }
+                else Toast.show(e.message ?: "Couldn't save")
+            }
             finally { busy = false }
         }
     }
@@ -90,16 +98,15 @@ fun ExpenseSheet(initial: LedgerRow?, prefill: DetectedTxn? = null, onDismiss: (
             if (initial == null) "Add expense" else "Update", valid, busy,
             onPrimary = {
                 val body = ExpenseBody(date, amount.toDouble(), desc.trim(), category, mode, credit, loan, person.trim().ifBlank { null }, initial?.emoji).toJson()
-                save(if (initial == null) "Expense added" else "Expense updated") {
-                    if (initial == null) Api.post<JsonElement>("/expenses", body) else Api.put<JsonElement>("/expenses/${initial.id}", body)
-                }
+                save(if (initial == null) "Expense added" else "Expense updated",
+                    Outbox.Op(if (initial == null) "POST" else "PUT", if (initial == null) "/expenses" else "/expenses/${initial.id}", body, desc.trim()))
             },
             onCancel = onDismiss,
             onDelete = initial?.let { { confirmDelete = true } },
         )
     }
     if (confirmDelete && initial != null) ConfirmDialog("Delete expense?", "\"${initial.description}\" will be removed.", "Delete",
-        onConfirm = { save("Expense deleted") { Api.delete<JsonElement>("/expenses/${initial.id}") } }, onDismiss = { confirmDelete = false })
+        onConfirm = { save("Expense deleted", Outbox.Op("DELETE", "/expenses/${initial.id}", label = initial.description)) }, onDismiss = { confirmDelete = false })
 }
 
 /** Add / edit income (IncomeModal in Transactions.jsx). */
@@ -128,16 +135,15 @@ fun IncomeSheet(initial: LedgerRow?, prefill: DetectedTxn? = null, onDismiss: ()
             if (initial == null) "Add income" else "Update", valid, busy,
             onPrimary = {
                 val body = IncomeBody(date, amount.toDouble(), desc.trim(), category, account, initial?.emoji).toJson()
-                save(if (initial == null) "Income added" else "Income updated") {
-                    if (initial == null) Api.post<JsonElement>("/income", body) else Api.put<JsonElement>("/income/${initial.id}", body)
-                }
+                save(if (initial == null) "Income added" else "Income updated",
+                    Outbox.Op(if (initial == null) "POST" else "PUT", if (initial == null) "/income" else "/income/${initial.id}", body, desc.trim()))
             },
             onCancel = onDismiss,
             onDelete = initial?.let { { confirmDelete = true } },
         )
     }
     if (confirmDelete && initial != null) ConfirmDialog("Delete income?", "\"${initial.description}\" will be removed.", "Delete",
-        onConfirm = { save("Income deleted") { Api.delete<JsonElement>("/income/${initial.id}") } }, onDismiss = { confirmDelete = false })
+        onConfirm = { save("Income deleted", Outbox.Op("DELETE", "/income/${initial.id}", label = initial.description)) }, onDismiss = { confirmDelete = false })
 }
 
 /** Move money from the primary to the secondary bank (SelfTransferModal.jsx). */
@@ -158,16 +164,15 @@ fun TransferSheet(initial: LedgerRow?, primary: String, secondary: String, onDis
             if (initial == null) "Add transfer" else "Update", valid, busy,
             onPrimary = {
                 val body = TransferBody(date, amount.toDouble(), desc.trim()).toJson()
-                save(if (initial == null) "Transfer added" else "Transfer updated") {
-                    if (initial == null) Api.post<JsonElement>("/self-transfers", body) else Api.put<JsonElement>("/self-transfers/${initial.id}", body)
-                }
+                save(if (initial == null) "Transfer added" else "Transfer updated",
+                    Outbox.Op(if (initial == null) "POST" else "PUT", if (initial == null) "/self-transfers" else "/self-transfers/${initial.id}", body, desc.trim()))
             },
             onCancel = onDismiss,
             onDelete = initial?.let { { confirmDelete = true } },
         )
     }
     if (confirmDelete && initial != null) ConfirmDialog("Delete transfer?", "This self-transfer will be removed.", "Delete",
-        onConfirm = { save("Transfer deleted") { Api.delete<JsonElement>("/self-transfers/${initial.id}") } }, onDismiss = { confirmDelete = false })
+        onConfirm = { save("Transfer deleted", Outbox.Op("DELETE", "/self-transfers/${initial.id}", label = "Transfer")) }, onDismiss = { confirmDelete = false })
 }
 
 /** The user's payment mode that matches how a detected payment was made (UPI / card / netbanking). */

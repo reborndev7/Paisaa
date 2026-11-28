@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
     }
 
     // Returning from Android settings: let Settings re-read permission state.
-    override fun onResume() { super.onResume(); com.paisaa.tracker.ui.ResumeTick.value++ }
+    override fun onResume() { super.onResume(); com.paisaa.tracker.data.ReviewQueue.reload(); com.paisaa.tracker.ui.ResumeTick.value++ }
 
     private fun handleAuth(intent: Intent?): Boolean {
         val data = intent?.data ?: return false

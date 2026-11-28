@@ -32,7 +32,8 @@ object Settings {
 object DataVersion {
     var value by mutableIntStateOf(0)
         private set
-    fun bump() { value++ }
+    /** Something changed: drop cache freshness so every screen refetches. */
+    fun bump() { ApiCache.invalidate(); value++ }
 }
 
 /** Income destinations — same list as ACCOUNTS in frontend/src/utils/constants.js. */
