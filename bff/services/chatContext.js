@@ -174,6 +174,175 @@ function extractCategories(msg, allCategories = []) {
 // ---------------------------------------------------------------------------
 // Main enrichment function
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Whole-app snapshot sent with every chat: holdings, people, trends, budgets,
+// recurring and the wealth plan, so the assistant can answer about any screen.
+// Names and amounts only; never folio numbers, account ids or broker details.
+// ---------------------------------------------------------------------------
+const inr = n => `${n < 0 ? '-' : ''}₹${Math.abs(Math.round(n || 0)).toLocaleString('en-IN')}`
+const pct = (cur, inv) => (inv > 0 ? `${((cur - inv) / inv * 100).toFixed(1)}%` : 'n/a')
+
+export function buildHoldingsContext(db, crypto) {
+  const has = t => db.prepare(`SELECT 1 FROM sqlite_master WHERE type='table' AND name=?`).get(t)
+  const lines = []
+  const classes = []
+
+  if (has('stock_holdings')) {
+    const rows = db.prepare(`SELECT symbol, company_name, quantity, avg_buy_price, current_price, invested_amt, current_value
+                             FROM stock_holdings ORDER BY current_value DESC`).all()
+    if (crypto) crypto.decryptRows(rows, ['company_name'])
+    if (rows.length) {
+      let inv = 0, cur = 0
+      lines.push('--- STOCKS (symbol | qty | avg buy | price | invested | value | P&L) ---')
+      for (const r of rows) {
+        const i = r.invested_amt ?? r.quantity * r.avg_buy_price
+        const c = r.current_value ?? (r.current_price != null ? r.quantity * r.current_price : i)
+        inv += i; cur += c
+        lines.push(`  ${r.symbol}${r.company_name ? ` (${r.company_name})` : ''} | ${r.quantity} | ${inr(r.avg_buy_price)} | ${r.current_price != null ? inr(r.current_price) : 'no price'} | ${inr(i)} | ${inr(c)} | ${inr(c - i)} (${pct(c, i)})`)
+      }
+      classes.push(['Stocks', inv, cur])
+    }
+  }
+
+  if (has('mf_holdings')) {
+    const rows = db.prepare(`SELECT fund_name, invested_amt, current_value, xirr FROM mf_holdings ORDER BY current_value DESC`).all()
+    if (crypto) crypto.decryptRows(rows, ['fund_name'])
+    if (rows.length) {
+      let inv = 0, cur = 0
+      lines.push('--- MUTUAL FUNDS (fund | invested | value | P&L | XIRR) ---')
+      for (const r of rows) {
+        const i = r.invested_amt || 0, c = r.current_value ?? i
+        inv += i; cur += c
+        lines.push(`  ${r.fund_name} | ${inr(i)} | ${inr(c)} | ${inr(c - i)} (${pct(c, i)})${r.xirr != null ? ` | ${r.xirr.toFixed(1)}%` : ''}`)
+      }
+      classes.push(['Mutual funds', inv, cur])
+    }
+  }
+
+  if (has('rsu_holdings')) {
+    // One row per vest lot; grouped by symbol. Cost = vest price x vest-day USD/INR, value = live price x live USD/INR.
+    const rows = db.prepare(`SELECT symbol, SUM(quantity) qty, SUM(quantity * vest_price * vest_fx) inv,
+                                    SUM(quantity * COALESCE(current_price, vest_price) * COALESCE(fx_rate, vest_fx)) cur
+                             FROM rsu_holdings GROUP BY symbol ORDER BY cur DESC`).all()
+    if (rows.length) {
+      let inv = 0, cur = 0
+      lines.push('--- RSUs (symbol | shares | cost basis | value | P&L) ---')
+      for (const r of rows) {
+        inv += r.inv; cur += r.cur
+        lines.push(`  ${r.symbol} | ${r.qty} | ${inr(r.inv)} | ${inr(r.cur)} | ${inr(r.cur - r.inv)} (${pct(r.cur, r.inv)})`)
+      }
+      classes.push(['RSUs', inv, cur])
+    }
+  }
+
+  if (has('other_assets')) {
+    const rows = db.prepare(`SELECT kind, name, invested, current_value, monthly_contribution, maturity_date FROM other_assets ORDER BY current_value DESC`).all()
+    if (crypto) crypto.decryptRows(rows, ['name'])
+    if (rows.length) {
+      let inv = 0, cur = 0
+      lines.push('--- OTHER ASSETS (kind | name | invested | value | monthly | matures) ---')
+      for (const r of rows) {
+        inv += r.invested ?? r.current_value; cur += r.current_value
+        lines.push(`  ${r.kind} | ${r.name} | ${r.invested != null ? inr(r.invested) : '-'} | ${inr(r.current_value)} | ${r.monthly_contribution ? inr(r.monthly_contribution) : '-'} | ${r.maturity_date || '-'}`)
+      }
+      classes.push(['Other assets', inv, cur])
+    }
+  }
+
+  if (!classes.length) return '\n=== HOLDINGS ===\n  (no investments recorded)\n'
+  const total = classes.reduce((a, [, , c]) => a + c, 0)
+  const alloc = classes.map(([n, i, c]) => `  ${n}: ${inr(c)} (${(c / total * 100).toFixed(1)}% of portfolio), invested ${inr(i)}, P&L ${pct(c, i)}`)
+  return `
+=== HOLDINGS (current snapshot, prices as last refreshed) ===
+Portfolio value: ${inr(total)}
+--- ALLOCATION ---
+${alloc.join('\n')}
+${lines.join('\n')}
+`
+}
+
+const NOT_SPEND = ['Investments', 'Investment', 'Self Transfer', 'Credit Card Bill']
+const thisMonth = () => new Date().toISOString().slice(0, 7)
+
+/** Last 12 months: income, real spend (transfers and investments excluded), savings rate. */
+export function buildTrendsContext(db) {
+  const q = NOT_SPEND.map(() => '?').join(',')
+  const spend = Object.fromEntries(db.prepare(`SELECT month_key m, SUM(amount) t FROM expenses WHERE category NOT IN (${q})
+    GROUP BY month_key ORDER BY month_key DESC LIMIT 12`).all(...NOT_SPEND).map(r => [r.m, r.t]))
+  const income = Object.fromEntries(db.prepare(`SELECT month_key m, SUM(amount) t FROM income GROUP BY month_key ORDER BY month_key DESC LIMIT 12`)
+    .all().map(r => [r.m, r.t]))
+  const months = [...new Set([...Object.keys(spend), ...Object.keys(income)])].sort().slice(-12)
+  if (!months.length) return ''
+  const rows = months.map(m => {
+    const i = income[m] || 0, sp = spend[m] || 0
+    return `  ${m}: income ${inr(i)} | spend ${inr(sp)} | saved ${inr(i - sp)}${i > 0 ? ` (${((i - sp) / i * 100).toFixed(0)}%)` : ''}`
+  })
+  return `
+=== TRENDS (monthly; spend excludes ${NOT_SPEND.join(', ')}) ===
+${rows.join('\n')}
+`
+}
+
+/** Open loans (net per person) and unsettled split shares. */
+export function buildPeopleContext(db, crypto) {
+  const loans = db.prepare(`SELECT person, direction, amount, amount_paid, date FROM loans WHERE settled = 0`).all()
+  if (crypto) crypto.decryptRows(loans, ['person'])
+  const net = {}
+  for (const l of loans) {
+    const due = l.amount - (l.amount_paid || 0)
+    if (due <= 0) continue
+    const k = l.person
+    net[k] = net[k] || { owes: 0, iOwe: 0, since: l.date }
+    if (l.direction === 'lent') net[k].owes += due; else net[k].iOwe += due
+    if (l.date < net[k].since) net[k].since = l.date
+  }
+  const splits = db.prepare(`SELECT p.name, s.description, s.paid_by, p.share - COALESCE(p.amount_paid, 0) due
+    FROM split_participants p JOIN splits s ON s.id = p.split_id
+    WHERE p.settled = 0 AND s.settled = 0 AND lower(p.name) != 'me'`).all().filter(r => r.due > 0)
+  if (!Object.keys(net).length && !splits.length) return ''
+  const loanLines = Object.entries(net).sort((a, b) => (b[1].owes + b[1].iOwe) - (a[1].owes + a[1].iOwe)).map(([p, v]) =>
+    `  ${p}: ${v.owes ? `owes you ${inr(v.owes)}` : ''}${v.owes && v.iOwe ? ', ' : ''}${v.iOwe ? `you owe ${inr(v.iOwe)}` : ''} (oldest open since ${v.since})`)
+  const splitLines = splits.map(r => `  ${r.name} owes ${inr(r.due)} for "${r.description}"${r.paid_by && r.paid_by !== 'me' ? ` (paid by ${r.paid_by})` : ''}`)
+  return `
+=== PEOPLE (open loans and splits) ===
+${loanLines.length ? '--- LOANS ---\n' + loanLines.join('\n') : ''}
+${splitLines.length ? '--- SPLITS ---\n' + splitLines.join('\n') : ''}
+`
+}
+
+/** Budgets vs this month, recurring payments, wealth goal and net-worth history. */
+export function buildPlanningContext(db, crypto) {
+  const m = thisMonth()
+  const out = []
+  const budgets = db.prepare(`SELECT b.category, b.monthly_limit lim,
+      COALESCE((SELECT SUM(amount) FROM expenses e WHERE e.category = b.category AND e.month_key = ?), 0) spent
+    FROM budgets b ORDER BY spent / b.monthly_limit DESC`).all(m)
+  if (budgets.length) out.push(`--- BUDGETS (${m}) ---\n` + budgets.map(b =>
+    `  ${b.category}: ${inr(b.spent)} of ${inr(b.lim)} (${(b.spent / b.lim * 100).toFixed(0)}%)`).join('\n'))
+
+  const rec = db.prepare(`SELECT * FROM recurring_templates WHERE active = 1 ORDER BY amount DESC`).all()
+  if (crypto) crypto.decryptRows(rec, ['name'])
+  if (rec.length) out.push(`--- RECURRING (monthly, total ${inr(rec.reduce((a, r) => a + r.amount, 0))}) ---\n` + rec.map(r =>
+    `  ${r.name}: ${inr(r.amount)} | ${r.category} | day ${r.day_of_month ?? '-'} | ${r.last_paid_month === m ? 'paid this month' : 'not yet paid this month'}`).join('\n'))
+
+  const plan = db.prepare(`SELECT value FROM user_settings WHERE key = 'goal_plan'`).get()
+  if (plan) {
+    const g = JSON.parse(plan.value)
+    out.push(`--- WEALTH GOAL ---\n  ${g.goal_name}: target ${inr(g.target_corpus)} by age ${g.goal_age} (now ${g.current_age}), plan started ${g.start_month} over ${g.months} months
+  Monthly SIP: equity ${inr(g.sip_equity)}, debt ${inr(g.sip_debt)}, gold ${inr(g.sip_gold)}; step-up ${g.stepup_pct}%/yr
+  Target allocation: equity ${g.target_equity_pct}%, debt ${g.target_debt_pct}%, gold ${g.target_gold_pct}%; assumed returns equity ${g.equity_return}%, debt ${g.debt_return}%, gold ${g.gold_return}%`)
+  }
+
+  const snaps = db.prepare(`SELECT date, total FROM networth_snapshots ORDER BY date DESC LIMIT 400`).all()
+  if (snaps.length) {
+    const byMonth = {}
+    for (const s of snaps) byMonth[s.date.slice(0, 7)] ??= s   // latest snapshot per month
+    out.push('--- NET WORTH HISTORY (latest per month) ---\n' + Object.values(byMonth).slice(0, 12).reverse()
+      .map(s => `  ${s.date}: ${inr(s.total)}`).join('\n'))
+  }
+  return out.length ? `\n=== PLANNING ===\n${out.join('\n')}\n` : ''
+}
+
 export function buildChatContext(db, message, { crypto } = {}) {
   const dateRange  = extractDateRange(message)
   // We need the user's actual category vocabulary up front so the keyword
@@ -449,8 +618,13 @@ ${monthlyLines || '  (no data)'}
 ${topTxnLines || '  (no data)'}
 ===========================================`
 
+  // Each section is optional: one failing (old schema, bad row) never blocks the chat.
+  const extra = [buildTrendsContext, buildHoldingsContext, buildPeopleContext, buildPlanningContext].map(f => {
+    try { return f(db, crypto) } catch (e) { console.error(`[chat] ${f.name}:`, e.message); return '' }
+  }).join('')
+
   return {
-    contextBlock,
+    contextBlock: contextBlock + extra,
     dateRange,
     catIntent,
     hasData: catRows.length > 0,
