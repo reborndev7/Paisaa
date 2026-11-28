@@ -326,12 +326,12 @@ private const val COFFEE_UPI = "reborndev7@okhdfcbank"
 @Composable
 private fun SupportCard() {
     SoftCard {
-        CardTitle("Something broke? Tell us")
-        Text("Found a bug, have an idea, or just staring at your balance in disbelief? Write in. You'll get a reply, not therapy.", fontSize = 13.sp, color = p.text2, lineHeight = 19.sp)
+        CardTitle("Kuch toota? Batao")
+        Text("Bug mila, idea aaya, ya bas paise dekh ke rona aa raha hai? Mail karo. Reply aayega, therapy nahi.", fontSize = 13.sp, color = p.text2, lineHeight = 19.sp)
         Spacer(Modifier.height(10.dp))
         Text(SUPPORT_EMAIL, fontFamily = fonts.mono, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = p.text)
         Spacer(Modifier.height(12.dp))
-        GlassButton("Send an email", { com.paisaa.tracker.Platform.openUrl("mailto:$SUPPORT_EMAIL?subject=Something%20broke%20in%20PAISAA") },
+        GlassButton("Mail thok do", { com.paisaa.tracker.Platform.openUrl("mailto:$SUPPORT_EMAIL?subject=PAISAA%20mein%20gadbad") },
             Modifier.fillMaxWidth(), tone = Tone.Plain)
     }
 }
@@ -341,8 +341,8 @@ private fun SupportCard() {
 private fun CoffeeCard() {
     var amount by remember { mutableStateOf(99) }
     SoftCard {
-        CardTitle("Fuel the developer")
-        Text("The app is free. The developer, sadly, runs on coffee. Chip in, or the next feature also gets built for free.", fontSize = 13.sp, color = p.text2, lineHeight = 19.sp)
+        CardTitle("Chai-paani ka scene")
+        Text("App free hai, developer nahi. Ek coffee pila do, warna agla feature bhi muft mein banana padega.", fontSize = 13.sp, color = p.text2, lineHeight = 19.sp)
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(49, 99, 199, 499).forEach { a ->
@@ -354,11 +354,11 @@ private fun CoffeeCard() {
             }
         }
         Spacer(Modifier.height(12.dp))
-        GlassButton("Send ₹$amount, collect good karma", {
+        GlassButton("₹$amount bhejo, dua lo", {
             com.paisaa.tracker.Platform.openUrl("upi://pay?pa=$COFFEE_UPI&pn=PAISAA&am=$amount.00&cu=INR&tn=Coffee%20for%20PAISAA")
         }, Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
-        Text("UPI ID: $COFFEE_UPI", fontSize = 12.sp, color = p.text3, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text("₹$amount pehle se bhara hai. No pressure. Maybe a little.\nUPI ID: $COFFEE_UPI", fontSize = 12.sp, color = p.text3, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 

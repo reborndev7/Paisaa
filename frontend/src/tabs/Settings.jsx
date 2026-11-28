@@ -331,13 +331,13 @@ const COFFEE_UPI = 'reborndev7@okhdfcbank'
 function SupportCard() {
   return (
     <Card>
-      <CardTitle>Something broke? Tell us</CardTitle>
+      <CardTitle>Kuch toota? Batao</CardTitle>
       <div style={{ fontSize: 13, color: 'var(--text-2)', lineHeight: 1.55, marginBottom: 12 }}>
-        Found a bug, have an idea, or just staring at your balance in disbelief? Write in. You'll get a reply, not therapy.
+        Bug mila, idea aaya, ya bas paise dekh ke rona aa raha hai? Mail karo. Reply aayega, therapy nahi.
       </div>
       <div className="mono" style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)', marginBottom: 14, wordBreak: 'break-all' }}>{SUPPORT_EMAIL}</div>
-      <a href={`mailto:${SUPPORT_EMAIL}?subject=Something%20broke%20in%20PAISAA`} style={{ textDecoration: 'none' }}>
-        <Btn variant="ghost">Send an email</Btn>
+      <a href={`mailto:${SUPPORT_EMAIL}?subject=PAISAA%20mein%20gadbad`} style={{ textDecoration: 'none' }}>
+        <Btn variant="ghost">Mail thok do</Btn>
       </a>
     </Card>
   )
@@ -359,9 +359,9 @@ function CoffeeCard() {
 
   return (
     <Card>
-      <CardTitle>Fuel the developer</CardTitle>
+      <CardTitle>Chai-paani ka scene</CardTitle>
       <div style={{ fontSize: 13, color: 'var(--text-2)', lineHeight: 1.55, marginBottom: 14 }}>
-        The app is free. The developer, sadly, runs on coffee. Chip in, or the next feature also gets built for free.
+        App free hai, developer nahi. Ek coffee pila do, warna agla feature bhi muft mein banana padega.
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8, marginBottom: 14 }}>
         {[49, 99, 199, 499].map(a => (
@@ -376,7 +376,7 @@ function CoffeeCard() {
       </div>
       {isMobile ? (
         <a href={link} style={{ textDecoration: 'none', display: 'block' }}>
-          <Btn style={{ width: '100%' }}>Send ₹{amount}, collect good karma</Btn>
+          <Btn style={{ width: '100%' }}>₹{amount} bhejo, dua lo</Btn>
         </a>
       ) : (
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
@@ -384,8 +384,8 @@ function CoffeeCard() {
             {qr && <img src={qr} alt={`UPI QR for ₹${amount}`} style={{ width: '100%', height: '100%', display: 'block' }} />}
           </div>
           <div style={{ fontSize: 13, color: 'var(--text-2)', lineHeight: 1.55 }}>
-            <div style={{ fontWeight: 700, color: 'var(--text)', marginBottom: 4 }}>Phone out. Scan. Collect karma.</div>
-            Any UPI app works. ₹{amount} is already filled in, no pressure.
+            <div style={{ fontWeight: 700, color: 'var(--text)', marginBottom: 4 }}>Phone nikalo, scan karo, karma kamao.</div>
+            Kisi bhi UPI app se scan karo, ₹{amount} pehle se bhara hai. No pressure. Maybe a little.
             <div style={{ marginTop: 6, fontSize: 12 }}>UPI ID: <span className="mono" style={{ color: 'var(--text)' }}>{COFFEE_UPI}</span></div>
           </div>
         </div>
