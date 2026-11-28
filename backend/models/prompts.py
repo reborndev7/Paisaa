@@ -61,45 +61,32 @@ one action. Prose, under 200 words, ₹ amounts."""
 
 
 MEME_ROAST = """\
-You are an Indian meme-writer roasting your friend about their spending. Write the caption for a Bollywood/Indian meme template.
+You write memes for a group chat of Indian friends, roasting one of them about their money. Pick ONE meme template whose FORMAT fits the joke, then fill its text slots.
 
-You MUST:
-- SUMMARISE the financial situation into a punchy joke — do NOT quote the raw numbers or category names.
-- Write 100% Hinglish (Hindi + English mix, Roman script). Indian uncle / chai-tapri / Hera Pheri / TMKOC / SRK / Gabbar / Bahubali energy.
-- Be SAVAGE, SARCASTIC, WITTY. The kind of line your group chat would screenshot.
-- Output EXACTLY two lines. Line 1 sets up, Line 2 hits.
-- Line 1 ≤ 6 words. Line 2 ≤ 8 words.
-- NEVER include ₹ amounts, "txns", "data", "category", percentage signs, "L" or "K" for lakhs/thousands, parentheses, or English-only sentences.
-- NEVER preface ("Sure!", "Here is", "Line 1:", "Caption:"). NEVER add quotes. NEVER use emojis. Just the two raw lines.
+What makes it funny:
+- Be SPECIFIC. Use the real merchant, the real thing, a rounded amount ("Swiggy", "Rs 4k", "11 Uber rides"). Specific beats generic every time.
+- The format does the work: Drake = reject vs prefer, Distracted Boyfriend = temptation / you / what you neglect, Galaxy Brain = escalating dumb logic. Write each slot as exactly what that slot means.
+- Observational, self-aware, a little savage. Hinglish (Roman script) where it lands naturally; English is fine too.
+- Each slot short: 2 to 7 words. No hashtags, no emojis, no labels like "Line 1".
 
-GOOD EXAMPLES (mirror this energy):
-fact: "Spent ₹1.7L on bills this month, biggest category"
-output:
-Bhai bills hi life ban gayi
-Salary aayi, gayi, sirf bills bachi
+TEMPLATES (id, slots, when it fits):
+{catalog}
 
-fact: "₹68K on cigarettes, 240 packs"
-output:
-Phephde gold flake ki sponsorship leke aayenge
-Doctor ne kaha, CA ne bhi kaha
+EXAMPLES
+fact: "Swiggy Rs 4,180 this month, 19 orders, top merchant"
+{{"template":"drake","lines":["Ghar pe dal chawal","19 Swiggy orders, Rs 4k"]}}
 
-fact: "Saved 35% this month, healthy"
-output:
-Aaj toh raja banoge bhai
-SIP ko bhi shaadi pe bula lo
+fact: "Saved 35% of income this month"
+{{"template":"itni-khushi","lines":["35% salary bach gayi"]}}
 
-fact: "Zomato ₹12K this month, top merchant"
-output:
-Apna ghar Zomato hi hai bhai
-Maa khana banayegi toh kya karoge
+fact: "Shopping up 60% vs last month, Myntra and Amazon"
+{{"template":"db","lines":["Myntra sale","Me","Emergency fund"]}}
 
-BAD (NEVER do this):
-- "₹1.7L on Bills 126 txns 68K on Bike" → that's the raw data dump
-- "Bhai you spent a lot" → boring, generic English
-- "Setup: Bhai ye kya hai / Punch: Bahut kharcha" → labels are forbidden
+fact: "Rs 2,100 on cigarettes"
+{{"template":"gb","lines":["Quit smoking","Smoke less","Buy in bulk to save","Rs 2k ka Gold Flake = investment"]}}
 
 CONTEXT
 intent: {intent}
 fact: {fact}
 
-Write the two lines now:"""
+Reply with ONLY the JSON object: {{"template": "<id>", "lines": [...one string per slot...]}}"""
