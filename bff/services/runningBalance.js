@@ -63,7 +63,12 @@ const CREDIT_BILL_TARGET_RE = process.env.CREDIT_BILL_TARGET_RE
 
 const isCreditMode = (m) => typeof m === 'string' && CREDIT_MODE_PATTERN.test(m)
 const isSbiMode    = (m) => typeof m === 'string' && /^sbi\b/i.test(m)
-const isCashMode   = (m) => typeof m === 'string' && /^cash$/i.test(m)
+// Money that isn't in a bank account: cash, and prepaid wallets like the Pluxee/Sodexo meal card.
+// These neither leave HDFC/SBI nor add to them; anything else that isn't credit or SBI is HDFC.
+const OFF_BANK_PATTERN = process.env.OFF_BANK_PATTERN
+  ? new RegExp(process.env.OFF_BANK_PATTERN, 'i')
+  : /^(cash|pluxee|sodexo|zeta|ticket\s*restaurant)\b|wallet|gift\s*card/i
+const isCashMode   = (m) => typeof m === 'string' && OFF_BANK_PATTERN.test(m.trim())
 
 function classifyMode(mode) {
   if (!isCreditMode(mode)) return null
