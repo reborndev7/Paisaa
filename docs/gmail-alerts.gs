@@ -16,7 +16,8 @@ const ENDPOINT = 'https://paisaa-api.duckdns.org/api/alerts/ingest'
 const QUERY = [
   'newer_than:2d',
   '(from:alerts@hdfcbank.net OR from:alerts@hdfcbank.bank.in OR from:donotreply.sbiatm@alerts.sbi.co.in',
-  ' OR from:credit_cards@icicibank.com OR from:alerts@axisbank.com OR from:noreply@scapia.cards',
+  ' OR from:credit_cards@icicibank.com OR from:credit_cards@icici.bank.in OR from:alerts@axisbank.com',
+  ' OR from:noreply@scapia.cards OR from:alerts@scapia.cards OR from:scapiacards@federalbank.co.in',
   ' OR subject:("credit card" transaction) OR subject:(debited) OR subject:(spent))',
 ].join('')
 const LABEL = 'paisaa-sent'   // marks mails already forwarded, so nothing is sent twice
