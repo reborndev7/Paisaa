@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +68,20 @@ private sealed interface Editing {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LedgerScreen(contentPadding: PaddingValues) {
+    // Card dues sit under the bank balances; their arrow opens the per-card view in place of the ledger.
+    var showCards by rememberSaveable { mutableStateOf(false) }
+    var dues by remember { mutableStateOf<com.paisaa.tracker.data.Dues?>(null) }
+    LaunchedEffect(DataVersion.value) { dues = runCatching { Api.get<com.paisaa.tracker.data.Dues>("/dues") }.getOrNull() ?: dues }
+    if (showCards) {
+        SystemBack(true) { showCards = false }
+        CardsScreen(contentPadding) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                GlassIconButton(Glyph.Back, { showCards = false }, contentDescription = "Back")
+                ScreenTitle("Cards")
+            }
+        }
+        return
+    }
     var months by remember { mutableStateOf(emptyList<String>()) }
     var month by remember { mutableStateOf<String?>(monthKeyNow()) }
     var category by remember { mutableStateOf<String?>(null) }
@@ -128,6 +143,8 @@ fun LedgerScreen(contentPadding: PaddingValues) {
                         balances?.accountBal?.let { StatTile(settings.primaryBank, fmtINR(it), Tint.Blue, Modifier.weight(1f), valueColor = if (it < 0) p.danger else p.text) }
                         balances?.sbiBal?.let { StatTile(settings.secondaryBank, fmtINR(it), Tint.Plain, Modifier.weight(1f), valueColor = if (it < 0) p.danger else p.text) }
                     }
+                }
+                dues?.cards?.takeIf { it.isNotEmpty() }?.let { cards -> item { DuesTile(cards) { showCards = true } }
                 }
                 item { SearchField(query) { query = it } }
                 item {
@@ -274,4 +291,24 @@ private fun ReviewCard() {
 private fun ago(at: Long): String {
     val m = (kotlinx.datetime.Clock.System.now().toEpochMilliseconds() - at) / 60_000
     return when { m < 1 -> "just now"; m < 60 -> "${m}m ago"; m < 24 * 60 -> "${m / 60}h ago"; else -> "${m / (24 * 60)}d ago" }
+}
+
+
+/** Total card dues with the next due date; tapping opens the per-card view. */
+@Composable
+private fun DuesTile(cards: List<com.paisaa.tracker.data.CardDue>, onOpen: () -> Unit) {
+    val due = cards.sumOf { it.billedDue }
+    val unbilled = cards.sumOf { it.unbilled }
+    val next = cards.filter { it.status != "paid" }.minByOrNull { it.dueDate }
+    val late = cards.any { it.status == "overdue" }
+    Row(Modifier.fillMaxWidth().glass(RoundedCornerShape(Dim.radiusSm)).pressable(onOpen).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Credit card dues", fontSize = 12.sp, color = p.text2, fontWeight = FontWeight.SemiBold)
+            Text(fmtINR(due), fontFamily = fonts.mono, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = if (late) p.danger else p.text)
+            Text((next?.let { "${it.label} due ${fmtDate(it.dueDate)}" } ?: "Nothing due") + if (unbilled > 0) " · ${fmtINR(unbilled)} unbilled" else "",
+                fontSize = 12.sp, color = p.text2)
+        }
+        AnimatedIcon(Glyph.ChevronRight, 20.dp, p.text2)
+    }
 }

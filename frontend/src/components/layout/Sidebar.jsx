@@ -1,16 +1,15 @@
 import { useState } from 'react'
 import { Icon } from '../icons.jsx'
 import { ThemeToggle } from '../ThemeToggle.jsx'
+import { ProfileMenuButton } from './ProfileMenu.jsx'
 
 const NAV = [
   { id: 'dashboard',    label: 'Home',         icon: 'dashboard'    },
   { id: 'transactions', label: 'Ledger',       icon: 'transactions' },
   { id: 'investments',  label: 'Holdings',     icon: 'investments'  },
   { id: 'wealth',       label: 'Wealth Plan',  icon: 'wealth'       },
-  { id: 'trends',       label: 'Trends',       icon: 'trends'       },
-  { id: 'people',       label: 'People',       icon: 'people'       },
-  { id: 'settings',     label: 'Settings',     icon: 'settings'     },
 ]
+// Trends, People, Recurring and Settings sit under the profile picture (ProfileMenu.jsx), like the app.
 
 /**
  * Flat editorial sidebar — a full-height white column flush to the left edge.
@@ -82,55 +81,14 @@ export function Sidebar({ page, setPage, narrow, user, onLogout }) {
           border: '1px solid var(--border)',
           display: 'flex', alignItems: 'center', gap: 10,
         }}>
-          {user?.picture_url ? (
-            <img
-              src={user.picture_url}
-              alt={user.name ?? 'User'}
-              style={{ width: 34, height: 34, borderRadius: 999, objectFit: 'cover', flexShrink: 0 }}
-            />
-          ) : (
-            <img
-              src="/avatar-illustration.png"
-              alt={user?.name ?? 'User'}
-              style={{ width: 34, height: 34, borderRadius: 999, objectFit: 'cover', flexShrink: 0 }}
-            />
-          )}
-          {!narrow && (
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{
-                fontSize: 13, fontWeight: 700, color: 'var(--text)',
-                whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-              }}>{user?.name || 'Signed in'}</div>
-              {user?.email && (
-                <div style={{
-                  fontSize: 11.5, color: 'var(--text-2)',
-                  whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-                }}>{user.email}</div>
-              )}
-            </div>
-          )}
-          {!narrow && (
-            <button
-              onClick={onLogout}
-              title="Sign out"
-              aria-label="Sign out"
-              style={{
-                width: 30, height: 30, borderRadius: 9, flexShrink: 0,
-                border: 'none', background: 'transparent',
-                color: 'var(--text-2)', cursor: 'pointer',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                transition: 'background 0.2s, color 0.2s',
-              }}
-              onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--surface-3)'; e.currentTarget.style.color = 'var(--text)' }}
-              onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text-2)' }}
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                <polyline points="16 17 21 12 16 7" />
-                <line x1="21" y1="12" x2="9" y2="12" />
-              </svg>
-            </button>
-          )}
+          <ProfileMenuButton user={user} page={page} setPage={setPage} onLogout={onLogout} size={34} place="above" align="left" style={{ flex: 1, minWidth: 0 }}>
+            {!narrow && (
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{user?.name || 'Signed in'}</div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-2)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Menu, settings, sign out</div>
+              </div>
+            )}
+          </ProfileMenuButton>
         </div>
       )}
     </aside>
@@ -179,7 +137,8 @@ function NavItem({ item, narrow, isActive, onClick }) {
 export function BottomNav({ page, setPage }) {
   return (
     <div className="glass" style={{
-      position: 'fixed', bottom: 'calc(12px + var(--safe-bottom))', left: 10, right: 10, zIndex: 200,
+      // Leaves room on the right for the AI button, which sits in line with the bar.
+      position: 'fixed', bottom: 'calc(12px + var(--safe-bottom))', left: 10, right: 82, zIndex: 200,
       borderRadius: 22,
       borderColor: 'var(--border)',
       background: 'var(--bg-blur)',

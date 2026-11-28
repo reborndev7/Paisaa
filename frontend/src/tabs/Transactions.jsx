@@ -13,6 +13,7 @@ import {
   Modal, Badge, DataTable,
   FormField, PInput, PSelect, Btn, useBreakpoint, IconBtn, WideActionBtn, SubTabs,
 } from '../components/ui.jsx'
+import { CardsView } from '../components/cards/CardsView.jsx'
 import { PageHero } from '../components/PageHero.jsx'
 import { Icon } from '../components/icons.jsx'
 import { getCategoryColor } from '../utils/categoryColors.js'
@@ -211,6 +212,28 @@ function CategoryChips({ breakdown, total, activeCat, onSelect }) {
 }
 
 // ─── Current bank balance chip (live: reflects income + expenses) ──────────
+/** Card dues next to the bank balances; the arrow opens the per-card view. */
+function DuesChip({ cards, onOpen }) {
+  const due = cards.reduce((t, c) => t + c.billed_due, 0)
+  const unbilled = cards.reduce((t, c) => t + c.unbilled, 0)
+  const next = cards.filter(c => c.status !== 'paid').sort((a, b) => a.due_date.localeCompare(b.due_date))[0]
+  const late = cards.some(c => c.status === 'overdue')
+  const when = next ? `${next.label} due ${new Date(`${next.due_date}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : 'Nothing due'
+  return (
+    <button type="button" onClick={onOpen} style={{
+      flex: '1 1 150px', minWidth: 0, display: 'flex', alignItems: 'center', gap: 10, padding: '11px 14px', borderRadius: 12,
+      cursor: 'pointer', textAlign: 'left', background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'inherit',
+    }}>
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
+        <span style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Card dues</span>
+        <span className="mono" style={{ fontSize: 17, fontWeight: 800, letterSpacing: '-0.01em', whiteSpace: 'nowrap', color: late ? 'var(--danger)' : 'var(--text)' }}>{fmtINR(due)}</span>
+        <span style={{ fontSize: 11, color: 'var(--text-2)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{when}{unbilled > 0 ? ` · ${fmtINR(unbilled)} unbilled` : ''}</span>
+      </div>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--text-2)', flexShrink: 0 }}><path d="M9 6l6 6-6 6" /></svg>
+    </button>
+  )
+}
+
 function BankChip({ label, value }) {
   return (
     <div style={{
@@ -308,12 +331,17 @@ function IncomeCard({ row, onEdit, onDelete }) {
 }
 
 // ─── Main ──────────────────────────────────────────────────────────────────
-export default function Transactions() {
+export default function Transactions({ setPage: setAppPage }) {
   // Unified = income + expenses in one ledger; Separated = the classic split.
   const [tab, setTab]         = useState('Unified')
   const [sepTab, setSepTab]   = useState('Expenses')
   const unified = tab === 'Unified'
-  const showLedger = unified || sepTab === 'Expenses'
+  const separated = tab === 'Separated'
+  // Card dues under the bank balances; its arrow opens the Cards view in place of the ledger.
+  const [cardsTab, setCardsTab] = useState(false)
+  const [dues, setDues] = useState(null)
+  useEffect(() => { get('/dues').then(setDues).catch(() => {}) }, [])
+  const showLedger = !cardsTab && (unified || (separated && sepTab === 'Expenses'))
 
   // ── Expenses state ──
   const [expFilters, setExpFilters] = useState({ month: monthKeyNow() })
@@ -444,16 +472,18 @@ export default function Transactions() {
 
       {/* ── Page header (shared hero, like every other page) ── */}
       <PageHero
-        title={unified ? <>The scene of the crime.</> : sepTab === 'Expenses' ? <>Where it all went.</> : <>Where it came from.</>}
-        subtitle={unified ? 'Every rupee in and out, with your bank balance keeping score after each one.'
+        title={cardsTab ? <>Plastic, with receipts.</> : unified ? <>The scene of the crime.</> : sepTab === 'Expenses' ? <>Where it all went.</> : <>Where it came from.</>}
+        subtitle={cardsTab ? 'Every card on its own clock: what the last statement wants, what you have piled on since, and when the bank comes knocking.'
+          : unified ? 'Every rupee in and out, with your bank balance keeping score after each one.'
           : sepTab === 'Expenses' ? 'Every spend, in order, with the bank balance quietly judging each one.'
           : 'Salary, refunds, dividends, and that one friend who finally paid you back.'}
         pod={!bp.isMobile ? <AddPills /> : null}
       />
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-        <SubTabs tabs={['Unified', 'Separated']} active={tab} onChange={t => { setTab(t); setPage(1) }} />
-        {!unified && <SubTabs tabs={['Expenses', 'Income']} active={sepTab} onChange={t => { setSepTab(t); setPage(1) }} />}
-        {!unified && sepTab === 'Income' && <SubTabs tabs={['Monthly', 'Annual (FY)']} active={incomeTab} onChange={setIncomeTab} />}
+        {!cardsTab && <SubTabs tabs={['Unified', 'Separated']} active={tab} onChange={t => { setTab(t); setPage(1) }} />}
+        {cardsTab && <Btn variant="ghost" onClick={() => setCardsTab(false)}>← Back to ledger</Btn>}
+        {!cardsTab && separated && <SubTabs tabs={['Expenses', 'Income']} active={sepTab} onChange={t => { setSepTab(t); setPage(1) }} />}
+        {!cardsTab && separated && sepTab === 'Income' && <SubTabs tabs={['Monthly', 'Annual (FY)']} active={incomeTab} onChange={setIncomeTab} />}
       </div>
 
       {/* ════════════════ EXPENSES TAB ════════════════ */}
@@ -511,10 +541,11 @@ export default function Transactions() {
               </div>
 
               {/* Current bank balances — live across income + expenses */}
-              {(bankBal.primary != null || bankBal.secondary != null) && (
+              {(bankBal.primary != null || bankBal.secondary != null || dues?.cards?.length > 0) && (
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', padding: bp.isMobile ? '12px 14px' : '14px 24px', borderBottom: '1px solid var(--border)' }}>
                   {bankBal.primary != null && <BankChip label={primaryBank} value={bankBal.primary} />}
                   {bankBal.secondary != null && <BankChip label={secondaryBank} value={bankBal.secondary} />}
+                  {dues?.cards?.length > 0 && <DuesChip cards={dues.cards} onOpen={() => setCardsTab(true)} />}
                 </div>
               )}
 
@@ -549,7 +580,9 @@ export default function Transactions() {
         )}
 
         {/* ════════════════ INCOME TAB ════════════════ */}
-        {!unified && sepTab === 'Income' && (
+        {cardsTab && <CardsView key="cards" setPage={setAppPage} />}
+
+        {!cardsTab && separated && sepTab === 'Income' && (
           <motion.div key="inc" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
 

@@ -92,23 +92,24 @@ export function cardStatus(db, crypto, today = new Date().toISOString().slice(0,
 
   const exp = db.prepare(`SELECT id, date, amount, payment_mode, category, description, card_key FROM expenses ORDER BY date, id`).all()
   if (crypto) crypto.decryptRows(exp, ['description'])
-  const inc = db.prepare(`SELECT date, amount, account FROM income ORDER BY date, id`).all()
+  const inc = db.prepare(`SELECT date, amount, account, description FROM income ORDER BY date, id`).all()
+  if (crypto) crypto.decryptRows(inc, ['description'])
 
   const events = Object.fromEntries(cards.map(c => [c.key, []]))
   const unassigned = { count: 0, total: 0 }
   for (const e of exp) {
     if (e.category === BILL_CATEGORY) {
       const k = billCard(cards, e, e.description)
-      if (k) events[k].push({ date: e.date, amt: -e.amount, kind: 'payment' })
+      if (k) events[k].push({ date: e.date, amt: -e.amount, kind: 'payment', desc: e.description, mode: e.payment_mode })
       else { unassigned.count++; unassigned.total = r2(unassigned.total + e.amount) }
     } else {
       const k = cardOfMode(cards, e.payment_mode)
-      if (k) events[k].push({ date: e.date, amt: e.amount, kind: 'charge' })
+      if (k) events[k].push({ date: e.date, amt: e.amount, kind: 'charge', desc: e.description, mode: e.payment_mode, category: e.category })
     }
   }
   for (const i of inc) {
     const k = cardOfMode(cards, i.account)                      // refund credited to the card
-    if (k) events[k].push({ date: i.date, amt: -i.amount, kind: 'refund' })
+    if (k) events[k].push({ date: i.date, amt: -i.amount, kind: 'refund', desc: i.description, mode: i.account })
   }
 
   const out = cards.map(c => {
@@ -130,6 +131,11 @@ export function cardStatus(db, crypto, today = new Date().toISOString().slice(0,
       last_statement_date: last, next_statement_date: next, due_date: due, days_to_due: daysToDue,
       statement_amount: r2(Math.max(0, statement)), paid_since_statement: r2(paidSince),
       billed_due: r2(billedDue), unbilled: r2(unbilled), outstanding: r2(outstanding), status,
+      // Everything since the last statement period began, newest first: the statement's spends and this cycle's.
+      transactions: ev.filter(e => e.date > prev).reverse().slice(0, 100).map(e => ({
+        date: e.date, amount: r2(Math.abs(e.amt)), kind: e.kind, description: e.desc ?? '', mode: e.mode ?? null,
+        category: e.category ?? null, period: e.kind === 'payment' ? 'payment' : e.date > last ? 'unbilled' : 'statement',
+      })),
     }
   })
   return { cards: out, unassigned }

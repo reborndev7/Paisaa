@@ -226,6 +226,21 @@ data class CardDue(
     @SerialName("billed_due") val billedDue: Double = 0.0,
     val unbilled: Double = 0.0,
     val status: String = "due",
+    val modes: List<String> = emptyList(),
+    @SerialName("statement_day") val statementDay: Int = 1,
+    @SerialName("due_day") val dueDay: Int = 1,
+    @SerialName("next_statement_date") val nextStatement: String = "",
+    @SerialName("statement_amount") val statementAmount: Double = 0.0,
+    @SerialName("paid_since_statement") val paidSince: Double = 0.0,
+    val outstanding: Double = 0.0,
+    val transactions: List<CardTxn> = emptyList(),
+)
+
+/** A card's transaction since its last statement period began; period is statement | unbilled | payment. */
+@Serializable
+data class CardTxn(
+    val date: String = "", val amount: Double = 0.0, val kind: String = "charge",
+    val description: String = "", val mode: String? = null, val category: String? = null, val period: String = "statement",
 )
 
 @Serializable

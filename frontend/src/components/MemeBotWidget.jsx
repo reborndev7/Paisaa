@@ -321,10 +321,11 @@ export function MemeBotWidget() {
         aria-label={open ? 'Close meme bot' : 'Open meme bot'}
         style={{
           position: 'fixed',
-          right: bp.isMobile ? 16 : 28,
-          bottom: bp.isMobile ? 'calc(86px + var(--safe-bottom))' : 28,
+          // Phones: sits at the end of the bottom nav, same height, like the app's pig button.
+          right: bp.isMobile ? 10 : 28,
+          bottom: bp.isMobile ? 'calc(12px + var(--safe-bottom))' : 28,
           zIndex: 9998,
-          width: bp.isMobile ? 58 : 68, height: bp.isMobile ? 58 : 68,
+          width: bp.isMobile ? 62 : 68, height: bp.isMobile ? 62 : 68,
           borderRadius: 18,
           border: 'none', padding: 0,
           cursor: 'pointer',
