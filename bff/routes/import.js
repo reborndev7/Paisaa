@@ -1,10 +1,6 @@
 import { Router } from 'express'
 import multer from 'multer'
 import { userUploadLimiter, maxUploadBytes } from '../middleware/quotas.js'
-import { tmpdir } from 'os'
-import { join } from 'path'
-import { writeFileSync, unlinkSync, existsSync } from 'fs'
-import { randomBytes } from 'crypto'
 import { importXlsx, wipeTransactionalData } from '../services/xlsxImporter.js'
 
 const ALLOWED_MIMES = new Set([
@@ -38,14 +34,19 @@ export function importRouter() {
     if (!req.file) return res.status(400).json({ error: 'No file provided. Field name must be "file".' })
 
     const overwrite = req.query.overwrite !== '0'
-    const tmpName = `import-${Date.now()}-${randomBytes(4).toString('hex')}.xlsx`
-    const tmpPath = join(tmpdir(), tmpName)
 
     try {
-      writeFileSync(tmpPath, req.file.buffer)
-
-      if (overwrite) wipeTransactionalData(req.db)
-      const result = await importXlsx(req.db, tmpPath, { crypto: req.crypto })
+      // One transaction: the wipe only sticks if the file was read and actually had rows. On 2026-11-28 the old
+      // order (wipe, then read a temp file that failed) emptied a ledger.
+      const run = req.db.transaction(() => {
+        if (overwrite) wipeTransactionalData(req.db)
+        const result = importXlsx(req.db, req.file.buffer, { crypto: req.crypto })
+        if (!result.totalExpenses && !result.totalIncome) {
+          throw Object.assign(new Error("No transactions found in that file, so nothing was changed. This import expects the PAISAA Monthly_budget.xlsx layout; for bank statements use Import a bank statement."), { status: 400 })
+        }
+        return result
+      })
+      const result = run()
 
       res.json({
         ok: true,
@@ -58,10 +59,8 @@ export function importRouter() {
         filename: req.file.originalname,
       })
     } catch (e) {
-      console.error('[import/excel] failed:', e)
-      res.status(500).json({ ok: false, error: e.message })
-    } finally {
-      if (existsSync(tmpPath)) { try { unlinkSync(tmpPath) } catch {} }
+      console.error('[import/excel] failed:', e.message)
+      res.status(e.status ?? 500).json({ ok: false, error: e.message })
     }
   })
 
