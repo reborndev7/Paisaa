@@ -3,6 +3,7 @@ import { get, post, del } from '../api/client.js'
 import { fmtINR } from '../utils/formatters.js'
 import { Card, CardTitle, Badge, FormField, PInput, PSelect, ProgressBar, Btn, useBreakpoint } from '../components/ui.jsx'
 import { ImportExport } from '../components/settings/ImportExport.jsx'
+import { StatementImport } from '../components/settings/StatementImport.jsx'
 import { CategoryManager } from '../components/settings/CategoryManager.jsx'
 import { PaymentModeManager } from '../components/settings/PaymentModeManager.jsx'
 import { useVocabulary } from '../hooks/useVocabulary.js'
@@ -436,6 +437,8 @@ export default function Settings() {
       <div>
         <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 8 }}>Import &amp; Export Ledger</div>
         <ImportExport months={months} onImported={loadMonths} />
+        <div style={{ height: 20 }} />
+        <StatementImport />
       </div>
 
       {/* Row 4: Help & support + Buy me a coffee */}

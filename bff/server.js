@@ -27,6 +27,7 @@ import { analyticsRouter }                          from './routes/analytics.js'
 import { aiRouter }                                 from './routes/ai.js'
 import { exportRouter }                             from './routes/export.js'
 import { importRouter }                             from './routes/import.js'
+import { statementsRouter }                         from './routes/statements.js'
 import { selfTransfersRouter }                      from './routes/selfTransfers.js'
 import { splitsRouter }                             from './routes/splits.js'
 import { wealthRouter } from './routes/wealth.js'
@@ -91,6 +92,7 @@ userArea.use('/analytics',   analyticsRouter())
 userArea.use('/ai',          aiRouter())
 userArea.use('/export',         exportRouter())
 userArea.use('/import',         importRouter())
+userArea.use('/statements',     statementsRouter())
 userArea.use('/self-transfers', selfTransfersRouter())
 userArea.use('/splits',        splitsRouter())
 userArea.use('/wealth',        wealthRouter())
