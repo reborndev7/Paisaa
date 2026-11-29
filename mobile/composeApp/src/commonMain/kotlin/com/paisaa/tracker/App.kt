@@ -13,15 +13,13 @@ import com.paisaa.tracker.ui.PaymentPopupCard
 import com.paisaa.tracker.ui.ResumeTick
 import com.paisaa.tracker.data.EmailAlerts
 import com.paisaa.tracker.data.PendingTxn
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -142,8 +140,12 @@ private fun MainShell(user: User) {
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().backdropSource(backdrop)) {
             LightField()
-            AnimatedContent(tab, transitionSpec = { (fadeIn(tween(220)) + scaleIn(tween(260), 0.98f)) togetherWith fadeOut(tween(150)) }) { t ->
-                when (t) {
+            // Swipe left/right moves between the bottom-nav tabs; tapping a tab slides to it.
+            val pager = rememberPagerState(initialPage = tab.ordinal) { Tab.entries.size }
+            LaunchedEffect(tab) { if (pager.settledPage != tab.ordinal) pager.animateScrollToPage(tab.ordinal) }
+            LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { tab = Tab.entries[it] } }
+            HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = morePage == null) { i ->
+                when (Tab.entries[i]) {
                     Tab.Home -> HomeScreen(user, content, openLedger = { tab = Tab.Ledger }, openPage = { morePage = it })
                     Tab.Ledger -> LedgerScreen(content)
                     Tab.Holdings -> HoldingsScreen(content)
@@ -160,7 +162,7 @@ private fun MainShell(user: User) {
             0f to p.bg.copy(alpha = 0.96f), solid to p.bg.copy(alpha = 0.88f), 1f to p.bg.copy(alpha = 0f))))
         PendingTxn.value?.let { t ->
             val close = { PendingTxn.value = null }
-            androidx.compose.runtime.key(t) { if (t.credit) IncomeSheet(null, t, close) else ExpenseSheet(null, t, close) }
+            androidx.compose.runtime.key(t) { if (t.credit) IncomeSheet(null, t, close) else ExpenseSheet(null, t, onDismiss = close) }
         }
         // Toasts sit above the sync/offline pill when it's showing, never on top of it.
         SnackbarHost(Toast.host, Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset + if (Outbox.items.isNotEmpty() || Api.offline) 144.dp else 96.dp))

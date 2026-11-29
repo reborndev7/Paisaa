@@ -2,6 +2,12 @@ package com.paisaa.tracker.ui
 
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +33,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -198,13 +206,18 @@ private fun LabelsCard() {
     if (creating || editing != null) {
         val e = editing
         var label by remember(e) { mutableStateOf(e?.label ?: "") }
+        val modes = kind == LabelKind.Modes
+        var emoji by remember(e, kind) {
+            mutableStateOf(e?.emoji?.takeIf { it.isNotBlank() } ?: e?.let { if (modes) modeEmoji(it.label) else categoryEmoji(it.label) } ?: if (modes) "💳" else "📦")
+        }
         val close = { creating = false; editing = null }
         FormSheet(if (e == null) "Add ${kind.title.lowercase()}" else "Edit ${e.label}", close) {
             TextInput("Name", label, { label = it })
+            IconPicker(emoji) { emoji = it }
             SheetButtons(if (e == null) "Add" else "Save", label.isNotBlank(), false, onPrimary = {
                 after(if (e == null) "Added" else "Saved") {
-                    if (e == null) Api.post<JsonElement>(base, NewLabel(if (kind == LabelKind.Modes) null else kind.name.lowercase(), label.trim(), if (kind == LabelKind.Modes) "💳" else "📦").toJson())
-                    else Api.patch<JsonElement>("$base/${e.id}", EditLabel(label.trim(), e.emoji ?: "📦").toJson())
+                    if (e == null) Api.post<JsonElement>(base, NewLabel(if (modes) null else kind.name.lowercase(), label.trim(), emoji).toJson())
+                    else Api.patch<JsonElement>("$base/${e.id}", EditLabel(label.trim(), emoji).toJson())
                 }
                 close()
             }, onCancel = close)
@@ -213,6 +226,45 @@ private fun LabelsCard() {
     deleting?.let { d ->
         ConfirmDialog("Delete ${d.label}?", "It's removed from your pick lists. Past transactions keep their label.", "Delete",
             onConfirm = { after("Deleted") { Api.delete<JsonElement>("$base/${d.id}") } }, onDismiss = { deleting = null })
+    }
+}
+
+// CategoryManager.jsx ALL_EMOJIS (= PaymentModeManager.jsx MODE_EMOJIS), FE0F stripped, limited to keys with a 3D render (⌚ has none).
+private val PICKER_EMOJIS = listOf(
+    "🍔", "🍕", "🍱", "☕", "🍷", "🧃", "🍜", "🥗", "🍣", "🧁", "🚬",
+    "🛒", "🏠", "🧹", "🔑", "🪴", "💡", "🚪", "🪥", "🧺", "🛋",
+    "🚗", "🏍", "🚌", "✈", "🚂", "⛽", "🛵", "🚕", "🚢", "🚍",
+    "🛍", "👗", "👟", "💍", "🕶", "👜", "🧣", "💄", "🎩",
+    "💊", "🏥", "🧘", "🏋", "🩺", "🧬", "🩹", "🏃", "🛁", "🌡",
+    "🎬", "🎮", "🎵", "🎭", "🎨", "🏖", "🎯", "🎲", "📺", "🎤",
+    "👨\u200d👩\u200d👧", "❤", "🤝", "🎁", "🐾", "👶", "🥂", "💐", "🎂", "💑",
+    "📚", "🎓", "📝", "🖥", "📱", "🔧", "🛠", "📷", "📐", "🖨",
+    "💳", "🏦", "📈", "💸", "🪙", "💎", "📊", "🏧", "📬", "💵",
+    "📦", "🌿", "🌱", "♻", "🧱", "🏆", "🏅", "🌐", "💫", "📲",
+    "🏗", "🍿", "🧾", "🧳", "🔁", "↩", "👛", "🍽", "🧴", "🐶",
+)
+
+/** Compact scrollable grid of 3D icons; the current one is highlighted. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun IconPicker(value: String, onPick: (String) -> Unit) {
+    val cur = value.replace("\uFE0F", "")
+    val scroll = rememberScrollState()
+    // On open, scroll the selected cell's row into view (first layout only, so picking doesn't jump).
+    var selectedY by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(selectedY) { selectedY?.let { scroll.scrollTo(it) } }
+    Box(Modifier.fillMaxWidth().heightIn(max = 208.dp).clip(RoundedCornerShape(16.dp)).background(p.surface2)
+        .verticalScroll(scroll).padding(8.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            PICKER_EMOJIS.forEach { em ->
+                val on = em == cur
+                Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
+                    .background(if (on) p.accent.copy(alpha = 0.18f) else Color.Transparent)
+                    .then(if (on) Modifier.border(1.5.dp, p.accent, RoundedCornerShape(12.dp))
+                        .onGloballyPositioned { if (selectedY == null) selectedY = it.positionInParent().y.toInt() } else Modifier)
+                    .pressable({ onPick(em) }), contentAlignment = Alignment.Center) { EmojiBadge(em, 30.dp) }
+            }
+        }
     }
 }
 

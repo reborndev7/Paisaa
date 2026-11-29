@@ -6,30 +6,23 @@ import { TiltCard, Card, CardTitle, Badge, FormField, PInput, PSelect, Btn } fro
 import { RecurringSkeleton } from '../components/Skeletons.jsx'
 import { AmountInput } from '../components/AmountInput.jsx'
 
-function daysUntilNext(dayOfMonth) {
-  if (!dayOfMonth) return 999
-  const today = new Date()
-  const thisMonth = new Date(today.getFullYear(), today.getMonth(), dayOfMonth)
-  if (thisMonth >= today) return Math.ceil((thisMonth - today) / 86400000)
-  const nextMonth = new Date(today.getFullYear(), today.getMonth() + 1, dayOfMonth)
-  return Math.ceil((nextMonth - today) / 86400000)
-}
 
 function ordinal(n) {
   if (n === 1) return '1st'; if (n === 2) return '2nd'; if (n === 3) return '3rd'
   return `${n}th`
 }
 
-function RecurringCard({ item, onPost, onDelete }) {
+function RecurringCard({ item, due, onPost, onDelete }) {
   const [hov, setHov] = useState(false)
   const [posting, setPosting] = useState(false)
-  const days = daysUntilNext(item.day_of_month)
+  // Due date and paid state come from /dues, the same source as Home, so both screens always agree.
+  const days = due?.days_to_due ?? 999
   const isUrgent = days <= 3
   const isSoon = days <= 7 && days > 3
 
   const statusColor = isUrgent ? '#D85070' : isSoon ? '#E09040' : '#3A9580'
   const statusBg = isUrgent ? '#FFF0F0' : isSoon ? '#FFFAED' : '#F0FDF8'
-  const statusText = isUrgent ? `Due in ${days}d` : isSoon ? `In ${days} days` : `In ${days} days`
+  const statusText = days < 0 ? `Overdue ${-days}d` : due?.paid_this_month ? `Paid · next in ${days}d` : isUrgent ? `Due in ${days}d` : `In ${days} days`
 
   const handlePost = async () => {
     setPosting(true)
@@ -103,10 +96,13 @@ export default function Recurring() {
     day_of_month: '1',
   })
   const [toast, setToast] = useState(null)
+  const [dues, setDues] = useState({})
+  const daysOf = (i) => dues[i.id]?.days_to_due ?? 999
 
   const load = () => {
     setLoading(true)
     get('/recurring').then(setItems).catch(() => {}).finally(() => setLoading(false))
+    get('/dues').then(d => setDues(Object.fromEntries((d.bills ?? []).map(b => [b.id, b])))).catch(() => {})
   }
   useEffect(() => { load() }, [])
 
@@ -138,8 +134,8 @@ export default function Recurring() {
   }
 
   const monthlyTotal = items.reduce((s, i) => s + i.amount, 0)
-  const upcoming = [...items].sort((a, b) => daysUntilNext(a.day_of_month) - daysUntilNext(b.day_of_month))
-  const urgentItems = upcoming.filter(i => daysUntilNext(i.day_of_month) <= 7)
+  const upcoming = [...items].sort((a, b) => daysOf(a) - daysOf(b))
+  const urgentItems = upcoming.filter(i => daysOf(i) <= 7)
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -223,7 +219,7 @@ export default function Recurring() {
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {items.map(item => (
-            <RecurringCard key={item.id} item={item} onPost={postNow} onDelete={deleteItem} />
+            <RecurringCard key={item.id} item={item} due={dues[item.id]} onPost={postNow} onDelete={deleteItem} />
           ))}
         </div>
       ))}

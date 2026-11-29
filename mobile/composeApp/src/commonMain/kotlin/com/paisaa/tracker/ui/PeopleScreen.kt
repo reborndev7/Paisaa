@@ -212,11 +212,12 @@ private fun PersonSheet(pr: Person, onDismiss: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(s.description, fontWeight = FontWeight.SemiBold, color = p.text)
-                        Text("${fmtDate(s.date)} · share ${fmtINR(part.share)}${if (part.amountPaid > 0 && !part.settled) " · ${fmtINR(part.amountPaid)} paid" else ""}",
+                        Text("${fmtDate(s.date)} · ${if (s.paidBy == "me") "you paid" else "${s.paidBy} paid"} · share ${fmtINR(part.share)}${if (part.amountPaid > 0 && !part.settled) " · ${fmtINR(part.amountPaid)} paid" else ""}",
                             fontSize = 12.sp, color = p.text2)
                     }
                     if (part.settled) Text("settled", fontSize = 11.sp, color = p.success, fontWeight = FontWeight.Bold)
                     else GlassChip("Paid", accent = p.success, onClick = { act("Marked paid") { Api.post<JsonElement>("/splits/${s.id}/participants/${part.id}/settle") } })
+                    GlassIconButton(Glyph.Trash, { deleting = "this split" to "/splits/${s.id}" })
                 }
             }
         }
@@ -238,7 +239,7 @@ private fun PersonSheet(pr: Person, onDismiss: () -> Unit) {
         }
     }
     deleting?.let { (label, path) ->
-        ConfirmDialog("Delete $label?", "It disappears from ${pr.name}'s balance.", "Delete",
+        ConfirmDialog("Delete $label?", if (path.startsWith("/splits")) "The whole split goes, for everyone in it." else "It disappears from ${pr.name}'s balance.", "Delete",
             onConfirm = { act("Deleted") { Api.delete<JsonElement>(path) } }, onDismiss = { deleting = null })
     }
 }
@@ -254,8 +255,8 @@ private fun PeopleNames(): List<String> {
 
 /** Name field with one-tap suggestions from people you already track. */
 @Composable
-private fun NameInput(label: String, value: String, onChange: (String) -> Unit, names: List<String>) {
-    TextInput(label, value, onChange)
+private fun NameInput(label: String, value: String, onChange: (String) -> Unit, names: List<String>, placeholder: String? = null) {
+    TextInput(label, value, onChange, placeholder = placeholder)
     val hits = names.filter { value.isNotBlank() && it.contains(value, true) && !it.equals(value, true) }.take(4)
     if (hits.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         hits.forEach { n -> GlassChip(n, onClick = { onChange(n) }) }
@@ -296,6 +297,7 @@ private fun SplitSheet(onDismiss: () -> Unit) {
     var desc by remember { mutableStateOf("") }
     var total by remember { mutableStateOf("") }
     var date by remember { mutableStateOf(todayIso()) }
+    var paidBy by remember { mutableStateOf("me") }
     var parts by remember { mutableStateOf(listOf("" to "")) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -306,6 +308,7 @@ private fun SplitSheet(onDismiss: () -> Unit) {
             AmountInput("Total (₹)", total, { total = it }, Modifier.weight(1f))
             DateInput("Date", date, { date = it }, Modifier.weight(1f))
         }
+        NameInput("Paid by", paidBy, { paidBy = it }, names, placeholder = "me, or their name")
         parts.forEachIndexed { i, (n, sh) ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1.4f)) { NameInput("Name", n, { v -> parts = parts.toMutableList().also { it[i] = v to sh } }, names) }
@@ -326,7 +329,7 @@ private fun SplitSheet(onDismiss: () -> Unit) {
                 busy = true
                 try {
                     val ps = parts.filter { it.first.isNotBlank() && (it.second.toDoubleOrNull() ?: 0.0) > 0 }.map { PartBody(it.first.trim(), it.second.toDouble()) }
-                    Api.post<JsonElement>("/splits", SplitBody(desc.trim(), total.toDouble(), date, participants = ps).toJson())
+                    Api.post<JsonElement>("/splits", SplitBody(desc.trim(), total.toDouble(), date, paidBy.trim().ifBlank { "me" }, ps).toJson())
                     Toast.show("Split saved"); DataVersion.bump(); onDismiss()
                 } catch (e: Exception) { Toast.show(e.message ?: "Couldn't save") } finally { busy = false }
             }
