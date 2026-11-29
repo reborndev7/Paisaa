@@ -59,6 +59,7 @@ const EMOJI_3D = {
   '📜': 'esop',
   '📊': 'other_assets',
   '🍕': 'pizza',
+  '🚬': 'cigarette',
   '🍷': 'wine',
   '🧃': 'juice',
   '🍜': 'noodles',

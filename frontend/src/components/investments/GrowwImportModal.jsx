@@ -340,7 +340,10 @@ export function GrowwImportModal({ open, onClose, onSync }) {
         const res = await post('/investments/stocks/bulk', { stocks: preview.rows })
         setMsg(`${res.count} stock${res.count !== 1 ? 's' : ''} imported.`)
       } else {
-        const res = await post('/investments/mf/bulk', { holdings: preview.rows, source: 'groww' })
+        const res = await post('/investments/mf/bulk', {
+          holdings: preview.rows, source: 'groww',
+          in_file: preview.rows.map(r => ({ folio_no: r.folio_no, fund_name: r.fund_name })),
+        })
         setMsg(`${res.count} fund${res.count !== 1 ? 's' : ''} imported.`)
       }
       setStatus('done')
