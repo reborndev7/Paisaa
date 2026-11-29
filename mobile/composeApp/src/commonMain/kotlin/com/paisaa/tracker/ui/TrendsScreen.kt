@@ -1,6 +1,9 @@
 package com.paisaa.tracker.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +33,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -38,6 +51,8 @@ import androidx.compose.ui.unit.sp
 import com.paisaa.tracker.data.Api
 import com.paisaa.tracker.data.DataVersion
 import com.paisaa.tracker.data.LedgerPage
+import com.paisaa.tracker.data.LedgerRow
+import com.paisaa.tracker.data.Privacy
 import com.paisaa.tracker.data.Snapshot
 import com.paisaa.tracker.data.categoryColor
 import com.paisaa.tracker.data.fmtINRCompact
@@ -70,9 +85,31 @@ private data class Anomalies(val anomalies: List<Anomaly> = emptyList(), val nar
 /** Categories that move money rather than spend it (utils/insights.js NOT_SPEND). */
 private val NOT_SPEND = setOf("Investments", "Investment", "Self Transfer", "Credit Card Bill")
 
+@Serializable
+private data class CatSeries(val category: String = "", val values: List<Double> = emptyList())
+
+@Serializable
+private data class CatTrend(val labels: List<String>? = null, val months: List<String> = emptyList(), val granularity: String = "month",
+                            val series: List<CatSeries> = emptyList())
+
+/** Trends.jsx TREND_PALETTE / TREND_OTHER: distinct hues for the top 6, neutral "Other". */
+private val TREND_PALETTE = listOf(0xFF3B82F6, 0xFFF59E0B, 0xFF10B981, 0xFFEF4444, 0xFF8B5CF6, 0xFF06B6D4).map { Color(it) }
+private val TREND_OTHER = Color(0xFF94A3B8)
+
+private data class TrendSeries(val category: String, val values: List<Double>, val color: Color)
+
+/** Real spend only, ranked; top 6 keep their own colour, the rest fold into "Other" (Trends.jsx). */
+private fun rankTrend(c: CatTrend, n: Int): List<TrendSeries> {
+    val ranked = c.series.filter { it.category !in NOT_SPEND && it.values.sum() > 0 }.sortedByDescending { it.values.sum() }
+    val out = ranked.take(6).mapIndexed { i, r -> TrendSeries(r.category, r.values, TREND_PALETTE[i]) }
+    val rest = ranked.drop(6)
+    return if (rest.isEmpty()) out else out + TrendSeries("Other", List(n) { i -> rest.sumOf { it.values.getOrElse(i) { 0.0 } } }, TREND_OTHER)
+}
+
 private data class TrendsData(val mom: Mom, val savings: List<SavingsRow>, val history: List<Snapshot>)
 
 /** frontend/src/tabs/Trends.jsx: flows, savings rate, category trends, month-over-month, net worth, anomalies. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun TrendsScreen(contentPadding: PaddingValues) {
     var range by remember { mutableIntStateOf(6) }
@@ -92,10 +129,28 @@ fun TrendsScreen(contentPadding: PaddingValues) {
             error = null
         } catch (e: Exception) { error = e.message ?: "Couldn't load trends" }
     }
-    LaunchedEffect(version) {
-        // AI anomaly pass over this month's spends (same call the web makes; quietly absent if the AI service is down).
+    var trend by remember { mutableStateOf<CatTrend?>(null) }
+    var hiddenCats by remember { mutableStateOf(setOf<String>()) }
+    // Web: 3 months reads weekly, longer ranges monthly.
+    val granularity = if (range == 3) "week" else "month"
+    LaunchedEffect(range, version) {
+        trend = runCatching { Api.get<CatTrend>("/analytics/category-trend", "months" to range, "granularity" to granularity) }.getOrNull()
+        hiddenCats = emptySet()
+    }
+    var heatMonths by remember { mutableStateOf(listOf(monthKeyNow())) }
+    var heatMonth by remember { mutableStateOf(monthKeyNow()) }
+    var heatRows by remember { mutableStateOf<List<LedgerRow>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        runCatching { Api.get<List<String>>("/analytics/available-months") }.getOrNull()?.takeIf { it.isNotEmpty() }?.let {
+            heatMonths = it
+            if (heatMonth !in it) heatMonth = it.first()
+        }
+    }
+    LaunchedEffect(heatMonth, version) {
+        // One fetch feeds the heatmap and the AI anomaly pass, like the web (anomalies quietly absent if the AI service is down).
+        heatRows = runCatching { Api.get<LedgerPage>("/expenses", "month" to heatMonth, "limit" to 500).rows }.getOrDefault(emptyList())
         anomalies = runCatching {
-            val rows = Api.get<LedgerPage>("/expenses", "month" to monthKeyNow(), "limit" to 500).rows
+            val rows = heatRows
             if (rows.isEmpty()) null
             else Api.post<Anomalies>("/analytics/anomalies", JsonObject(mapOf("rows" to rows.map {
                 JsonObject(mapOf("id" to JsonPrimitive(it.id), "date" to JsonPrimitive(it.date), "description" to JsonPrimitive(it.description),
@@ -180,8 +235,40 @@ fun TrendsScreen(contentPadding: PaddingValues) {
                 }
             }
         }
+        trend?.let { t ->
+            val labels = t.labels ?: t.months
+            val series = rankTrend(t, labels.size)
+            if (series.isNotEmpty() && labels.isNotEmpty()) item {
+                SoftCard {
+                    CardTitle("Spend by category")
+                    Text("Taller bar, rougher ${if (t.granularity == "week") "week" else "month"}. Tap a category to hide it. Investments and transfers don't count, relax.",
+                        fontSize = 12.sp, color = p.text2, lineHeight = 18.sp)
+                    Spacer(Modifier.height(12.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        series.forEach { s ->
+                            val on = s.category !in hiddenCats
+                            GlassChip(s.category, selected = on, onClick = {
+                                // Keep at least one category visible (web toggleCat).
+                                hiddenCats = if (on) (hiddenCats + s.category).takeIf { it.size < series.size } ?: hiddenCats else hiddenCats - s.category
+                            }, leading = { Box(Modifier.size(8.dp).clip(CircleShape).background(if (on) s.color else p.text3)) })
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    StackedBars(labels, series.filter { it.category !in hiddenCats },
+                        { k -> if (t.granularity == "week") fmtDate(k).take(6) else fmtMonthKey(k).take(3) })
+                }
+            }
+        }
         item {
             MomCard(d.mom)
+        }
+        item {
+            SoftCard {
+                CardTitle("Daily spend heatmap")
+                MonthNav(heatMonths, heatMonth, { heatMonth = it })
+                Spacer(Modifier.height(8.dp))
+                DayHeatmap(heatMonth, heatRows)
+            }
         }
         if (d.history.size >= 2) item {
             SoftCard {
@@ -240,4 +327,74 @@ private fun MomCard(mom: Mom) {
             }
         }
     }
+}
+
+/** components/trends/CategoryTrendChart.jsx: one stacked bar per period, height = total, segments = categories. */
+@Composable
+private fun StackedBars(labels: List<String>, series: List<TrendSeries>, label: (String) -> String) {
+    val totals = labels.indices.map { i -> series.sumOf { it.values.getOrElse(i) { 0.0 } } }
+    val maxV = maxOf(totals.maxOrNull() ?: 1.0, 1.0)
+    val grid = p.border
+    val measurer = rememberTextMeasurer()
+    val axisStyle = metaStyle().copy(fontSize = 10.sp)
+    Canvas(Modifier.fillMaxWidth().height(200.dp)) {
+        val axisW = 40.dp.toPx()
+        val n = labels.size; val group = (size.width - axisW) / n
+        val bw = (group * 0.72f).coerceAtMost(44.dp.toPx())
+        val dots = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 5.dp.toPx()))
+        for (k in 0..4) {
+            val gy = size.height - size.height * k / 4f
+            drawLine(grid, Offset(0f, gy), Offset(size.width - axisW, gy), 1.dp.toPx(), pathEffect = if (k == 0) null else dots)
+            val t = measurer.measure(fmtINRCompact(maxV * k / 4), axisStyle)
+            if (!Privacy.hidden) drawText(t, topLeft = Offset(size.width - axisW + 8.dp.toPx(), (gy - t.size.height / 2f).coerceIn(0f, size.height - t.size.height)))
+        }
+        val r = CornerRadius(6.dp.toPx())
+        for (i in 0 until n) {
+            val x = group * i + (group - bw) / 2
+            var y = size.height
+            val segs = series.filter { it.values.getOrElse(i) { 0.0 } > 0 }
+            segs.forEachIndexed { j, s ->
+                val h = (s.values[i] / maxV).toFloat() * size.height
+                if (j == segs.lastIndex) drawPath(Path().apply { addRoundRect(RoundRect(Rect(x, y - h, x + bw, y), topLeft = r, topRight = r)) }, s.color)
+                else drawRect(s.color, Offset(x, y - h), Size(bw, h))
+                y -= h
+            }
+        }
+    }
+    // Thin out labels so weekly ranges stay legible on a phone.
+    val step = (labels.size + 5) / 6
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp, end = 40.dp)) {
+        labels.forEachIndexed { i, k ->
+            FitText(if (i % step == 0) label(k) else "", metaStyle().copy(fontSize = 10.sp), Modifier.weight(1f), min = 7.sp, align = TextAlign.Center)
+        }
+    }
+}
+
+/** Trends.jsx SpendHeatmap day mode: one cell per day of the month, accent alpha by that day's spend. */
+@Composable
+private fun DayHeatmap(monthKey: String, rows: List<LedgerRow>) {
+    val days = rows.filter { it.date.startsWith(monthKey) && (it.rowType == null || it.rowType == "expense") }
+        .groupBy { it.date.drop(8).take(2).toIntOrNull() ?: 0 }.mapValues { (_, r) -> r.sumOf { it.amount } }
+    val maxDay = maxOf(days.values.maxOrNull() ?: 1.0, 1.0)
+    val y = monthKey.take(4).toIntOrNull() ?: 2000; val m = monthKey.drop(5).toIntOrNull() ?: 1
+    val count = when (m) { 2 -> if (y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)) 29 else 28; 4, 6, 9, 11 -> 30; else -> 31 }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        (1..count).chunked(7).forEach { week ->
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (slot in 0 until 7) {
+                    val d = week.getOrNull(slot)
+                    if (d == null) { Spacer(Modifier.weight(1f)); continue }
+                    val v = days[d] ?: 0.0
+                    val alpha = if (v > 0) 0.15f + (v / maxDay).toFloat() * 0.8f else 0f
+                    Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(7.dp))
+                        .background(if (v > 0) p.accent.copy(alpha = alpha) else p.surface2), contentAlignment = Alignment.Center) {
+                        Text("$d", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (alpha > 0.6f) Color.White else p.text2)
+                    }
+                }
+            }
+        }
+    }
+    val total = days.values.sum()
+    Text(if (total > 0) "${fmtINRCompact(total)} across ${days.size} days" else "No spend this month", fontSize = 12.sp, color = p.text2,
+        modifier = Modifier.padding(top = 10.dp))
 }

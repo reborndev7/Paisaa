@@ -27,6 +27,7 @@ import com.paisaa.tracker.res.ic3d_card
 import com.paisaa.tracker.res.ic3d_cash
 import com.paisaa.tracker.res.ic3d_cashback
 import com.paisaa.tracker.res.ic3d_cheers
+import com.paisaa.tracker.res.ic3d_cigarette
 import com.paisaa.tracker.res.ic3d_cleaning
 import com.paisaa.tracker.res.ic3d_commodity
 import com.paisaa.tracker.res.ic3d_computer
@@ -187,6 +188,7 @@ private val EMOJI_3D: Map<String, DrawableResource> = mapOf(
     "📜" to Res.drawable.ic3d_esop,
     "📊" to Res.drawable.ic3d_other_assets,
     "🍕" to Res.drawable.ic3d_pizza,
+    "🚬" to Res.drawable.ic3d_cigarette,
     "🍷" to Res.drawable.ic3d_wine,
     "🧃" to Res.drawable.ic3d_juice,
     "🍜" to Res.drawable.ic3d_noodles,

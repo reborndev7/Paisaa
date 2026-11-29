@@ -11,7 +11,7 @@
  * logging made an all-time running balance unreliable):
  *   statement  = net spend in the last statement period (previous statement date, last statement date]
  *   billed due = statement - payments since the last statement date
- *   unbilled   = net spend since the last statement date, less anything paid beyond the statement
+ *   unbilled   = net spend since the last statement date (payments never reduce it)
  */
 
 export const BILL_CATEGORY = 'Credit Card Bill'
@@ -130,7 +130,9 @@ export function cardStatus(db, crypto, today = new Date().toISOString().slice(0,
     }
     statement = Math.max(0, statement)
     const billedDue = Math.max(0, statement - paidSince)
-    unbilled = Math.max(0, unbilled - Math.max(0, paidSince - statement))   // paying ahead eats into this cycle
+    // Unbilled is exactly the card's spend since the statement. Payments only settle the billed amount: a payment
+    // bigger than the logged statement usually means spends missing from the log, not money paid ahead.
+    unbilled = Math.max(0, unbilled)
     const outstanding = billedDue + unbilled
     const daysToDue = Math.round((Date.parse(due) - Date.parse(today)) / 86_400_000)
     const status = billedDue <= 0 ? 'paid' : daysToDue < 0 ? 'overdue' : daysToDue <= 5 ? 'due_soon' : 'due'
@@ -153,14 +155,23 @@ export function cardStatus(db, crypto, today = new Date().toISOString().slice(0,
  * Recurring bills with a due day: this month's due date and whether it's been marked paid this month.
  * A bill paid this month shows next month's date, so the list always looks ahead.
  */
+// Same as normalize() in the web's RecurringAutoDetect.jsx and the app's normalizeDesc.
+const normalizeName = (d) => String(d ?? '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ')
+  .replace(/\b(india|pvt|ltd|pvt ltd|limited|llc|corp|inc|services|technologies)\b/g, '')
+  .replace(/\s+/g, ' ').trim().split(' ').slice(0, 3).join(' ').slice(0, 36)
+
 export function billDues(db, crypto, today = new Date().toISOString().slice(0, 10)) {
   const rows = db.prepare(`SELECT id, name, amount, category, payment_mode, day_of_month, last_paid_month
     FROM recurring_templates WHERE active = 1 AND day_of_month IS NOT NULL`).all()
   if (crypto) crypto.decryptRows(rows, ['name'])
   const [y, m] = [+today.slice(0, 4), +today.slice(5, 7)]
   const month = today.slice(0, 7)
+  // A bill entered by hand this month (not posted from the template) counts as paid too, same match as the clients.
+  const spent = db.prepare(`SELECT description FROM expenses WHERE month_key = ?`).all(month)
+  if (crypto) crypto.decryptRows(spent, ['description'])
+  const loggedNames = new Set(spent.map(e => normalizeName(e.description)))
   return rows.map(r => {
-    const paid = r.last_paid_month === month
+    const paid = r.last_paid_month === month || loggedNames.has(normalizeName(r.name))
     const [dy, dm] = paid ? shift(y, m, 1) : [y, m]
     const due = ymd(dy, dm, r.day_of_month)
     const days = Math.round((Date.parse(due) - Date.parse(today)) / 86_400_000)

@@ -58,6 +58,7 @@ import com.paisaa.tracker.data.MfTrade
 import com.paisaa.tracker.data.MutualFund
 import com.paisaa.tracker.data.Rsu
 import com.paisaa.tracker.data.RsuBody
+import com.paisaa.tracker.data.Settings
 import com.paisaa.tracker.data.Stock
 import com.paisaa.tracker.data.StockBody
 import com.paisaa.tracker.data.StockTrade
@@ -102,6 +103,7 @@ fun HoldingsScreen(contentPadding: PaddingValues) {
     var error by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<HEdit?>(null) }
     var refreshing by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf<Boolean?>(null) }   // true = stocks, false = funds
     val scope = rememberCoroutineScope()
     val version = DataVersion.value
 
@@ -160,8 +162,11 @@ fun HoldingsScreen(contentPadding: PaddingValues) {
                 Segmented(HTab.entries, tab, { tab = it }, { it.label })
             }
             if (tab != HTab.Other) item {
-                GlassButton(if (refreshing) "Refreshing" else if (tab == HTab.Funds) "Refresh NAVs" else "Refresh prices", { refresh() },
-                    Modifier.fillMaxWidth(), tone = Tone.Plain, enabled = !refreshing, icon = Glyph.Refresh)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GlassButton(if (refreshing) "Refreshing" else if (tab == HTab.Funds) "Refresh NAVs" else "Refresh prices", { refresh() },
+                        Modifier.weight(1f), tone = Tone.Plain, enabled = !refreshing, icon = Glyph.Refresh)
+                    if (tab != HTab.Rsus) GlassButton("Import Groww", { importing = tab == HTab.Stocks }, Modifier.weight(1f), tone = Tone.Plain, icon = Glyph.Add)
+                }
             }
             when {
                 d == null && error != null -> item { ErrorBox(error!!) { DataVersion.bump() } }
@@ -183,6 +188,7 @@ fun HoldingsScreen(contentPadding: PaddingValues) {
                         r.pnl ?: 0.0, r.pnlPct ?: 0.0) { editing = HEdit.R(r) }
                 } }
                 else -> {
+                    item(key = "nps") { NpsSetting() }
                     val manual = d.assets.filter { it.m.auto == null }
                     if (manual.isEmpty()) item { EmptyNote("Nothing else here. No gold, no FDs, no drama.") }
                     manual.groupBy { bucketOf(it) }.entries.sortedBy { BUCKET_META.keys.indexOf(it.key).let { i -> if (i < 0) 99 else i } }.forEach { (bucket, list) ->
@@ -205,6 +211,33 @@ fun HoldingsScreen(contentPadding: PaddingValues) {
         is HEdit.R -> RsuSheet(e.r) { editing = null }
         is HEdit.A -> AssetSheet(e.a) { editing = null }
         null -> Unit
+    }
+    importing?.let { GrowwImportSheet(it) { importing = null } }
+}
+
+/** Investments.jsx NpsSetting: NPS is cut from salary, so the BFF adds this to the NPS holding on every Salary income. */
+@Composable
+private fun NpsSetting() {
+    val scope = rememberCoroutineScope()
+    var saved by remember { mutableStateOf<Double?>(null) }
+    var v by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { saved = Settings.load().npsMonthly ?: 0.0; v = saved?.takeIf { it > 0 }?.let(::num) ?: "" }
+    SoftCard(padding = 14.dp) {
+        CardTitle("NPS monthly contribution")
+        Text("Added to your NPS holding every time you log a Salary income.", style = metaStyle())
+        Spacer(Modifier.size(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
+            AmountInput("₹ / month", v, { v = it }, Modifier.weight(1f))
+            GlassButton(if (busy) "Saving" else "Save", {
+                val amt = v.toDoubleOrNull() ?: 0.0
+                busy = true
+                scope.launch {
+                    try { Api.put<JsonElement>("/settings", JsonObject(mapOf("nps_monthly" to JsonPrimitive(amt)))); saved = amt; Settings.load(); Toast.show("NPS amount saved, added on every salary entry") }
+                    catch (e: Exception) { Toast.show(e.message ?: "Couldn't save") } finally { busy = false }
+                }
+            }, enabled = saved != null && !busy && (v.toDoubleOrNull() ?: 0.0) != saved)
+        }
     }
 }
 
@@ -285,12 +318,18 @@ private fun FundSheet(f: MutualFund?, onDismiss: () -> Unit) {
     var nav by remember { mutableStateOf(f?.nav?.let(::num) ?: "") }
     var invested by remember { mutableStateOf(f?.investedAmt?.let(::num) ?: "") }
     var current by remember { mutableStateOf(f?.currentValue?.let(::num) ?: "") }
+    var amc by remember { mutableStateOf(f?.amc ?: "") }
+    var folio by remember { mutableStateOf(f?.folioNo ?: "") }
     var confirmDelete by remember { mutableStateOf(false) }
     val (busy, write) = rememberWrite(onDismiss)
     val valid = name.isNotBlank() && (units.toDoubleOrNull() ?: 0.0) > 0
 
     FormSheet(if (f == null) "Add mutual fund" else "Edit fund", onDismiss) {
         TextInput("Fund name", name, { name = it }, placeholder = "e.g. Parag Parikh Flexi Cap")
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TextInput("AMC (optional)", amc, { amc = it }, Modifier.weight(1.4f), placeholder = "e.g. PPFAS")
+            TextInput("Folio no (optional)", folio, { folio = it }, Modifier.weight(1f))
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             AmountInput("Units", units, { units = it }, Modifier.weight(1f))
             AmountInput("NAV (₹)", nav, { nav = it }, Modifier.weight(1f))
@@ -306,7 +345,8 @@ private fun FundSheet(f: MutualFund?, onDismiss: () -> Unit) {
         }
         SheetButtons(if (f == null) "Add fund" else "Update", valid, busy,
             onPrimary = {
-                val body = MfBody(name.trim(), units.toDouble(), nav.toDoubleOrNull(), invested.toDoubleOrNull(), current.toDoubleOrNull()).toJson()
+                val body = MfBody(name.trim(), units.toDouble(), nav.toDoubleOrNull(), invested.toDoubleOrNull(), current.toDoubleOrNull(),
+                    amc.trim().ifBlank { null }, folio.trim().ifBlank { null }).toJson()
                 write(if (f == null) "Fund added" else "Fund updated") {
                     if (f == null) Api.post<JsonElement>("/investments/mf", body) else Api.put<JsonElement>("/investments/mf/${f.id}", body)
                 }
@@ -321,6 +361,7 @@ private fun StockSheet(s: Stock?, onDismiss: () -> Unit) {
     var symbol by remember { mutableStateOf(s?.symbol ?: "") }
     var qty by remember { mutableStateOf(s?.quantity?.let(::num) ?: "") }
     var avg by remember { mutableStateOf(s?.avgBuyPrice?.let(::num) ?: "") }
+    var buyDate by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) }
     val (busy, write) = rememberWrite(onDismiss)
     val valid = symbol.isNotBlank() && (qty.toDoubleOrNull() ?: 0.0) > 0 && (avg.toDoubleOrNull() ?: 0.0) > 0
@@ -331,6 +372,8 @@ private fun StockSheet(s: Stock?, onDismiss: () -> Unit) {
             AmountInput("Quantity", qty, { qty = it }, Modifier.weight(1f))
             AmountInput("Avg buy price (₹)", avg, { avg = it }, Modifier.weight(1f))
         }
+        // Only a new stock logs a BUY transaction on that date (POST /investments/stocks); edits ignore it.
+        if (s == null) DateInput("Buy date (optional)", buyDate, { buyDate = it })
         if (s != null) TradeBlock("Quantity", "Price (₹)", busy) { buy, q, px ->
             write(if (buy) "Bought ${num(q)} units" else "Sold ${num(q)} units") {
                 Api.post<JsonElement>("/investments/stocks/${s.id}/trade", StockTrade(if (buy) "BUY" else "SELL", q, px).toJson())
@@ -338,7 +381,7 @@ private fun StockSheet(s: Stock?, onDismiss: () -> Unit) {
         }
         SheetButtons(if (s == null) "Add stock" else "Update", valid, busy,
             onPrimary = {
-                val body = StockBody(symbol.trim(), qty.toDouble(), avg.toDouble()).toJson()
+                val body = StockBody(symbol.trim(), qty.toDouble(), avg.toDouble(), buyDate.ifBlank { null }).toJson()
                 write(if (s == null) "Stock added" else "Stock updated") {
                     if (s == null) Api.post<JsonElement>("/investments/stocks", body) else Api.put<JsonElement>("/investments/stocks/${s.id}", body)
                 }
@@ -379,31 +422,46 @@ private fun RsuSheet(r: Rsu?, onDismiss: () -> Unit) {
         onConfirm = { write("RSU vest removed") { Api.delete<JsonElement>("/investments/rsu/${r.id}") } }, onDismiss = { confirmDelete = false })
 }
 
-/** FDs, EPF/PPF/NPS, gold, real estate… (AssetModal.jsx). FDs with start date + compounding value themselves. */
+/** frontend/src/utils/wealth.js DEBT_TYPES: instruments a debt holding (kind fd) can be. Only "FD" values itself. */
+private val DEBT_TYPES = listOf("FD", "RBI Bond", "Govt / SDL", "AAA / PSU Bond", "NSC", "Arbitrage", "Other")
+
+/** FDs, EPF/PPF/NPS, gold, real estate… (AssetModal.jsx + DebtHoldingModal.jsx). FDs with start date + compounding value themselves. */
 @Composable
 private fun AssetSheet(a: Asset?, onDismiss: () -> Unit) {
+    val str = { k: String -> (a?.meta?.get(k) as? JsonPrimitive)?.takeIf { it.isString }?.content }
     var kind by remember { mutableStateOf(a?.kind ?: "fd") }
     var name by remember { mutableStateOf(a?.name ?: "") }
     var invested by remember { mutableStateOf(a?.invested?.let(::num) ?: "") }
     var current by remember { mutableStateOf(a?.currentValue?.let(::num) ?: "") }
+    var monthly by remember { mutableStateOf(a?.monthlyContribution?.let(::num) ?: "") }
     var rate by remember { mutableStateOf(a?.expectedReturn?.let(::num) ?: "") }
     var maturity by remember { mutableStateOf(a?.maturityDate?.take(10) ?: "") }
     var start by remember { mutableStateOf(a?.m?.startDate?.take(10) ?: "") }
     var compounding by remember { mutableStateOf(a?.m?.compounding ?: "Quarterly") }
     var counts by remember { mutableStateOf(a?.let { countsToGoal(it) } ?: (KIND_META[kind]?.counts ?: false)) }
+    var bucket by remember { mutableStateOf(a?.let { bucketOf(it) } ?: (KIND_META[kind]?.bucket ?: "equity")) }
+    var note by remember { mutableStateOf(a?.m?.note ?: "") }
+    var bank by remember { mutableStateOf(str("bank") ?: "") }
+    var instrument by remember { mutableStateOf(str("instrument") ?: "FD") }
     var confirmDelete by remember { mutableStateOf(false) }
     val (busy, write) = rememberWrite(onDismiss)
-    val isFd = kind == "fd"
+    val isDebt = kind == "fd"
+    val isFd = isDebt && instrument == "FD"
     val fdComputed = isFd && start.isNotBlank() && (invested.toDoubleOrNull() ?: 0.0) > 0 && rate.toDoubleOrNull() != null
     val valid = name.isNotBlank() && (fdComputed || current.toDoubleOrNull() != null)
 
     FormSheet(if (a == null) "Add holding" else "Edit holding", onDismiss) {
-        SelectInput("Type", kind, KIND_META.keys.toList(), { kind = it; if (a == null) counts = KIND_META[it]?.counts ?: false },
-            display = { KIND_META[it]?.label ?: it })
-        TextInput("Name", name, { name = it }, placeholder = if (isFd) "e.g. HDFC FD 2027" else "e.g. EPF")
+        SelectInput("Type", kind, KIND_META.keys.toList(), {
+            kind = it; if (a == null) { counts = KIND_META[it]?.counts ?: false; bucket = KIND_META[it]?.bucket ?: bucket }
+        }, display = { KIND_META[it]?.label ?: it })
+        TextInput("Name", name, { name = it }, placeholder = if (isDebt) "e.g. HDFC FD 2027" else "e.g. EPF")
+        if (isDebt) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TextInput("Bank / institution", bank, { bank = it }, Modifier.weight(1f), placeholder = "e.g. HDFC Bank")
+            SelectInput("Instrument", instrument, DEBT_TYPES, { instrument = it }, Modifier.weight(1f))
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             AmountInput(if (isFd) "Principal (₹)" else "Invested (₹)", invested, { invested = it }, Modifier.weight(1f))
-            AmountInput(if (isFd) "Rate (%)" else "Expected return (%)", rate, { rate = it }, Modifier.weight(1f))
+            AmountInput(if (isDebt) "Rate (%)" else "Expected return (%)", rate, { rate = it }, Modifier.weight(1f))
         }
         if (isFd) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -412,19 +470,29 @@ private fun AssetSheet(a: Asset?, onDismiss: () -> Unit) {
             }
         }
         if (!fdComputed) AmountInput("Current value (₹)", current, { current = it })
+        AmountInput("Monthly contribution (₹, optional)", monthly, { monthly = it })
         DateInput("Maturity date (optional)", maturity.ifBlank { "" }, { maturity = it })
+        SelectInput("Bucket", bucket, BUCKET_META.keys.toList(), { bucket = it }, display = { BUCKET_META[it]?.label ?: it })
+        TextInput("Note (optional)", note, { note = it })
         ToggleRow("Counts toward goal", counts, { counts = it })
         SheetButtons(if (a == null) "Add holding" else "Update", valid, busy,
             onPrimary = {
-                // Keep every meta field the web set (bank, instrument…), then apply ours.
+                // Keep every meta field we don't edit here, then apply ours.
                 val meta = (a?.meta ?: JsonObject(emptyMap())).toMutableMap().apply {
-                    put("counts", JsonPrimitive(counts))
+                    put("counts", JsonPrimitive(counts)); put("bucket", JsonPrimitive(bucket))
+                    if (note.isNotBlank()) put("note", JsonPrimitive(note.trim())) else remove("note")
+                    if (isDebt) {
+                        put("instrument", JsonPrimitive(instrument))
+                        if (bank.isNotBlank()) put("bank", JsonPrimitive(bank.trim())) else remove("bank")
+                    }
+                    // Only an FD auto-values; drop the compounding inputs otherwise so the stored value is used.
                     if (isFd && start.isNotBlank()) { put("start_date", JsonPrimitive(start)); put("compounding", JsonPrimitive(compounding)) }
+                    else if (!isFd) { remove("start_date"); remove("compounding") }
                 }
                 val draft = Asset(kind = kind, invested = invested.toDoubleOrNull(), currentValue = current.toDoubleOrNull(),
                     expectedReturn = rate.toDoubleOrNull(), meta = JsonObject(meta))
                 val body = AssetBody(kind, name.trim(), invested.toDoubleOrNull(), if (fdComputed) fdCurrentValue(draft) else current.toDouble(),
-                    rate.toDoubleOrNull(), maturity.ifBlank { null }, JsonObject(meta)).toJson()
+                    rate.toDoubleOrNull(), maturity.ifBlank { null }, JsonObject(meta), monthly.toDoubleOrNull()).toJson()
                 write(if (a == null) "Holding added" else "Holding updated") {
                     if (a == null) Api.post<JsonElement>("/wealth/assets", body) else Api.put<JsonElement>("/wealth/assets/${a.id}", body)
                 }
