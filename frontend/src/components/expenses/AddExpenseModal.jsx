@@ -35,6 +35,8 @@ function parseTarget(t) {
 }
 // Height of the fixed numpad (4×64 keys + 3×12 gaps + 12+12 padding) plus the
 export function AddExpenseModal({ open, onClose, onSave, initial }) {
+  // `initial` with an id edits a saved expense; without one it only pre-fills a new entry (e.g. a statement row).
+  const isEdit = Boolean(initial?.id)
   const today = new Date().toISOString().slice(0, 10)
   const { categories, paymentModes, categoryObjects, paymentModeObjects } = useVocabulary()
   const cards = (useUserSettings().settings.credit_groups ?? []).filter(c => c.modes?.length)
@@ -150,7 +152,7 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
   }
   // New investments must say where they go; edits of older entries (already
   // reflected in holdings) only re-book if the user touches the routing.
-  const investValid = !isInvest || (initial && !investDirty) || (
+  const investValid = !isInvest || (isEdit && !investDirty) || (
     invest.type === 'fd' ? invest.fdRate !== '' && +invest.fdRate >= 0
     : invest.type === 'stock' ? invest.id && +invest.quantity > 0
     : !!(invest.type && invest.id)
@@ -158,7 +160,7 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
   // undefined = leave the existing booking alone; null = remove it.
   const investPayload = () => {
     if (!isInvest) return initial?.invest_target ? null : undefined
-    if (initial && !investDirty) return undefined
+    if (isEdit && !investDirty) return undefined
     return buildTarget()
   }
 
@@ -209,8 +211,8 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
   const noModes = paymentModes.length === 0
 
   return (
-    <Modal open={open} onClose={onClose} title={initial ? 'Edit Expense' : 'Add Expense'}>
-      {(noCategories || noModes) && !initial ? (
+    <Modal open={open} onClose={onClose} title={isEdit ? 'Edit Expense' : 'Add Expense'}>
+      {(noCategories || noModes) && !isEdit ? (
         <div style={{ padding: '24px 20px', textAlign: 'center' }}>
           <Icon3D name="tile_settings" size={56} style={{ margin: '0 auto 12px' }} />
           <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--text)', marginBottom: 6 }}>
@@ -224,7 +226,7 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
           <Btn onClick={onClose}>Go to Settings</Btn>
         </div>
       ) : null}
-      {(!noCategories && !noModes) || initial ? <>
+      {(!noCategories && !noModes) || isEdit ? <>
       <FormField label="Date">
         <PInput type="date" value={form.date} onChange={e => set('date', e.target.value)} />
       </FormField>
@@ -454,7 +456,7 @@ export function AddExpenseModal({ open, onClose, onSave, initial }) {
 
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 6 }}>
         <Btn variant="ghost2" onClick={onClose}>Cancel</Btn>
-        <Btn onClick={handleSave} disabled={!valid || pending}>{pending ? 'Saving…' : initial ? 'Update' : 'Add Expense'}</Btn>
+        <Btn onClick={handleSave} disabled={!valid || pending}>{pending ? 'Saving…' : isEdit ? 'Update' : 'Add Expense'}</Btn>
       </div>
       </> : null}
     </Modal>

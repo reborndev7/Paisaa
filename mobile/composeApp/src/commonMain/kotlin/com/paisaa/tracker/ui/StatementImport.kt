@@ -1,6 +1,7 @@
 package com.paisaa.tracker.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,7 +45,13 @@ private data class StmtRow(
     val category: String? = null, @SerialName("card_payment") val cardPayment: Boolean = false, val duplicate: Boolean = false, val offset: Boolean = false,
     @SerialName("payment_mode") val paymentMode: String? = null, @SerialName("card_sure") val cardSure: Boolean = true,
     @Transient val keep: Boolean = true,
-)
+    @Transient val amt: String = "",                      // amount as typed while editing
+) {
+    val amountOk get() = (amt.toDoubleOrNull() ?: 0.0) > 0
+    val complete get() = date.isNotBlank() && description.isNotBlank() && amountOk && !category.isNullOrBlank()
+}
+
+private fun amtText(a: Double) = if (a == kotlin.math.floor(a) && a < 1e15) a.toLong().toString() else a.toString()
 
 @Serializable
 private data class StmtParse(val rows: List<StmtRow> = emptyList(), val format: String? = null, @SerialName("failed_chunks") val failedChunks: Int = 0)
@@ -78,6 +85,7 @@ fun StatementImportCard() {
     var rows by remember { mutableStateOf<List<StmtRow>?>(null) }
     var added by remember { mutableStateOf<Int?>(null) }
     var format by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf<Int?>(null) }
 
     val spendMode = mode ?: modes.firstOrNull() ?: ""
     val moneyIn = account ?: if (isCard) spendMode else INCOME_ACCOUNTS.first()
@@ -113,24 +121,27 @@ fun StatementImportCard() {
                     try {
                         val d = Api.upload<StmtParse>("/statements/parse", f.first, f.second,
                             buildMap { put("kind", if (isCard) "card" else "bank"); put("spend_mode", spendMode); put("income_account", moneyIn); if (password.isNotBlank()) put("password", password) })
-                        rows = d.rows.map { it.copy(keep = !it.duplicate && !it.offset && !(isCard && it.cardPayment)) }
+                        rows = d.rows.map { it.copy(keep = !it.duplicate && !it.offset && !(isCard && it.cardPayment), amt = amtText(it.amount)) }; editing = null
                         format = d.format
                         if (d.failedChunks > 0) error = "Part of the statement couldn't be read. Check the list against your statement."
                     } catch (e: Exception) { error = e.message ?: "Couldn't read that statement" } finally { busy = false }
                 }
             }, Modifier.fillMaxWidth(), enabled = file != null && !busy && spendMode.isNotBlank())
         } else {
-            Text("Found ${list.size} transaction${if (list.size == 1) "" else "s"}${format?.takeIf { it != "AI" }?.let { " (read as $it)" } ?: ""}. Untick anything you don't want; possible duplicates start unticked.",
+            Text("Found ${list.size} transaction${if (list.size == 1) "" else "s"}${format?.takeIf { it != "AI" }?.let { " (read as $it)" } ?: ""}. Tap a row to edit any field, untick anything you don't want; possible duplicates start unticked.",
                 fontSize = 12.5.sp, color = p.text2, lineHeight = 18.sp)
             list.forEachIndexed { i, r ->
+                val put = { n: StmtRow -> rows = list.toMutableList().also { it[i] = n } }
+                val open = editing == i
                 if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(p.border.copy(alpha = 0.6f)))
-                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(r.keep, { k -> rows = list.toMutableList().also { it[i] = r.copy(keep = k) } })
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
+                    Checkbox(r.keep, { k -> put(r.copy(keep = k)) })
                     Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(r.description, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = p.text, maxLines = 1, modifier = Modifier.weight(1f))
+                        Row(Modifier.fillMaxWidth().clickable { editing = if (open) null else i }.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(r.description.ifBlank { "No description" }, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold,
+                                color = if (r.description.isBlank()) p.warning else p.text, maxLines = 1, modifier = Modifier.weight(1f))
                             Spacer(Modifier.width(8.dp))
-                            Text((if (r.direction == "credit") "+" else "−") + fmtINR(r.amount), fontFamily = fonts.mono, fontSize = 13.5.sp,
+                            Text((if (r.direction == "credit") "+" else "−") + fmtINR(r.amt.toDoubleOrNull() ?: 0.0), fontFamily = fonts.mono, fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Bold, color = if (r.direction == "credit") p.success else p.text)
                         }
                         Text(fmtDate(r.date) + when {
@@ -138,31 +149,54 @@ fun StatementImportCard() {
                             r.offset -> " · cancelled out by a matching credit"
                             isCard && r.cardPayment -> " · card payment, likely logged from the bank"
                             else -> ""
-                        }, fontSize = 11.5.sp, color = if (r.duplicate) p.warning else p.text2)
-                        r.paymentMode?.let { pm ->
-                            SelectInput(if (r.cardSure) "Card" else "Card (unsure, check)", pm, modes, { m -> rows = list.toMutableList().also { it[i] = r.copy(paymentMode = m) } })
+                        } + if (open) " · Done" else " · Edit", fontSize = 11.5.sp, color = if (r.duplicate) p.warning else p.text2,
+                            modifier = Modifier.clickable { editing = if (open) null else i })
+                        if (open) {
+                            Spacer(Modifier.height(6.dp))
+                            TextInput("Description", r.description, { put(r.copy(description = it)) })
+                            Spacer(Modifier.height(6.dp))
+                            AmountInput("Amount", r.amt, { put(r.copy(amt = it)) })
+                            Spacer(Modifier.height(6.dp))
+                            DateInput("Date", r.date, { put(r.copy(date = it)) })
+                            Spacer(Modifier.height(6.dp))
+                            SelectInput("Type", r.direction, listOf("debit", "credit"), { d ->
+                                // Spend and money-in use different category lists; drop a category that doesn't fit.
+                                val cats = if (d == "debit") expenseCats else incomeCats
+                                put(r.copy(direction = d, category = r.category?.takeIf { it in cats }))
+                            }, display = { if (it == "debit") "Spend" else "Money in" })
+                            Spacer(Modifier.height(6.dp))
+                        }
+                        if (r.direction == "debit" && (open || r.paymentMode != null)) {
+                            SelectInput(if (r.cardSure) "Paid with" else "Paid with (unsure, check)", r.paymentMode ?: spendMode, modes,
+                                { m -> put(r.copy(paymentMode = m, cardSure = true)) })
                         }
                         SelectInput("Category", r.category ?: "", if (r.direction == "debit") expenseCats else incomeCats,
-                            { c -> rows = list.toMutableList().also { it[i] = r.copy(category = c) } }, display = { it.ifBlank { "Pick a category" } })
+                            { c -> put(r.copy(category = c)) }, display = { it.ifBlank { "Pick a category" } })
+                        // Same as the app's expense form: picking the holding lives on the website.
+                        if (r.direction == "debit" && r.category.orEmpty().trim().lowercase().startsWith("invest"))
+                            Text("Assign the holding on the website", fontSize = 11.5.sp, color = p.warning, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
             val kept = list.filter { it.keep }
-            val missing = kept.any { it.category.isNullOrBlank() }
-            if (missing) Text("Pick a category for every ticked row", fontSize = 12.sp, color = p.warning, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+            val missing = kept.any { !it.complete }
+            if (missing) Text("Every ticked row needs a date, description, amount above zero and a category", fontSize = 12.sp, color = p.warning, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassButton("Start over", { rows = null; error = null }, Modifier.weight(1f), tone = Tone.Plain, enabled = !busy)
                 GlassButton(if (busy) "Adding…" else "Add ${kept.size}", {
+                    val firstBad = list.indexOfFirst { it.keep && !it.complete }
+                    // Open the first row that blocks the save instead of a button that does nothing.
+                    if (firstBad >= 0) { editing = firstBad; error = "Fix \"${list[firstBad].description.ifBlank { "row ${firstBad + 1}" }}\" first: it needs a date, description, amount and category"; return@GlassButton }
                     busy = true; error = null
                     scope.launch {
                         try {
                             Api.post<JsonObject>("/statements/commit", StmtCommit(spendMode, moneyIn,
-                                kept.map { StmtCommitRow(it.date, it.description, it.amount, it.direction, it.category!!, it.paymentMode) }).toJson())
-                            added = kept.size; rows = null; file = null; password = ""; DataVersion.bump()
+                                kept.map { StmtCommitRow(it.date, it.description.trim(), it.amt.toDouble(), it.direction, it.category!!, it.paymentMode.takeIf { _ -> it.direction == "debit" }) }).toJson())
+                            added = kept.size; rows = null; editing = null; file = null; password = ""; DataVersion.bump()
                         } catch (e: Exception) { error = e.message ?: "Couldn't add them" } finally { busy = false }
                     }
-                }, Modifier.weight(1f), enabled = !busy && kept.isNotEmpty() && !missing)
+                }, Modifier.weight(1f), enabled = !busy && kept.isNotEmpty())
             }
         }
         error?.let { Text(it, fontSize = 12.5.sp, color = p.danger, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp)) }
