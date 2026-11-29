@@ -98,9 +98,14 @@ export function wipeTransactionalData(db) {
   tx()
 }
 
-export async function importXlsx(db, filePath, { crypto } = {}) {
+/**
+ * Synchronous on purpose: the import route runs it inside one transaction with wipeTransactionalData, so a bad
+ * file rolls everything back. `source` is the uploaded Buffer (or a file path, for scripts).
+ */
+export function importXlsx(db, source, { crypto } = {}) {
   const enc = (s) => crypto ? crypto.encrypt(s) : s
-  const wb = XLSX.readFile(filePath, { cellDates: false, raw: true })
+  const opts = { cellDates: false, raw: true }
+  const wb = Buffer.isBuffer(source) ? XLSX.read(source, { ...opts, type: 'buffer' }) : XLSX.readFile(source, opts)
   let totalExpenses = 0, totalIncome = 0, totalBalance = 0
   const expCatSet = new Set(), incCatSet = new Set()
 
