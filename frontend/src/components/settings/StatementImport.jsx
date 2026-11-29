@@ -4,6 +4,10 @@ import { ACCOUNTS } from '../../utils/constants.js'
 import { useVocabulary } from '../../hooks/useVocabulary.js'
 import { Card, CardTitle, PSelect, PInput, FormField, Btn, SubTabs } from '../ui.jsx'
 import { CoinSpinner } from '../icons.jsx'
+import { AddExpenseModal } from '../expenses/AddExpenseModal.jsx'
+
+// Investments go into a holding, which only the full expense form knows how to pick.
+const isInvest = (r) => r.direction === 'debit' && /^invest/i.test(r.category ?? '')
 
 
 /**
@@ -25,6 +29,7 @@ export function StatementImport() {
   const [done, setDone] = useState(null)
   const [format, setFormat] = useState(null)
   const fileRef = useRef(null)
+  const [investRow, setInvestRow] = useState(null)
 
   const mode = spendMode || paymentModes[0] || ''
   const account = incomeAccount || (isCard ? mode : ACCOUNTS[0])
@@ -54,8 +59,24 @@ export function StatementImport() {
 
   const kept = (rows ?? []).filter(r => r.keep)
   // Every field is pre-filled from the statement but editable; a ticked row needs all of them to be valid.
-  const incomplete = kept.some(r => !r.date || !String(r.description).trim() || !(+r.amount > 0) || !r.category)
+  const gaps = (r) => [!r.date && 'date', !String(r.description).trim() && 'description', !(+r.amount > 0) && 'amount', !r.category && 'category'].filter(Boolean)
+  const bad = kept.filter(r => gaps(r).length)
+  const invest = kept.filter(isInvest)
+  const incomplete = bad.length > 0
   const save = async () => {
+    if (busy) return
+    if (incomplete) {
+      // Say exactly which rows block the save and bring the first one into view, instead of a button that does nothing.
+      const list = bad.slice(0, 3).map(r => `${String(r.description).trim() || `row ${rows.indexOf(r) + 1}`} (${gaps(r).join(', ')})`).join('; ')
+      setError(`Fix ${bad.length} row${bad.length === 1 ? '' : 's'} first: ${list}${bad.length > 3 ? '…' : ''}`)
+      document.getElementById(`stmt-row-${bad[0].id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      return
+    }
+    if (invest.length) {
+      setError(`${invest.length} investment${invest.length === 1 ? '' : 's'} still need${invest.length === 1 ? 's' : ''} a holding: use "Where did it go?" on ${invest.length === 1 ? 'that row' : 'those rows'}.`)
+      document.getElementById(`stmt-row-${invest[0].id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      return
+    }
     setBusy(true); setError(null)
     try {
       const d = await post('/statements/commit', {
@@ -118,7 +139,7 @@ export function StatementImport() {
               <thead>
                 <tr style={{ background: 'var(--surface-2)', color: 'var(--text-2)', textAlign: 'left' }}>
                   <th style={{ padding: '8px 10px', width: 32 }}>
-                    <input type="checkbox" checked={rows.length > 0 && rows.every(r => r.keep)} onChange={e => setRows(rs => rs.map(r => ({ ...r, keep: e.target.checked })))} aria-label="Tick all" />
+                    <input type="checkbox" checked={rows.some(r => !r.saved) && rows.every(r => r.keep || r.saved)} onChange={e => setRows(rs => rs.map(r => (r.saved ? r : { ...r, keep: e.target.checked })))} aria-label="Tick all" />
                   </th>
                   <th style={{ padding: '8px 6px' }}>Date</th><th style={{ padding: '8px 6px' }}>Description</th>
                   <th style={{ padding: '8px 6px' }}>Type</th><th style={{ padding: '8px 6px' }}>Category</th>
@@ -127,13 +148,15 @@ export function StatementImport() {
               </thead>
               <tbody>
                 {rows.map(r => (
-                  <tr key={r.id} style={{ borderTop: '1px solid var(--border)', opacity: r.keep ? 1 : 0.55 }}>
-                    <td style={{ padding: '14px 10px', verticalAlign: 'top' }}><input type="checkbox" checked={r.keep} onChange={e => update(r.id, { keep: e.target.checked })} aria-label={`Keep ${r.description}`} /></td>
+                  <tr key={r.id} id={`stmt-row-${r.id}`} style={{ borderTop: '1px solid var(--border)', opacity: r.keep ? 1 : 0.55,
+                    boxShadow: r.keep && gaps(r).length ? 'inset 3px 0 0 var(--warning)' : 'none' }}>
+                    <td style={{ padding: '14px 10px', verticalAlign: 'top' }}><input type="checkbox" checked={r.keep} disabled={r.saved} onChange={e => update(r.id, { keep: e.target.checked })} aria-label={`Keep ${r.description}`} /></td>
                     <td style={{ ...cell, width: 150 }}>
                       <PInput type="date" value={r.date} onChange={e => update(r.id, { date: e.target.value })} style={{ padding: '7px 9px', fontSize: 13 }} />
                     </td>
                     <td style={{ ...cell, minWidth: 220 }}>
                       <PInput value={r.description} onChange={e => update(r.id, { description: e.target.value })} placeholder="What was it?" style={{ padding: '7px 9px', fontSize: 13, fontWeight: 600 }} />
+                      {r.saved && <div style={{ marginTop: 3, fontSize: 11, color: 'var(--success)', fontWeight: 600 }}>Added to your ledger and holdings</div>}
                       {r.duplicate && <div style={{ marginTop: 3, fontSize: 11, color: 'var(--warning)', fontWeight: 600 }}>Looks like it's already in your ledger</div>}
                       {r.offset && <div style={{ marginTop: 3, fontSize: 11, color: 'var(--text-3)', fontWeight: 600 }}>Cancelled out by a matching credit</div>}
                       {isCard && r.card_payment && <div style={{ marginTop: 3, fontSize: 11, color: 'var(--text-3)', fontWeight: 600 }}>Card payment: usually logged from the bank side already</div>}
@@ -145,6 +168,12 @@ export function StatementImport() {
                     <td style={{ ...cell, minWidth: 150 }}>
                       <PSelect value={r.category ?? ''} onChange={e => update(r.id, { category: e.target.value || null })}
                         options={[{ value: '', label: 'Pick…' }, ...(r.direction === 'debit' ? categories : incomeCategories).map(c => ({ value: c, label: c }))]} />
+                      {isInvest(r) && r.keep && (
+                        <button type="button" onClick={() => setInvestRow(r)}
+                          style={{ marginTop: 4, padding: 0, border: 'none', background: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 700, color: 'var(--accent)' }}>
+                          Where did it go? →
+                        </button>
+                      )}
                     </td>
                     <td style={{ ...cell, minWidth: 150 }}>
                       {r.direction === 'debit' ? (
@@ -165,14 +194,22 @@ export function StatementImport() {
             </table>
           </div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-            <Btn onClick={save} disabled={busy || kept.length === 0 || incomplete}>{busy ? 'Adding…' : `Add ${kept.length} transaction${kept.length === 1 ? '' : 's'}`}</Btn>
+            <Btn onClick={save} disabled={busy || kept.length === 0}>{busy ? 'Adding…' : `Add ${kept.length} transaction${kept.length === 1 ? '' : 's'}`}</Btn>
             <Btn variant="ghost" onClick={() => { setRows(null); setError(null) }} disabled={busy}>Start over</Btn>
-            {incomplete && <span style={{ fontSize: 12, color: 'var(--warning)', fontWeight: 600 }}>Every ticked row needs a date, description, amount above zero and a category</span>}
+            {incomplete && <span style={{ fontSize: 12, color: 'var(--warning)', fontWeight: 600 }}>{bad.length} ticked row{bad.length === 1 ? ' needs' : 's need'} a date, description, amount above zero and a category (marked on the left)</span>}
           </div>
         </div>
       )}
 
       {error && <div style={{ marginTop: 12, fontSize: 12.5, color: 'var(--danger)', fontWeight: 600 }}>{error}</div>}
+      <AddExpenseModal open={investRow != null} onClose={() => setInvestRow(null)}
+        initial={investRow && { date: investRow.date, description: String(investRow.description).trim(), amount: +investRow.amount || '',
+          category: investRow.category, payment_mode: investRow.payment_mode || mode }}
+        onSave={async (body) => {
+          await post('/expenses', body)
+          // Saved on its own (with its holding), so it leaves the batch.
+          update(investRow.id, { keep: false, saved: true })
+        }} />
       {done != null && <div style={{ marginTop: 12, fontSize: 13, color: 'var(--success)', fontWeight: 600 }}>Added {done} transaction{done === 1 ? '' : 's'} to your ledger.</div>}
     </Card>
   )

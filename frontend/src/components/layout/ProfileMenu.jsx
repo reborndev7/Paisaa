@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Icon3D } from '../Icon3D.jsx'
 
 /** Pages that live under the profile picture instead of the main nav (same as the app's menu). */
@@ -36,29 +37,39 @@ export function ProfileAvatar({ user, size = 40, active = false }) {
  */
 export function ProfileMenuButton({ user, page, setPage, onLogout, size = 40, place = 'below', align = 'right', children, style }) {
   const [open, setOpen] = useState(false)
+  const [rect, setRect] = useState(null)
   const ref = useRef(null)
+  const menuRef = useRef(null)
   useEffect(() => {
     if (!open) return
-    const close = (e) => { if (!ref.current?.contains(e.target)) setOpen(false) }
+    const close = (e) => { if (!ref.current?.contains(e.target) && !menuRef.current?.contains(e.target)) setOpen(false) }
     const esc = (e) => { if (e.key === 'Escape') setOpen(false) }
+    const shut = () => setOpen(false)
     document.addEventListener('mousedown', close); document.addEventListener('keydown', esc)
-    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc) }
+    window.addEventListener('resize', shut); window.addEventListener('scroll', shut, true)
+    return () => {
+      document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc)
+      window.removeEventListener('resize', shut); window.removeEventListener('scroll', shut, true)
+    }
   }, [open])
+  const toggle = () => { setRect(ref.current?.getBoundingClientRect() ?? null); setOpen(o => !o) }
   const active = MENU_PAGES.some(m => m.id === page)
   const go = (id) => { setOpen(false); setPage?.(id) }
 
   return (
     <div ref={ref} style={{ position: 'relative', ...style }}>
-      <button type="button" onClick={() => setOpen(o => !o)} aria-haspopup="menu" aria-expanded={open} aria-label="Open menu"
+      <button type="button" onClick={toggle} aria-haspopup="menu" aria-expanded={open} aria-label="Open menu"
         style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: 0, border: 'none', background: 'none', cursor: 'pointer', textAlign: 'left', color: 'inherit' }}>
         <ProfileAvatar user={user} size={size} active={active} />
         {children}
       </button>
-      {open && (
-        <div role="menu" className="glass" style={{
-          position: 'absolute', zIndex: 300, minWidth: 220, padding: 6, borderRadius: 18,
+      {/* Portalled to <body> with fixed position: page cards (glass/animated) form their own layers and would cover it. */}
+      {open && rect && createPortal(
+        <div ref={menuRef} role="menu" className="glass" style={{
+          position: 'fixed', zIndex: 1000, minWidth: 220, padding: 6, borderRadius: 18,
           background: 'var(--surface)', border: '1px solid var(--border)', boxShadow: '0 18px 40px -12px rgba(0,0,0,0.28)',
-          [align]: 0, ...(place === 'above' ? { bottom: 'calc(100% + 10px)' } : { top: 'calc(100% + 10px)' }),
+          ...(align === 'right' ? { right: window.innerWidth - rect.right } : { left: rect.left }),
+          ...(place === 'above' ? { bottom: window.innerHeight - rect.top + 10 } : { top: rect.bottom + 10 }),
         }}>
           {MENU_PAGES.map(m => (
             <button key={m.id} role="menuitem" type="button" onClick={() => go(m.id)}
@@ -78,7 +89,8 @@ export function ProfileMenuButton({ user, page, setPage, onLogout, size = 40, pl
               </button>
             </>
           )}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   )
