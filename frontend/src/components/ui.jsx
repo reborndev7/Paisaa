@@ -105,7 +105,8 @@ export function CardTitle({ children, action }) {
 export function Modal({ open, onClose, title, children, width, maxHeight, bottomOffset = 0 }) {
   const { isMobile } = useBreakpoint()
   if (!open) return null
-  return (
+  // Portalled to <body>: opened from inside a glass card, a fixed overlay would otherwise sit in that card's layer.
+  return createPortal(
     <div style={{
       position: 'fixed', inset: 0, zIndex: 10000,
       background: 'rgba(42,44,43,0.50)',
@@ -156,7 +157,8 @@ export function Modal({ open, onClose, title, children, width, maxHeight, bottom
         </div>
         <div style={{ padding: isMobile ? '20px 20px 24px' : '24px 26px' }}>{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

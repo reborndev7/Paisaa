@@ -172,6 +172,9 @@ fun StatementImportCard() {
                         }
                         SelectInput("Category", r.category ?: "", if (r.direction == "debit") expenseCats else incomeCats,
                             { c -> put(r.copy(category = c)) }, display = { it.ifBlank { "Pick a category" } })
+                        // Same as the app's expense form: picking the holding lives on the website.
+                        if (r.direction == "debit" && r.category.orEmpty().trim().lowercase().startsWith("invest"))
+                            Text("Assign the holding on the website", fontSize = 11.5.sp, color = p.warning, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -182,6 +185,9 @@ fun StatementImportCard() {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassButton("Start over", { rows = null; error = null }, Modifier.weight(1f), tone = Tone.Plain, enabled = !busy)
                 GlassButton(if (busy) "Adding…" else "Add ${kept.size}", {
+                    val firstBad = list.indexOfFirst { it.keep && !it.complete }
+                    // Open the first row that blocks the save instead of a button that does nothing.
+                    if (firstBad >= 0) { editing = firstBad; error = "Fix \"${list[firstBad].description.ifBlank { "row ${firstBad + 1}" }}\" first: it needs a date, description, amount and category"; return@GlassButton }
                     busy = true; error = null
                     scope.launch {
                         try {
@@ -190,7 +196,7 @@ fun StatementImportCard() {
                             added = kept.size; rows = null; editing = null; file = null; password = ""; DataVersion.bump()
                         } catch (e: Exception) { error = e.message ?: "Couldn't add them" } finally { busy = false }
                     }
-                }, Modifier.weight(1f), enabled = !busy && kept.isNotEmpty() && !missing)
+                }, Modifier.weight(1f), enabled = !busy && kept.isNotEmpty())
             }
         }
         error?.let { Text(it, fontSize = 12.5.sp, color = p.danger, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp)) }
