@@ -105,13 +105,18 @@ fun LedgerScreen(contentPadding: PaddingValues) {
         balances = runCatching { Api.get<LedgerPage>("/expenses", "with_balance" to 1, "page" to 1, "limit" to 1).rows.firstOrNull() }.getOrNull() ?: balances
     }
     LaunchedEffect(month, version) { summary = month?.let { m -> runCatching { Api.get<Summary>("/analytics/summary/$m") }.getOrNull() } ?: summary }
+    var loadedFor by remember { mutableStateOf<List<String?>?>(null) }
     LaunchedEffect(month, category, mode, query, version) {
-        if (query.isNotEmpty()) delay(300)
-        page = 1
+        val filters = listOf(month, category, mode, query)
+        val sameFilters = filters == loadedFor
+        if (query.isNotEmpty() && !sameFilters) delay(300)
+        if (!sameFilters) page = 1
+        // A data change (edit, add, delete) reloads every page already shown, so the list and scroll stay where they were.
+        val limit = if (sameFilters) page * PAGE else PAGE
         try {
             val r = Api.get<LedgerPage>("/expenses", "month" to month, "category" to category, "mode" to mode,
-                "q" to query.ifBlank { null }, "include_income" to 1, "with_balance" to 1, "page" to 1, "limit" to PAGE)
-            rows = r.rows; total = r.total; error = null
+                "q" to query.ifBlank { null }, "include_income" to 1, "with_balance" to 1, "page" to 1, "limit" to limit)
+            rows = r.rows; total = r.total; error = null; loadedFor = filters
         } catch (e: Exception) { error = e.message ?: "The ledger didn't show up. Pull to try again." }
         refreshing = false
     }

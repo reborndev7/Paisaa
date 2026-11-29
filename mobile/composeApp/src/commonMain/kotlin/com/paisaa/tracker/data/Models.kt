@@ -138,6 +138,7 @@ data class LedgerRow(
     @SerialName("sbi_bal") val sbiBal: Double? = null,
     val emoji: String? = null, // per-row emoji override; must round-trip on edit or the BFF clears it
     @SerialName("card_key") val cardKey: String? = null,    // card a Credit Card Bill payment paid
+    @SerialName("invest_target") val investTarget: JsonElement? = null, // holding an investment was booked into (JSON string)
 ) {
     val isIncome get() = rowType == "income"
     val isTransfer get() = rowType == "self_transfer"
@@ -201,6 +202,8 @@ data class ExpenseBody(
     val emoji: String? = null,
     /** Card a "Credit Card Bill" payment paid; null is omitted, so an edit keeps the stored card. */
     @SerialName("card_key") val cardKey: String? = null,
+    /** Holding an investment goes into. Kotlin null is omitted (keep the stored booking); JsonNull removes it. */
+    @SerialName("invest_target") val investTarget: JsonElement? = null,
 )
 
 /** A credit card with its billing cycle (user_settings.credit_groups). */
@@ -269,6 +272,8 @@ data class RecurringTemplate(
     val category: String? = null,
     @SerialName("payment_mode") val paymentMode: String? = null,
     @SerialName("day_of_month") val dayOfMonth: Int? = null,
+    val active: Int = 1, // 0 = soft-deleted / dismissed (only returned with ?include_inactive=1)
+    @SerialName("last_paid_month") val lastPaidMonth: String? = null,
 )
 
 @Serializable
@@ -335,10 +340,12 @@ data class MfBody(
     @SerialName("invested_amt") val investedAmt: Double? = null,
     @SerialName("current_value") val currentValue: Double? = null,
     val amc: String? = null,
+    @SerialName("folio_no") val folioNo: String? = null,
 )
 
 @Serializable
-data class StockBody(val symbol: String, val quantity: Double, @SerialName("avg_buy_price") val avgBuyPrice: Double)
+data class StockBody(val symbol: String, val quantity: Double, @SerialName("avg_buy_price") val avgBuyPrice: Double,
+                     @SerialName("buy_date") val buyDate: String? = null)
 
 @Serializable
 data class RsuBody(val symbol: String, val quantity: Double, @SerialName("vest_price") val vestPrice: Double,
@@ -359,4 +366,5 @@ data class AssetBody(
     @SerialName("expected_return") val expectedReturn: Double? = null,
     @SerialName("maturity_date") val maturityDate: String? = null,
     val meta: JsonElement? = null,
+    @SerialName("monthly_contribution") val monthlyContribution: Double? = null,
 )

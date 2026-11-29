@@ -449,20 +449,29 @@ export function investmentsRouter() {
   })
 
   /**
-   * Bulk import MF holdings. Source-aware:
-   *   - source: 'groww' (default for imports without folio) replaces prior groww rows
-   *   - source: 'groww-statement' (with folio_no) upserts by folio_no
-   *   - source: 'mfcentral' upserts by folio_no
-   * The Groww XLSX export ("Mutual_Funds_...") DOES include folio numbers; use
-   * those as the dedup key so multi-folio holdings of the same fund are kept.
+   * Bulk import MF holdings = upsert of the funds the user ticked.
+   *   holdings: ticked funds. Matched by folio_no (UNIQUE), else by fund name
+   *             among earlier Groww rows without a folio; otherwise inserted.
+   *   in_file:  optional [{folio_no, fund_name}] for EVERY fund in the file. Earlier
+   *             Groww rows ('groww'/'groww-statement') absent from it were sold and
+   *             are removed. Unticked funds (in file, not in holdings) are untouched.
+   *             Missing in_file = upsert only, nothing deleted.
+   * Manual / mfcentral rows are never deleted.
    */
   r.post('/mf/bulk', (req, res) => {
     const db = req.db
-    const { holdings, source = 'groww' } = req.body
-    if (!Array.isArray(holdings) || !holdings.length)
-      return res.status(400).json({ error: 'holdings array required' })
+    const { holdings, in_file, source = 'groww' } = req.body || {}
+    if (!Array.isArray(holdings) || !holdings.length || holdings.length > 1000)
+      return res.status(400).json({ error: 'holdings array (1-1000) required' })
+    if (in_file != null && (!Array.isArray(in_file) || in_file.length > 1000))
+      return res.status(400).json({ error: 'in_file must be an array of at most 1000' })
+    if (typeof source !== 'string' || source.length > 32)
+      return res.status(400).json({ error: 'invalid source' })
 
-    const hasFolio = holdings.some(h => h.folio_no)
+    const folioOf = h => (h?.folio_no != null && String(h.folio_no).trim()) ? String(h.folio_no).trim().slice(0, 64) : null
+    const nameKey = n => String(n ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
+    const keyOf   = (folio, name) => folio ? `f:${folio}` : `n:${nameKey(name)}`
+
     const upsertByFolio = db.prepare(`
       INSERT INTO mf_holdings (folio_no, fund_name, amc, units, nav, invested_amt, current_value, xirr, last_synced, source)
       VALUES (@folio_no, @fund_name, @amc, @units, @nav, @invested_amt, @current_value, @xirr, datetime('now'), @source)
@@ -481,42 +490,56 @@ export function investmentsRouter() {
       INSERT INTO mf_holdings (folio_no, fund_name, amc, units, nav, invested_amt, current_value, xirr, last_synced, source)
       VALUES (@folio_no, @fund_name, @amc, @units, @nav, @invested_amt, @current_value, @xirr, datetime('now'), @source)
     `)
+    const updateById = db.prepare(`
+      UPDATE mf_holdings SET fund_name=@fund_name, amc=COALESCE(@amc, amc), units=@units,
+        nav=COALESCE(@nav, nav), invested_amt=COALESCE(@invested_amt, invested_amt),
+        current_value=COALESCE(@current_value, current_value), xirr=COALESCE(@xirr, xirr),
+        last_synced=datetime('now'), source=@source
+      WHERE id=@id
+    `)
 
-    let count = 0
+    let count = 0, removed = 0
     db.transaction(() => {
-      // When uploading a statement with folios, wipe prior groww-statement rows
-      // (the file is the snapshot of truth). MFCentral rows are preserved.
-      if (hasFolio && source !== 'mfcentral') {
-        db.prepare(`DELETE FROM mf_holdings WHERE source IN ('groww','groww-statement') OR source IS NULL`).run()
-      } else if (!hasFolio) {
-        db.prepare(`DELETE FROM mf_holdings WHERE folio_no IS NULL`).run()
+      const grow = db.prepare(`SELECT id, folio_no, fund_name FROM mf_holdings WHERE source IN ('groww','groww-statement')`).all()
+      if (req.crypto) req.crypto.decryptRows(grow, ['fund_name'])
+
+      if (Array.isArray(in_file) && source === 'groww') {
+        const keep = new Set([...in_file, ...holdings].map(h => keyOf(folioOf(h), h?.fund_name)))
+        const del = db.prepare('DELETE FROM mf_holdings WHERE id = ?')
+        for (const g of grow) if (!keep.has(keyOf(g.folio_no, g.fund_name))) { del.run(g.id); removed++ }
       }
+      // Earlier Groww rows without a folio, by name — the only rows a folio-less fund can update.
+      const byName = new Map(grow.filter(g => !g.folio_no).map(g => [nameKey(g.fund_name), g.id]))
 
       for (const h of holdings) {
-        const units = parseFloat(h.units)
-        const inv   = parseFloat(h.invested_amt)
-        if (!h.fund_name || isNaN(units) || units < 0) continue
+        const units = parseFloat(h?.units)
+        const inv   = parseFloat(h?.invested_amt)
+        const name  = typeof h?.fund_name === 'string' ? h.fund_name.trim().slice(0, 300) : ''
+        if (!name || isNaN(units) || units < 0) continue
+        const folio = folioOf(h)
         const row = {
-          folio_no:      h.folio_no ? String(h.folio_no).trim() : null,
-          fund_name:     req.crypto.encrypt(h.fund_name.trim()),
-          amc:           h.amc != null ? req.crypto.encrypt(h.amc) : null,
+          folio_no:      folio,
+          fund_name:     req.crypto.encrypt(name),
+          amc:           h.amc != null ? req.crypto.encrypt(String(h.amc).slice(0, 200)) : null,
           units,
           nav:           parseFloat(h.nav) || null,
           invested_amt:  isNaN(inv) ? null : inv,
           current_value: parseFloat(h.current_value) || null,
           xirr:          parseFloat(h.xirr) || null,
-          source:        h.folio_no ? (source === 'groww' ? 'groww-statement' : source) : source,
+          source:        folio ? (source === 'groww' ? 'groww-statement' : source) : source,
         }
-        if (row.folio_no) {
+        if (folio) {
           try { upsertByFolio.run(row) }
           catch { insertPlain.run(row) }   // folio_no not yet UNIQUE — graceful fallback
+        } else if (byName.has(nameKey(name))) {
+          updateById.run({ ...row, id: byName.get(nameKey(name)) })
         } else {
-          insertPlain.run(row)
+          byName.set(nameKey(name), insertPlain.run(row).lastInsertRowid)
         }
         count++
       }
     })()
-    res.json({ ok: true, count })
+    res.json({ ok: true, count, removed })
   })
 
   /**

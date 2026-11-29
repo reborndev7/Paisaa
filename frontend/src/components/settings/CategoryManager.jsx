@@ -7,7 +7,7 @@ import { refreshVocabulary } from '../../hooks/useVocabulary.js'
 
 const ALL_EMOJIS = [
   // Food & Dining
-  '🍔', '🍕', '🍱', '☕', '🍷', '🧃', '🍜', '🥗', '🍣', '🧁',
+  '🍔', '🍕', '🍱', '☕', '🍷', '🧃', '🍜', '🥗', '🍣', '🧁', '🚬',
   // Groceries & Home
   '🛒', '🏠', '🧹', '🔑', '🪴', '💡', '🚪', '🪥', '🧺', '🛋️',
   // Transport

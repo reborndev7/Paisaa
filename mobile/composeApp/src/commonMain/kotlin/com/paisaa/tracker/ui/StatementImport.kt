@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import com.paisaa.tracker.data.Api
 import com.paisaa.tracker.data.DataVersion
 import com.paisaa.tracker.data.INCOME_ACCOUNTS
+import com.paisaa.tracker.data.LedgerRow
 import com.paisaa.tracker.data.Vocab
 import com.paisaa.tracker.data.fmtDate
 import com.paisaa.tracker.data.fmtINR
@@ -46,7 +47,10 @@ private data class StmtRow(
     @SerialName("payment_mode") val paymentMode: String? = null, @SerialName("card_sure") val cardSure: Boolean = true,
     @Transient val keep: Boolean = true,
     @Transient val amt: String = "",                      // amount as typed while editing
+    @Transient val saved: Boolean = false,                // booked on its own via the expense form (investments)
 ) {
+    // Investments go into a holding, which only the full expense form knows how to pick.
+    val isInvest get() = direction == "debit" && category.orEmpty().trim().lowercase().startsWith("invest")
     val amountOk get() = (amt.toDoubleOrNull() ?: 0.0) > 0
     val complete get() = date.isNotBlank() && description.isNotBlank() && amountOk && !category.isNullOrBlank()
 }
@@ -86,6 +90,7 @@ fun StatementImportCard() {
     var added by remember { mutableStateOf<Int?>(null) }
     var format by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<Int?>(null) }
+    var investRow by remember { mutableStateOf<Int?>(null) }
 
     val spendMode = mode ?: modes.firstOrNull() ?: ""
     val moneyIn = account ?: if (isCard) spendMode else INCOME_ACCOUNTS.first()
@@ -135,7 +140,7 @@ fun StatementImportCard() {
                 val open = editing == i
                 if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(p.border.copy(alpha = 0.6f)))
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
-                    Checkbox(r.keep, { k -> put(r.copy(keep = k)) })
+                    Checkbox(r.keep, { k -> put(r.copy(keep = k)) }, enabled = !r.saved)
                     Column(Modifier.weight(1f)) {
                         Row(Modifier.fillMaxWidth().clickable { editing = if (open) null else i }.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(r.description.ifBlank { "No description" }, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold,
@@ -172,9 +177,9 @@ fun StatementImportCard() {
                         }
                         SelectInput("Category", r.category ?: "", if (r.direction == "debit") expenseCats else incomeCats,
                             { c -> put(r.copy(category = c)) }, display = { it.ifBlank { "Pick a category" } })
-                        // Same as the app's expense form: picking the holding lives on the website.
-                        if (r.direction == "debit" && r.category.orEmpty().trim().lowercase().startsWith("invest"))
-                            Text("Assign the holding on the website", fontSize = 11.5.sp, color = p.warning, fontWeight = FontWeight.SemiBold)
+                        if (r.saved) Text("Added to your ledger and holdings", fontSize = 11.5.sp, color = p.success, fontWeight = FontWeight.SemiBold)
+                        if (r.isInvest && r.keep) Text("Where did it go? →", fontSize = 12.sp, color = p.accent, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable { investRow = i }.padding(vertical = 6.dp))
                     }
                 }
             }
@@ -183,11 +188,13 @@ fun StatementImportCard() {
             if (missing) Text("Every ticked row needs a date, description, amount above zero and a category", fontSize = 12.sp, color = p.warning, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GlassButton("Start over", { rows = null; error = null }, Modifier.weight(1f), tone = Tone.Plain, enabled = !busy)
+                GlassButton("Start over", { rows = null; error = null; investRow = null }, Modifier.weight(1f), tone = Tone.Plain, enabled = !busy)
                 GlassButton(if (busy) "Adding…" else "Add ${kept.size}", {
                     val firstBad = list.indexOfFirst { it.keep && !it.complete }
                     // Open the first row that blocks the save instead of a button that does nothing.
                     if (firstBad >= 0) { editing = firstBad; error = "Fix \"${list[firstBad].description.ifBlank { "row ${firstBad + 1}" }}\" first: it needs a date, description, amount and category"; return@GlassButton }
+                    val inv = kept.count { it.isInvest }
+                    if (inv > 0) { error = "$inv investment${if (inv == 1) " still needs" else "s still need"} a holding: use \"Where did it go?\" on ${if (inv == 1) "that row" else "those rows"}."; return@GlassButton }
                     busy = true; error = null
                     scope.launch {
                         try {
@@ -202,4 +209,12 @@ fun StatementImportCard() {
         error?.let { Text(it, fontSize = 12.5.sp, color = p.danger, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp)) }
         added?.let { Text("Added $it transaction${if (it == 1) "" else "s"} to your ledger.", fontSize = 13.sp, color = p.success, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp)) }
     }
+    // A new entry (no id) pre-filled from the row; it books the holding via POST /expenses, then leaves the batch.
+    investRow?.let { i -> rows?.getOrNull(i)?.let { r ->
+        androidx.compose.runtime.key(i) {
+            ExpenseSheet(LedgerRow(date = r.date, description = r.description.trim(), amount = r.amt.toDoubleOrNull() ?: 0.0, category = r.category,
+                paymentMode = r.paymentMode ?: spendMode),
+                onSaved = { rows = rows?.toMutableList()?.also { it[i] = it[i].copy(keep = false, saved = true) } }) { investRow = null }
+        }
+    } }
 }
