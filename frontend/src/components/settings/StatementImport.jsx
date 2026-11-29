@@ -1,12 +1,10 @@
 import { useMemo, useRef, useState } from 'react'
 import { api, post } from '../../api/client.js'
-import { fmtINR } from '../../utils/formatters.js'
 import { ACCOUNTS } from '../../utils/constants.js'
 import { useVocabulary } from '../../hooks/useVocabulary.js'
 import { Card, CardTitle, PSelect, PInput, FormField, Btn, SubTabs } from '../ui.jsx'
 import { CoinSpinner } from '../icons.jsx'
 
-const shortDate = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' })
 
 /**
  * Bank or card statement -> transactions. Upload a PDF/Excel/CSV, the AI pulls out the rows, you tick what to keep.
@@ -55,19 +53,28 @@ export function StatementImport() {
   }
 
   const kept = (rows ?? []).filter(r => r.keep)
-  const missingCat = kept.some(r => !r.category)
+  // Every field is pre-filled from the statement but editable; a ticked row needs all of them to be valid.
+  const incomplete = kept.some(r => !r.date || !String(r.description).trim() || !(+r.amount > 0) || !r.category)
   const save = async () => {
     setBusy(true); setError(null)
     try {
       const d = await post('/statements/commit', {
         spend_mode: mode, income_account: account,
-        rows: kept.map(({ date, description, amount, direction, category, payment_mode }) => ({ date, description, amount, direction, category, payment_mode })),
+        rows: kept.map(({ date, description, amount, direction, category, payment_mode }) => ({
+          date, description: String(description).trim(), amount: +amount, direction, category,
+          payment_mode: direction === 'debit' ? (payment_mode || null) : null,
+        })),
       })
       setDone(d.added); setRows(null); setFile(null); setPassword('')
       if (fileRef.current) fileRef.current.value = ''
     } catch (e) { setError(e.message) } finally { setBusy(false) }
   }
   const update = (id, patch) => setRows(rs => rs.map(r => (r.id === id ? { ...r, ...patch } : r)))
+  // Flipping spend <-> money in swaps the category list, so a category from the other list is dropped.
+  const setDirection = (r, direction) => update(r.id, {
+    direction, category: (direction === 'debit' ? categories : incomeCategories).includes(r.category) ? r.category : null,
+  })
+  const cell = { padding: '6px 6px', verticalAlign: 'top' }
 
   return (
     <Card>
@@ -104,42 +111,53 @@ export function StatementImport() {
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ fontSize: 13, color: 'var(--text-2)' }}>
-            Found {rows.length} transaction{rows.length === 1 ? '' : 's'}{format && format !== 'AI' ? ` (read as ${format})` : ''}. Untick anything you don't want; possible duplicates start unticked.
+            Found {rows.length} transaction{rows.length === 1 ? '' : 's'}{format && format !== 'AI' ? ` (read as ${format})` : ''}. Check and edit any field, untick anything you don't want; possible duplicates start unticked.
           </div>
           <div style={{ overflowX: 'auto', border: '1px solid var(--border)', borderRadius: 14 }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 640 }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 980 }}>
               <thead>
                 <tr style={{ background: 'var(--surface-2)', color: 'var(--text-2)', textAlign: 'left' }}>
                   <th style={{ padding: '8px 10px', width: 32 }}>
                     <input type="checkbox" checked={rows.length > 0 && rows.every(r => r.keep)} onChange={e => setRows(rs => rs.map(r => ({ ...r, keep: e.target.checked })))} aria-label="Tick all" />
                   </th>
                   <th style={{ padding: '8px 6px' }}>Date</th><th style={{ padding: '8px 6px' }}>Description</th>
-                  <th style={{ padding: '8px 6px' }}>Category</th><th style={{ padding: '8px 10px', textAlign: 'right' }}>Amount</th>
+                  <th style={{ padding: '8px 6px' }}>Type</th><th style={{ padding: '8px 6px' }}>Category</th>
+                  <th style={{ padding: '8px 6px' }}>Paid with</th><th style={{ padding: '8px 10px', textAlign: 'right' }}>Amount</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map(r => (
                   <tr key={r.id} style={{ borderTop: '1px solid var(--border)', opacity: r.keep ? 1 : 0.55 }}>
-                    <td style={{ padding: '8px 10px' }}><input type="checkbox" checked={r.keep} onChange={e => update(r.id, { keep: e.target.checked })} aria-label={`Keep ${r.description}`} /></td>
-                    <td style={{ padding: '8px 6px', whiteSpace: 'nowrap', color: 'var(--text-2)' }}>{shortDate(r.date)}</td>
-                    <td style={{ padding: '8px 6px' }}>
-                      <div style={{ color: 'var(--text)', fontWeight: 600 }}>{r.description}</div>
-                      {r.duplicate && <div style={{ fontSize: 11, color: 'var(--warning)', fontWeight: 600 }}>Looks like it's already in your ledger</div>}
-                      {r.payment_mode && (
-                        <select value={r.payment_mode} onChange={e => update(r.id, { payment_mode: e.target.value })} aria-label="Card"
-                          style={{ marginTop: 3, fontSize: 11, fontWeight: 600, color: r.card_sure === false ? 'var(--warning)' : 'var(--text-2)', background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, padding: '1px 4px' }}>
-                          {paymentModes.map(m => <option key={m} value={m}>{m}{r.card_sure === false && m === r.payment_mode ? ' (card unsure)' : ''}</option>)}
-                        </select>
-                      )}
-                      {r.offset && <div style={{ fontSize: 11, color: 'var(--text-3)', fontWeight: 600 }}>Cancelled out by a matching credit</div>}
-                      {isCard && r.card_payment && <div style={{ fontSize: 11, color: 'var(--text-3)', fontWeight: 600 }}>Card payment: usually logged from the bank side already</div>}
+                    <td style={{ padding: '14px 10px', verticalAlign: 'top' }}><input type="checkbox" checked={r.keep} onChange={e => update(r.id, { keep: e.target.checked })} aria-label={`Keep ${r.description}`} /></td>
+                    <td style={{ ...cell, width: 150 }}>
+                      <PInput type="date" value={r.date} onChange={e => update(r.id, { date: e.target.value })} style={{ padding: '7px 9px', fontSize: 13 }} />
                     </td>
-                    <td style={{ padding: '6px 6px', minWidth: 150 }}>
+                    <td style={{ ...cell, minWidth: 220 }}>
+                      <PInput value={r.description} onChange={e => update(r.id, { description: e.target.value })} placeholder="What was it?" style={{ padding: '7px 9px', fontSize: 13, fontWeight: 600 }} />
+                      {r.duplicate && <div style={{ marginTop: 3, fontSize: 11, color: 'var(--warning)', fontWeight: 600 }}>Looks like it's already in your ledger</div>}
+                      {r.offset && <div style={{ marginTop: 3, fontSize: 11, color: 'var(--text-3)', fontWeight: 600 }}>Cancelled out by a matching credit</div>}
+                      {isCard && r.card_payment && <div style={{ marginTop: 3, fontSize: 11, color: 'var(--text-3)', fontWeight: 600 }}>Card payment: usually logged from the bank side already</div>}
+                    </td>
+                    <td style={{ ...cell, minWidth: 140 }}>
+                      <PSelect value={r.direction} onChange={e => setDirection(r, e.target.value)}
+                        options={[{ value: 'debit', label: 'Spend' }, { value: 'credit', label: 'Money in' }]} />
+                    </td>
+                    <td style={{ ...cell, minWidth: 150 }}>
                       <PSelect value={r.category ?? ''} onChange={e => update(r.id, { category: e.target.value || null })}
                         options={[{ value: '', label: 'Pick…' }, ...(r.direction === 'debit' ? categories : incomeCategories).map(c => ({ value: c, label: c }))]} />
                     </td>
-                    <td className="mono" style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap', color: r.direction === 'credit' ? 'var(--success)' : 'var(--text)' }}>
-                      {r.direction === 'credit' ? '+' : '−'}{fmtINR(r.amount)}
+                    <td style={{ ...cell, minWidth: 150 }}>
+                      {r.direction === 'debit' ? (
+                        <>
+                          <PSelect value={r.payment_mode || mode} onChange={e => update(r.id, { payment_mode: e.target.value, card_sure: true })}
+                            options={paymentModes.map(m => ({ value: m, label: m }))} />
+                          {r.card_sure === false && <div style={{ marginTop: 3, fontSize: 11, color: 'var(--warning)', fontWeight: 600 }}>Card unsure, check</div>}
+                        </>
+                      ) : <div style={{ padding: '8px 2px', fontSize: 12.5, color: 'var(--text-2)' }}>{account}</div>}
+                    </td>
+                    <td style={{ ...cell, width: 130, paddingRight: 10 }}>
+                      <PInput value={r.amount} onChange={e => /^\d*\.?\d{0,2}$/.test(e.target.value) && update(r.id, { amount: e.target.value })}
+                        style={{ padding: '7px 9px', fontSize: 13, fontWeight: 700, textAlign: 'right', fontFamily: "'JetBrains Mono', monospace", color: r.direction === 'credit' ? 'var(--success)' : 'var(--text)' }} />
                     </td>
                   </tr>
                 ))}
@@ -147,9 +165,9 @@ export function StatementImport() {
             </table>
           </div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-            <Btn onClick={save} disabled={busy || kept.length === 0 || missingCat}>{busy ? 'Adding…' : `Add ${kept.length} transaction${kept.length === 1 ? '' : 's'}`}</Btn>
+            <Btn onClick={save} disabled={busy || kept.length === 0 || incomplete}>{busy ? 'Adding…' : `Add ${kept.length} transaction${kept.length === 1 ? '' : 's'}`}</Btn>
             <Btn variant="ghost" onClick={() => { setRows(null); setError(null) }} disabled={busy}>Start over</Btn>
-            {missingCat && <span style={{ fontSize: 12, color: 'var(--warning)', fontWeight: 600 }}>Pick a category for every ticked row</span>}
+            {incomplete && <span style={{ fontSize: 12, color: 'var(--warning)', fontWeight: 600 }}>Every ticked row needs a date, description, amount above zero and a category</span>}
           </div>
         </div>
       )}
