@@ -194,6 +194,23 @@ export function requireAuth(req, res, next) {
   next()
 }
 
+/**
+ * Admins = verified emails listed in ADMIN_EMAILS (comma-separated). Unset = nobody is admin.
+ * Checked against master.db on every call, so removing an email takes effect immediately.
+ */
+export function isAdmin(userId) {
+  const allow = (process.env.ADMIN_EMAILS ?? '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
+  if (!allow.length || !userId) return false
+  const u = getMasterDb().prepare('SELECT email, email_verified FROM users WHERE id = ?').get(userId)
+  return !!u && u.email_verified === 1 && allow.includes(u.email.toLowerCase())
+}
+
+/** After requireAuth. 404, not 403, so the admin API doesn't advertise itself. */
+export function requireAdmin(req, res, next) {
+  if (!isAdmin(req.user?.id)) return res.status(404).json({ error: 'Not found' })
+  next()
+}
+
 export function invalidateDekCache(userId) {
   _dekCache.delete(userId)
 }
