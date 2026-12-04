@@ -42,6 +42,8 @@ services:
       # Sign-up is open. Optional: ALLOWED_EMAILS (comma-separated) restricts it to a list; MAX_USERS caps accounts.
       - ALLOWED_EMAILS=${ALLOWED_EMAILS:-}
       - MAX_USERS=${MAX_USERS:-}
+      # Admin page + support decrypt (bff/routes/admin.js). Comma-separated verified emails; unset = no admin.
+      - ADMIN_EMAILS=${ADMIN_EMAILS:-}
       # Per-user guardrails (see bff/middleware/quotas.js)
       - AI_DAILY_LIMIT=${AI_DAILY_LIMIT:-60}
       - AI_PER_MIN=${AI_PER_MIN:-10}
