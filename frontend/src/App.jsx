@@ -19,11 +19,12 @@ const Trends      = lazy(() => import('./tabs/Trends.jsx'))
 const Settings    = lazy(() => import('./tabs/Settings.jsx'))
 const People      = lazy(() => import('./tabs/People.jsx'))
 const Recurring   = lazy(() => import('./tabs/Recurring.jsx'))
+const Admin       = lazy(() => import('./tabs/Admin.jsx'))
 
 const PAGE_COMPONENTS = {
   dashboard: Dashboard, transactions: Transactions,
   investments: Investments, wealth: Wealth, trends: Trends, settings: Settings,
-  people: People, recurring: Recurring,
+  people: People, recurring: Recurring, admin: Admin,
 }
 
 function PageFallback() {
@@ -54,7 +55,7 @@ export default function App() {
   const bp = useBreakpoint()
   const { user, status, logout } = useAuth()
   useTheme()  // activate saved/OS theme app-wide (login + all screens)
-  const ActivePage = PAGE_COMPONENTS[page] ?? Dashboard
+  const ActivePage = (page === 'admin' && !user?.is_admin) ? Dashboard : (PAGE_COMPONENTS[page] ?? Dashboard)
   const mainRef = useRef(null)
 
   // The <main> scroll region persists across tab switches — reset it to the top

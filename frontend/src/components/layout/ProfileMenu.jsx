@@ -53,7 +53,7 @@ export function ProfileMenuButton({ user, page, setPage, onLogout, size = 40, pl
     }
   }, [open])
   const toggle = () => { setRect(ref.current?.getBoundingClientRect() ?? null); setOpen(o => !o) }
-  const active = MENU_PAGES.some(m => m.id === page)
+  const active = page === 'admin' || MENU_PAGES.some(m => m.id === page)
   const go = (id) => { setOpen(false); setPage?.(id) }
 
   return (
@@ -71,7 +71,7 @@ export function ProfileMenuButton({ user, page, setPage, onLogout, size = 40, pl
           ...(align === 'right' ? { right: window.innerWidth - rect.right } : { left: rect.left }),
           ...(place === 'above' ? { bottom: window.innerHeight - rect.top + 10 } : { top: rect.bottom + 10 }),
         }}>
-          {MENU_PAGES.map(m => (
+          {[...MENU_PAGES, ...(user?.is_admin ? [{ id: 'admin', label: 'Admin', icon: 'tile_settings' }] : [])].map(m => (
             <button key={m.id} role="menuitem" type="button" onClick={() => go(m.id)}
               style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', padding: '9px 12px', borderRadius: 12, border: 'none', cursor: 'pointer',
                 background: page === m.id ? 'var(--accent-light)' : 'transparent', color: 'var(--text)', fontSize: 14.5, fontWeight: page === m.id ? 700 : 500, textAlign: 'left' }}

@@ -43,3 +43,14 @@ CREATE TABLE IF NOT EXISTS app_logins (
   user_id       TEXT REFERENCES users(id) ON DELETE CASCADE,
   created_at    TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- Every time an admin decrypts a user's data for support. Append-only: no API deletes rows.
+CREATE TABLE IF NOT EXISTS admin_access_log (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  admin_id       TEXT NOT NULL,
+  target_user_id TEXT NOT NULL,
+  reason         TEXT NOT NULL,
+  ip_hash        TEXT,
+  created_at     TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_admin_log_target ON admin_access_log(target_user_id);

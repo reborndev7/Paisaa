@@ -13,7 +13,7 @@ import cron    from 'node-cron'
 import { getMasterDb }                              from './db/master.js'
 import { helmetConfig, apiLimiter, sanitizeBody }   from './middleware/security.js'
 import { errorHandler }                             from './middleware/errorHandler.js'
-import { requireAuth, purgeExpiredSessions, authDisabled } from './middleware/auth.js'
+import { requireAuth, requireAdmin, purgeExpiredSessions, authDisabled } from './middleware/auth.js'
 import { storageGuard, purgeAiUsage } from './middleware/quotas.js'
 import { appReleaseRouter } from './routes/appRelease.js'
 import { alertsIngestRouter, registerAlerts } from './routes/alerts.js'
@@ -31,6 +31,7 @@ import { statementsRouter }                         from './routes/statements.js
 import { selfTransfersRouter }                      from './routes/selfTransfers.js'
 import { splitsRouter }                             from './routes/splits.js'
 import { wealthRouter } from './routes/wealth.js'
+import { adminRouter } from './routes/admin.js'
 
 const logger = pino({ transport: { target: 'pino-pretty' } })
 
@@ -76,6 +77,9 @@ app.get('/api/health', (_req, res) => res.json({ ok: true, ts: new Date().toISOS
 app.use('/api/auth', authRouter())
 app.use('/api/alerts', alertsIngestRouter())   // Gmail Apps Script, token auth
 app.use('/api/app', appReleaseRouter())         // Android update feed + APK; upload needs RELEASE_TOKEN
+
+// ── Admin (ADMIN_EMAILS only) ───────────────────────────────────────────────
+app.use('/api/admin', requireAuth, requireAdmin, adminRouter())
 
 // ── Authenticated routes ────────────────────────────────────────────────────
 const userArea = express.Router()

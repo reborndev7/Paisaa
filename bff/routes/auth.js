@@ -19,7 +19,7 @@ import { getMasterDb } from '../db/master.js'
 import { getUserDb } from '../db/userDb.js'
 import {
   createSession, setSessionCookie, clearSessionCookie,
-  readSessionId, destroySession, requireAuth, invalidateDekCache, sessionUserId, readCookie,
+  readSessionId, destroySession, requireAuth, invalidateDekCache, sessionUserId, readCookie, isAdmin,
 } from '../middleware/auth.js'
 import { strictLimiter } from '../middleware/security.js'
 import { generateDek, wrapDek } from '../services/crypto.js'
@@ -229,6 +229,7 @@ export function authRouter() {
       email: req.user.email,
       name: req.user.name,
       picture_url: req.user.picture_url,
+      is_admin: isAdmin(req.user.id),
     })
   })
 
