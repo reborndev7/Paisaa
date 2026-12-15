@@ -26,18 +26,23 @@ def _tag(backend: str, model: str) -> str:
     return f"[LLM] using {backend} · {model}"
 
 
+BUSY = "The assistant couldn't answer just now. Please try again in a minute."
+
+
 async def complete(
     messages: list[dict],
     thinking: bool = False,
     max_tokens: int = 1024,
 ) -> str:
     if grok_client.is_available():
-        try:
-            log.info(_tag("Grok (xAI)", grok_client.GROK_MODEL))
-            return await grok_client.complete(messages, max_tokens=max_tokens)
-        except (httpx.HTTPStatusError, httpx.HTTPError, Exception) as e:
-            log.warning(f"[LLM] Grok failed ({e}), falling back to Ollama")
-
+        for attempt in (1, 2):  # one retry: most Grok failures are transient (rate limit, network blip)
+            try:
+                log.info(_tag("Grok (xAI)", grok_client.GROK_MODEL))
+                return await grok_client.complete(messages, max_tokens=max_tokens)
+            except Exception as e:
+                log.warning(f"[LLM] Grok failed (attempt {attempt}): {type(e).__name__}: {e}")
+    if not ollama_client.is_available():
+        raise RuntimeError(BUSY)
     log.info(_tag("Ollama", ollama_client.MODEL))
     return await ollama_client.complete(messages, thinking=thinking, max_tokens=max_tokens)
 
@@ -48,14 +53,21 @@ async def stream(
     max_tokens: int | None = None,
 ) -> AsyncGenerator[str, None]:
     if grok_client.is_available():
-        try:
-            log.info(_tag("Grok (xAI)", grok_client.GROK_MODEL))
-            async for chunk in grok_client.stream(messages, max_tokens=max_tokens or 1024):
-                yield chunk
-            return
-        except (httpx.HTTPStatusError, httpx.HTTPError, Exception) as e:
-            log.warning(f"[LLM] Grok stream failed ({e}), falling back to Ollama")
-
+        for attempt in (1, 2):
+            sent = False
+            try:
+                log.info(_tag("Grok (xAI)", grok_client.GROK_MODEL))
+                async for chunk in grok_client.stream(messages, max_tokens=max_tokens or 1024):
+                    sent = True
+                    yield chunk
+                return
+            except Exception as e:
+                log.warning(f"[LLM] Grok stream failed (attempt {attempt}): {type(e).__name__}: {e}")
+                if sent:  # part of an answer is already on screen; don't append a second one
+                    return
+    if not ollama_client.is_available():
+        yield BUSY
+        return
     log.info(_tag("Ollama", ollama_client.MODEL))
     async for chunk in ollama_client.stream(messages, thinking=thinking, max_tokens=max_tokens):
         yield chunk

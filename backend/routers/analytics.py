@@ -3,7 +3,7 @@ import pandas as pd
 from datetime import date
 from fastapi import APIRouter
 from models.prompts import ANOMALY
-from services import ollama_client
+from services import llm
 
 router = APIRouter(prefix='/analytics', tags=['analytics'])
 
@@ -72,7 +72,10 @@ async def detect_anomalies(body: dict):
     if anomalies:
         prompt   = ANOMALY.format(today=str(date.today()), anomalies_json=json.dumps(anomalies[:10]))
         messages = [{'role': 'user', 'content': prompt}]
-        narration = await ollama_client.complete(messages, thinking=True)
+        try:
+            narration = await llm.complete(messages, thinking=True)
+        except Exception:
+            narration = _fallback_spend_insights(df)
     else:
         narration = _fallback_spend_insights(df)
 

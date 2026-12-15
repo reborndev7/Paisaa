@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -90,6 +91,7 @@ internal fun stripThink(s: String): String {
 private val SUGGESTIONS = listOf("Where did my money go this month?", "Am I saving enough?", "Biggest spends last week?", "How are my investments doing?")
 
 /** "paisaa bolega" — the MemeBotWidget chat, streaming from /api/ai/chat (SSE) with the user's real data as context. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun ChatScreen(contentPadding: PaddingValues) {
     val messages = remember { mutableStateListOf(Msg(false, "Ask me anything about your money. I'll dig into your actual transactions and give you a real answer.")) }
@@ -140,7 +142,9 @@ fun ChatScreen(contentPadding: PaddingValues) {
         }
     }
 
-    Column(Modifier.fillMaxSize().imePadding()) {
+    // The input row already sits above the bottom nav (contentPadding). Consume that first so the
+    // keyboard adds only what it covers beyond it; stacking both left a big gap and a squeezed list.
+    Column(Modifier.fillMaxSize().consumeWindowInsets(contentPadding).imePadding()) {
         Box(Modifier.padding(horizontal = Dim.gutter)) { ScreenTitle("Paisaa bolega") }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(horizontal = Dim.gutter, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
