@@ -4,6 +4,7 @@
  * Parses the user's query for: date range, category intent, and query type.
  * Returns a structured context string the LLM can reason over directly.
  */
+import { cardStatus } from './cards.js'
 
 // ---------------------------------------------------------------------------
 // Category synonym map — maps natural-language keywords to the substrings the
@@ -311,6 +312,17 @@ ${splitLines.length ? '--- SPLITS ---\n' + splitLines.join('\n') : ''}
 }
 
 /** Budgets vs this month, recurring payments, wealth goal and net-worth history. */
+export function buildCardsContext(db, crypto) {
+  const { cards } = cardStatus(db, crypto)
+  if (!cards.length) return ''
+  const total = cards.reduce((a, c) => a + c.outstanding, 0)
+  return `
+=== CREDIT CARD DUES (live; billed = last statement minus payments since, unbilled = spends since) ===
+${cards.map(c => `  ${c.label}: outstanding ${inr(c.outstanding)} | billed due ${inr(c.billed_due)} by ${c.due_date} (${c.status.replace('_', ' ')}) | unbilled ${inr(c.unbilled)} | last statement ${c.last_statement_date} for ${inr(c.statement_amount)}, paid since ${inr(c.paid_since_statement)}`).join('\n')}
+  Total outstanding across cards: ${inr(total)}
+`
+}
+
 export function buildPlanningContext(db, crypto) {
   const m = thisMonth()
   const out = []
@@ -390,7 +402,6 @@ export function buildChatContext(db, message, { crypto } = {}) {
              month_key
       FROM expenses
       WHERE category IN (${placeholders}) ${dateFilter}
-        AND is_credit = 0
       GROUP BY category, month_key
       ORDER BY month_key ASC, total DESC
     `).all(...catIntent.categories, ...dateParams)
@@ -404,7 +415,6 @@ export function buildChatContext(db, message, { crypto } = {}) {
              month_key
       FROM expenses
       WHERE 1=1 ${dateFilter} ${excludeFilter}
-        AND is_credit = 0
       GROUP BY category, month_key
       ORDER BY month_key ASC, total DESC
     `).all(...dateParams, ...excludeParams)
@@ -420,7 +430,6 @@ export function buildChatContext(db, message, { crypto } = {}) {
              COUNT(*) as txn_count
       FROM expenses
       WHERE category IN (${placeholders}) ${dateFilter}
-        AND is_credit = 0
       GROUP BY month_key
       ORDER BY month_key ASC
     `).all(...catIntent.categories, ...dateParams)
@@ -431,7 +440,6 @@ export function buildChatContext(db, message, { crypto } = {}) {
              COUNT(*) as txn_count
       FROM expenses
       WHERE 1=1 ${dateFilter} ${excludeFilter}
-        AND is_credit = 0
       GROUP BY month_key
       ORDER BY month_key ASC
     `).all(...dateParams, ...excludeParams)
@@ -448,7 +456,6 @@ export function buildChatContext(db, message, { crypto } = {}) {
       SELECT date, amount, description, category, month_key
       FROM expenses
       WHERE category IN (${placeholders}) ${dateFilter}
-        AND is_credit = 0
       ORDER BY amount DESC
       LIMIT 5
     `).all(...catIntent.categories, ...dateParams)
@@ -457,7 +464,6 @@ export function buildChatContext(db, message, { crypto } = {}) {
       SELECT date, amount, description, category, month_key
       FROM expenses
       WHERE 1=1 ${dateFilter} ${excludeFilter}
-        AND is_credit = 0
       ORDER BY amount DESC
       LIMIT 5
     `).all(...dateParams, ...excludeParams)
@@ -490,7 +496,7 @@ export function buildChatContext(db, message, { crypto } = {}) {
                  COUNT(*) as txn_count
           FROM expenses
           WHERE category IN (${catIntent.categories.map(() => '?').join(',')}) ${dateFilter}
-            AND is_credit = 0 AND date IS NOT NULL
+            AND date IS NOT NULL
           GROUP BY dow ORDER BY dow
         `).all(...catIntent.categories, ...dateParams)
       : db.prepare(`
@@ -498,7 +504,7 @@ export function buildChatContext(db, message, { crypto } = {}) {
                  SUM(amount) as total,
                  COUNT(*) as txn_count
           FROM expenses
-          WHERE 1=1 ${dateFilter} ${excludeFilter} AND is_credit = 0 AND date IS NOT NULL
+          WHERE 1=1 ${dateFilter} ${excludeFilter} AND date IS NOT NULL
           GROUP BY dow ORDER BY dow
         `).all(...dateParams, ...excludeParams))
 
@@ -532,7 +538,6 @@ export function buildChatContext(db, message, { crypto } = {}) {
                COUNT(*) as txn_count
         FROM expenses
         WHERE 1=1 ${dateFilter} ${excludeFilter}
-          AND is_credit = 0
         GROUP BY category
         ORDER BY total DESC
         LIMIT 12
@@ -619,7 +624,7 @@ ${topTxnLines || '  (no data)'}
 ===========================================`
 
   // Each section is optional: one failing (old schema, bad row) never blocks the chat.
-  const extra = [buildTrendsContext, buildHoldingsContext, buildPeopleContext, buildPlanningContext].map(f => {
+  const extra = [buildTrendsContext, buildCardsContext, buildHoldingsContext, buildPeopleContext, buildPlanningContext].map(f => {
     try { return f(db, crypto) } catch (e) { console.error(`[chat] ${f.name}:`, e.message); return '' }
   }).join('')
 
