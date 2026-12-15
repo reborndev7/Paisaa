@@ -8,7 +8,7 @@ import logging
 import os
 import asyncio
 import re as _re
-from services import ollama_client, llm as llm_client, memes, grok_client, statements
+from services import ollama_client, llm as llm_client, memes, openai_client, statements
 
 log = logging.getLogger(__name__)
 # Optional separate model for memes: any OpenAI-compatible endpoint (defaults to the main LLM's).
@@ -43,7 +43,7 @@ async def chat(req: ChatRequest):
     ]
 
     async def event_stream():
-        async for chunk in llm_client.stream(messages, thinking=False):
+        async for chunk in llm_client.stream(messages, thinking=True, max_tokens=4096):
             yield f'data: {json.dumps({"content": chunk})}\n\n'
         yield 'data: [DONE]\n\n'
 
@@ -73,7 +73,7 @@ async def roast(body: dict):
     if MEME_MODEL or MEME_API_KEY:
         # A separate (funnier) model for memes; any failure falls back to the main LLM.
         try:
-            content = await grok_client.complete(messages, max_tokens=2000, model=MEME_MODEL or None,
+            content = await openai_client.complete(messages, max_tokens=2000, model=MEME_MODEL or None,
                                                  base=MEME_BASE_URL or None, key=MEME_API_KEY or None)
         except Exception as e:
             log.warning(f'meme model failed ({e}), using the main LLM')
