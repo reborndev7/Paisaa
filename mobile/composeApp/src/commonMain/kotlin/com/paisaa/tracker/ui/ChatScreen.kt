@@ -111,7 +111,7 @@ fun ChatScreen(contentPadding: PaddingValues) {
                 Api.client.preparePost("${Api.BASE}/ai/chat") {
                     Api.token?.let { bearerAuth(it) }
                     contentType(ContentType.Application.Json)
-                    setBody(JsonObject(mapOf("message" to JsonPrimitive(q), "session_id" to JsonPrimitive(session), "month_key" to JsonPrimitive(monthKeyNow()))))
+                    setBody(JsonObject(mapOf("message" to JsonPrimitive(q), "session_id" to JsonPrimitive(session), "month_key" to JsonPrimitive(monthKeyNow()), "private" to JsonPrimitive(com.paisaa.tracker.data.Privacy.hidden))))
                 }.execute { resp ->
                     if (!resp.status.isSuccess()) {
                         // Show the server's reason (daily AI limit, rate limit) when it sends one.

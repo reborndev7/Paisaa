@@ -8,6 +8,10 @@ const internalHeaders = () => (
   process.env.INTERNAL_API_TOKEN ? { 'X-Internal-Token': process.env.INTERNAL_API_TOKEN } : {}
 )
 
+const PRIVATE_CONTEXT = 'PRIVACY MODE: the user has hidden their amounts, so none of their data was shared with you. ' +
+  'Do not state, guess or estimate any of their figures. Answer in general terms, and say that turning off ' +
+  '"hide amounts" (the eye icon) lets you answer from their own data.'
+
 export function aiRouter() {
   const r = Router()
 
@@ -53,7 +57,7 @@ export function aiRouter() {
   })
 
   r.post('/chat', strictLimiter, userAiLimiter, aiDailyQuota, async (req, res) => {
-    const { message, session_id, month_key } = req.body
+    const { message, session_id, month_key, private: hideAmounts } = req.body
     if (!message || !session_id) return res.status(400).json({ error: 'message and session_id required' })
 
     res.setHeader('Content-Type', 'text/event-stream')
@@ -64,7 +68,9 @@ export function aiRouter() {
 
     try {
       let contextBlock = 'No pre-queried data available.'
-      try {
+      // "Hide amounts" is on: the model gets none of the user's data, so it can't repeat it.
+      if (hideAmounts) contextBlock = PRIVATE_CONTEXT
+      else try {
         const ctx = buildChatContext(req.db, message, { crypto: req.crypto })
         contextBlock = ctx.contextBlock
       } catch (ctxErr) {
