@@ -306,7 +306,7 @@ private fun BanksCard() {
 }
 
 /**
- * Credit cards: name, which payment modes are this card, statement day and due day. Spends on a card's modes
+ * Credit cards: name, which payment modes are this card, billing cycle end day and due day. Spends on a card's modes
  * build its bill instead of leaving the bank; bill payments name the card in the expense sheet.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -347,7 +347,7 @@ private fun CardsCard() {
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SelectInput("Statement day", c.statementDay.toString(), days, { v -> update(i) { it.copy(statementDay = v.toInt()) } }, Modifier.weight(1f))
+                    SelectInput("Cycle ends on", c.statementDay.toString(), days, { v -> update(i) { it.copy(statementDay = v.toInt()) } }, Modifier.weight(1f))
                     SelectInput("Due day", c.dueDay.toString(), days, { v -> update(i) { it.copy(dueDay = v.toInt()) } }, Modifier.weight(1f))
                 }
             }

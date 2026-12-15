@@ -92,7 +92,7 @@ private fun CardPanel(c: CardDue) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(c.label, fontFamily = fonts.display, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.text)
-                Text("Statement ${ordinal(c.statementDay)} · due ${ordinal(c.dueDay)}", fontSize = 12.sp, color = p.text2)
+                Text("Cycle ends ${ordinal(c.statementDay)} · due ${ordinal(c.dueDay)}", fontSize = 12.sp, color = p.text2)
             }
         }
         Spacer(Modifier.height(12.dp))

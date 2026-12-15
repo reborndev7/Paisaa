@@ -9,8 +9,9 @@
  *
  * Per card, statement by statement (older history is ignored: combined "Credit Card Bills" payments and gaps in
  * logging made an all-time running balance unreliable):
- *   statement  = net spend in the last statement period [previous statement date, last statement date): a spend
- *                dated on the statement day itself posts after the cut and lands on the next statement
+ *   statement_day is the LAST day of the billing cycle (as the bank prints it, e.g. "19 Oct - 18 Nov" → 18).
+ *   statement  = net spend in [previous cycle end, last cycle end): a spend dated on the cycle's last day posts
+ *                after the cut and lands on the next bill
  *   billed due = statement - payments since the last statement date
  *   unbilled   = net spend since the last statement date (payments never reduce it)
  */
@@ -22,8 +23,6 @@ const daysIn = (y, m) => new Date(y, m, 0).getDate()               // m is 1-12
 const ymd = (y, m, d) => `${y}-${pad(m)}-${pad(Math.min(d, daysIn(y, m)))}`
 const shift = (y, m, by) => { const t = y * 12 + (m - 1) + by; return [Math.floor(t / 12), (t % 12) + 1] }
 const r2 = n => Math.round((n + Number.EPSILON) * 100) / 100
-const addDays = (d, n) => new Date(Date.parse(d) + n * 86_400_000).toISOString().slice(0, 10)
-const POSTING_LAG_DAYS = 3
 
 /** Cards from settings, cleaned. Entries without modes are ignored (legacy regex-only groups). */
 export function getCards(db) {
@@ -133,20 +132,14 @@ export function cardStatus(db, crypto, today = new Date().toISOString().slice(0,
   const out = cards.map(c => {
     const { last, prev, due, next } = cycleDates(today, c.statement_day, c.due_day)
     const ev = events[c.key].sort((a, b) => a.date.localeCompare(b.date))
-    let unbilled = 0, statement = 0, paidSince = 0, lateSpend = 0
-    const lagFrom = addDays(last, -POSTING_LAG_DAYS)
+    let unbilled = 0, statement = 0, paidSince = 0
     for (const e of ev) {
       if (e.kind === 'payment') { if (e.date >= last) paidSince -= e.amt; continue }
       if (e.date >= last) unbilled += e.amt
-      else if (e.date >= prev) { statement += e.amt; if (e.date >= lagFrom && e.kind === 'charge') lateSpend += e.amt }
+      else if (e.date >= prev) statement += e.amt
     }
     statement = Math.max(0, statement)
-    let billedDue = Math.max(0, statement - paidSince)
-    // Spends from the last few days before the statement date often post after it and land on the next
-    // statement. When the bill was paid and what's left is no more than those spends, they moved: show them as
-    // unbilled instead of an overdue balance.
-    // ponytail: fixed 3-day lag guess; a per-card "statement amount" field would make this exact.
-    if (paidSince > 0 && billedDue > 0 && billedDue <= lateSpend) { unbilled += billedDue; billedDue = 0 }
+    const billedDue = Math.max(0, statement - paidSince)
     // Unbilled is exactly the card's spend since the statement. Payments only settle the billed amount: a payment
     // bigger than the logged statement usually means spends missing from the log, not money paid ahead.
     unbilled = Math.max(0, unbilled)
