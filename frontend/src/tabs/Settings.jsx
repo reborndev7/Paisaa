@@ -294,7 +294,7 @@ function BankSettings() {
                 </div>
               </FormField>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
-                <FormField label="Statement day">
+                <FormField label="Billing cycle ends on">
                   <PSelect value={String(g.statement_day)} onChange={e => updateGroup(i, 'statement_day', e.target.value)} options={DAY_OPTIONS} />
                 </FormField>
                 <FormField label="Payment due day">

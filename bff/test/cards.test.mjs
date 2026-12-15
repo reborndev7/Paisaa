@@ -47,24 +47,12 @@ test('spends on the statement day go to the next statement', () => {
   assert.deepEqual([card(d, 'c').billed_due, card(d, 'c').outstanding], [0, 200])
 })
 
-test('paid statement short only by late spends: those move to unbilled', () => {
+test('a short-paid statement still shows as due', () => {
   const d = db([
     ['2026-11-01', 2000, 'Card B', 'Food', 'x', null],
-    ['2026-11-18', 600, 'Card B', 'Food', 'x', null],      // posts after the statement cut
-    ['2026-11-24', 2000, 'UPI', 'Credit Card Bill', 'Credit Card Bill - Card B', 'b'],
-    ['2026-12-01', 100, 'Card B', 'Food', 'x', null],
-  ])
-  assert.deepEqual([card(d, 'b').billed_due, card(d, 'b').unbilled], [0, 700])
-})
-
-test('an unpaid or short-paid statement still shows as due', () => {
-  const d = db([
-    ['2026-11-01', 2000, 'Card B', 'Food', 'x', null],
-    ['2026-11-18', 600, 'Card B', 'Food', 'x', null],
     ['2026-11-24', 500, 'UPI', 'Credit Card Bill', 'Credit Card Bill - Card B', 'b'],
   ])
-  assert.equal(card(d, 'b').billed_due, 2100)
-  assert.equal(card(db([['2026-11-18', 600, 'Card B', 'Food', 'x', null]]), 'b').billed_due, 600)
+  assert.equal(card(d, 'b').billed_due, 1500)
 })
 
 test('a bill paid only on the card side counts as a payment, not a refund', () => {

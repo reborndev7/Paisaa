@@ -84,7 +84,7 @@ function CardPanel({ c }) {
         <div style={{ flex: 1, minWidth: 180 }}>
           <div className="font-display" style={{ fontWeight: 800, fontSize: 20, letterSpacing: '-0.02em', color: 'var(--text)' }}>{c.label}</div>
           <div style={{ fontSize: 12, color: 'var(--text-2)', marginTop: 2 }}>
-            Statement on the {ordinal(c.statement_day)}, due on the {ordinal(c.due_day)} · {c.modes.join(', ')}
+            Cycle ends on the {ordinal(c.statement_day)}, due on the {ordinal(c.due_day)} · {c.modes.join(', ')}
           </div>
         </div>
         <div style={{ textAlign: 'right' }}>
