@@ -2,7 +2,9 @@ from __future__ import annotations
 import httpx, json, os, re
 from collections.abc import AsyncGenerator
 
-OLLAMA_BASE = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+# Unset means local dev default; set-but-empty (as in the AWS compose file) means "no Ollama".
+_RAW_BASE   = os.getenv("OLLAMA_BASE_URL")
+OLLAMA_BASE = "http://localhost:11434" if _RAW_BASE is None else _RAW_BASE.strip().rstrip("/")
 OLLAMA_URL  = f"{OLLAMA_BASE}/api/chat"
 MODEL       = os.getenv("OLLAMA_MODEL", "qwen3:14b")
 FALLBACKS   = [m.strip() for m in os.getenv("OLLAMA_FALLBACK_MODELS", "").split(",") if m.strip()]
@@ -16,6 +18,10 @@ if _SINGLE_FB and _SINGLE_FB not in FALLBACKS:
 # (280 for streaming, 80 for the roast) was small enough that any stray
 # reasoning ate the whole budget and the visible answer came back empty.
 NUM_PREDICT = int(os.getenv("OLLAMA_NUM_PREDICT", "1024"))
+
+
+def is_available() -> bool:
+    return OLLAMA_BASE.startswith(("http://", "https://"))
 
 
 def _model_family(model_name: str) -> str:
