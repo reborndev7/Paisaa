@@ -50,6 +50,9 @@ async def chat(req: ChatRequest):
     return StreamingResponse(event_stream(), media_type='text/event-stream')
 
 
+_WORD_AMOUNT = _re.compile(r'\b(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|grand|lakhs?|crores?)\b', _re.I)
+
+
 @router.post('/greetings')
 async def greetings(body: dict):
     """Five personal opening lines for the chat, from a short facts summary. Empty list on any failure."""
@@ -63,7 +66,8 @@ async def greetings(body: dict):
         log.warning(f'greetings failed: {e}')
         return {'lines': []}
     lines = [_re.sub(r'^\s*(?:[-*\u2022]|\d+[.)])\s*', '', l).strip().strip('"') for l in (out or '').splitlines()]
-    return {'lines': [l for l in lines if 20 <= len(l) <= 200][:5]}
+    # Models still spell amounts out ("seventy-seven grand") and round them wrongly; keep only lines with real figures.
+    return {'lines': [l for l in lines if 20 <= len(l) <= 200 and not _WORD_AMOUNT.search(l)][:5]}
 
 
 @router.get('/anomalies/{month_key}')

@@ -159,6 +159,29 @@ const GREETINGS = [
   "Month-end crisis or mid-month crisis? Either way, I've got the numbers.",
 ]
 
+// Shown while the answer loads: starts on a random line, moves to the next every 2.5s.
+const LOADING_LINES = [
+  "digging through your money…",
+  "asking your cards what happened…",
+  "reconciling your excuses…",
+  "auditing the damage…",
+  "counting the chai-sutta budget…",
+  "calculating regret, please wait…",
+]
+
+function LoadingLine() {
+  const [i, setI] = useState(() => Math.floor(Math.random() * LOADING_LINES.length))
+  useEffect(() => {
+    const t = setInterval(() => setI(n => (n + 1) % LOADING_LINES.length), 2500)
+    return () => clearInterval(t)
+  }, [])
+  return (
+    <span style={{ marginLeft: 6, fontSize: 12, color: 'var(--text-2)', fontWeight: 500 }}>
+      {LOADING_LINES[i]}
+    </span>
+  )
+}
+
 export function MemeBotWidget() {
   const bp = useBreakpoint()
   const { theme } = useTheme()
@@ -462,9 +485,7 @@ export function MemeBotWidget() {
                       animation: `paisaaBounce 1.3s ${i * 0.18}s infinite`,
                     }} />
                   ))}
-                  <span style={{ marginLeft: 6, fontSize: 12, color: 'var(--text-2)', fontWeight: 500 }}>
-                    digging through your money…
-                  </span>
+                  <LoadingLine />
                 </div>
               </div>
             )}

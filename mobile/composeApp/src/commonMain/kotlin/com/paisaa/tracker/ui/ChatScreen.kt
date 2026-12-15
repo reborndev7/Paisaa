@@ -72,6 +72,7 @@ import io.ktor.http.isSuccess
 import io.ktor.client.statement.bodyAsText
 import io.ktor.utils.io.readUTF8Line
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
@@ -104,6 +105,16 @@ private val GREETINGS = listOf(
     "I've got your spends, your SIPs and your excuses. Ask me anything.",
     "Month-end crisis or mid-month crisis? Either way, I've got the numbers.",
 )
+// Shown while the answer loads: starts on a random line, moves to the next every 2.5s.
+private val LOADING_LINES = listOf(
+    "digging through your money…",
+    "asking your cards what happened…",
+    "reconciling your excuses…",
+    "auditing the damage…",
+    "counting the chai-sutta budget…",
+    "calculating regret, please wait…",
+)
+
 private val SUGGESTIONS = listOf("Where did my money go this month?", "Am I saving enough?", "Biggest spends last week?", "How are my investments doing?")
 
 /** "paisaa bolega" — the MemeBotWidget chat, streaming from /api/ai/chat (SSE) with the user's real data as context. */
@@ -237,6 +248,10 @@ private fun TypingDots() {
             val lift = (kotlin.math.sin(y * 6.2832f).coerceAtLeast(0f)) * 6f
             Box(Modifier.offset(y = (-lift).dp).size(7.dp).clip(CircleShape).background(p.text2))
         }
+        var line by remember { mutableStateOf(LOADING_LINES.indices.random()) }
+        LaunchedEffect(Unit) { while (true) { delay(2_500); line = (line + 1) % LOADING_LINES.size } }
+        Spacer(Modifier.width(4.dp))
+        Text(LOADING_LINES[line], color = p.text2, fontSize = 12.sp, fontFamily = fonts.body)
     }
 }
 
