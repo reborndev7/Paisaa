@@ -1,19 +1,15 @@
 """Unified LLM dispatcher.
 
-Resolution order:
-  1. Grok (xAI)  — when GROK_API_KEY is set
-  2. Ollama      — local fallback
-
-Logs which backend is used to stdout (CLI only, never to UI).
+Order: the main Gemini model, then each LLM_FALLBACK_MODELS entry (separate quotas), then a
+local Ollama if one is configured, else a plain "try again" message.
+Logs which model answered to stdout (never to the UI).
 """
 from __future__ import annotations
-import httpx, logging
+import asyncio, logging
 from collections.abc import AsyncGenerator
-from services import grok_client, ollama_client
+from services import openai_client as oc, ollama_client
 
 log = logging.getLogger("llm")
-
-# Force the logger to print even if uvicorn hasn't set up a handler yet.
 if not log.handlers:
     import sys
     _h = logging.StreamHandler(sys.stdout)
@@ -21,53 +17,70 @@ if not log.handlers:
     log.addHandler(_h)
     log.setLevel(logging.INFO)
 
-
-def _tag(backend: str, model: str) -> str:
-    return f"[LLM] using {backend} · {model}"
-
-
 BUSY = "The assistant couldn't answer just now. Please try again in a minute."
+MAX_WAIT = 8.0  # seconds we'll wait on a 429 before moving to the next model
 
 
-async def complete(
-    messages: list[dict],
-    thinking: bool = False,
-    max_tokens: int = 1024,
-) -> str:
-    if grok_client.is_available():
-        for attempt in (1, 2):  # one retry: most Grok failures are transient (rate limit, network blip)
+def _models() -> list[str]:
+    return [oc.MODEL, *oc.FALLBACKS] if oc.is_available() else []
+
+
+def _wait_for(e: Exception) -> float | None:
+    """Seconds to wait before retrying the same model, or None to move on."""
+    resp = getattr(e, "response", None)
+    if resp is None:
+        return 0.5                      # network blip: quick retry
+    if resp.status_code != 429:
+        return None                     # 503 overloaded, 4xx: next model
+    try:
+        secs = float(resp.headers.get("retry-after", "1"))
+    except ValueError:
+        secs = 1.0
+    return secs if secs <= MAX_WAIT else None
+
+
+async def complete(messages: list[dict], thinking: bool = False, max_tokens: int = 1024) -> str:
+    for model in _models():
+        for attempt in (1, 2):
             try:
-                log.info(_tag("Grok (xAI)", grok_client.GROK_MODEL))
-                return await grok_client.complete(messages, max_tokens=max_tokens)
+                log.info(f"[LLM] {model}")
+                return await oc.complete(messages, max_tokens=max_tokens, model=model,
+                                         reasoning=oc.REASONING if thinking else None)
             except Exception as e:
-                log.warning(f"[LLM] Grok failed (attempt {attempt}): {type(e).__name__}: {e}")
+                log.warning(f"[LLM] {model} failed (attempt {attempt}): {type(e).__name__}: {e}")
+                wait = _wait_for(e)
+                if wait is None or attempt == 2:
+                    break
+                await asyncio.sleep(wait)
     if not ollama_client.is_available():
         raise RuntimeError(BUSY)
-    log.info(_tag("Ollama", ollama_client.MODEL))
+    log.info(f"[LLM] Ollama · {ollama_client.MODEL}")
     return await ollama_client.complete(messages, thinking=thinking, max_tokens=max_tokens)
 
 
-async def stream(
-    messages: list[dict],
-    thinking: bool = False,
-    max_tokens: int | None = None,
-) -> AsyncGenerator[str, None]:
-    if grok_client.is_available():
+async def stream(messages: list[dict], thinking: bool = False,
+                 max_tokens: int | None = None) -> AsyncGenerator[str, None]:
+    for model in _models():
         for attempt in (1, 2):
             sent = False
             try:
-                log.info(_tag("Grok (xAI)", grok_client.GROK_MODEL))
-                async for chunk in grok_client.stream(messages, max_tokens=max_tokens or 1024):
+                log.info(f"[LLM] {model}")
+                async for chunk in oc.stream(messages, max_tokens=max_tokens or 1024, model=model,
+                                             reasoning=oc.REASONING if thinking else None):
                     sent = True
                     yield chunk
                 return
             except Exception as e:
-                log.warning(f"[LLM] Grok stream failed (attempt {attempt}): {type(e).__name__}: {e}")
+                log.warning(f"[LLM] {model} stream failed (attempt {attempt}): {type(e).__name__}: {e}")
                 if sent:  # part of an answer is already on screen; don't append a second one
                     return
+                wait = _wait_for(e)
+                if wait is None or attempt == 2:
+                    break
+                await asyncio.sleep(wait)
     if not ollama_client.is_available():
         yield BUSY
         return
-    log.info(_tag("Ollama", ollama_client.MODEL))
+    log.info(f"[LLM] Ollama · {ollama_client.MODEL}")
     async for chunk in ollama_client.stream(messages, thinking=thinking, max_tokens=max_tokens):
         yield chunk

@@ -68,9 +68,13 @@ services:
     environment:
       - INTERNAL_API_TOKEN=${INTERNAL_API_TOKEN}
       - BFF_ORIGINS=http://bff:3001
-      - GROK_API_KEY=${GROK_API_KEY}
-      - GROK_MODEL=${GROK_MODEL:-grok-3-mini}
-      - GROK_BASE_URL=${GROK_BASE_URL}
+      # Chat / statements / insights: Google Gemini (OpenAI-compatible endpoint).
+      # LLM_API_KEY may stay unset: the client then uses MEME_API_KEY (same Gemini key).
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_BASE_URL=${LLM_BASE_URL:-}
+      - LLM_MODEL=${LLM_MODEL:-}
+      - LLM_FALLBACK_MODELS=${LLM_FALLBACK_MODELS:-}
+      - LLM_REASONING=${LLM_REASONING:-}
       # Optional separate meme model (any OpenAI-compatible endpoint) and the desi-stills switch.
       - MEME_MODEL=${MEME_MODEL:-}
       - MEME_BASE_URL=${MEME_BASE_URL:-}
@@ -78,7 +82,7 @@ services:
       - DESI_MEMES=${DESI_MEMES:-1}
       # MUST stay empty, not omitted. ollama_client.py defaults to
       # localhost:11434 when this is UNSET, and the backend would then hang
-      # on every fallback attempt. No Ollama on a 2GB box — Grok only.
+      # on every fallback attempt. No Ollama on a 2GB box — Gemini only.
       - OLLAMA_BASE_URL=
     expose:
       - "8000"

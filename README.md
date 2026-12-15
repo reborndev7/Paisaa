@@ -32,7 +32,7 @@ A personal finance tracker with a website and a native Android app, both backed 
                   v
   ┌──────────────────────────────────────────────┐
   │  Python service (FastAPI)                    │
-  │  • LLM gateway (OpenAI-compatible, e.g. Groq)│
+  │  • LLM gateway (OpenAI-compatible: Gemini)   │
   │  • yfinance prices, analytics, anomalies     │
   └──────────────────────────────────────────────┘
 ```
@@ -141,7 +141,7 @@ For each user, unwrap `wrapped_dek` with the old key, re-wrap with the new key, 
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `GOOGLE_REDIRECT_URI` | Google sign-in. |
 | `FRONTEND_URL`, `ALLOWED_ORIGINS` | Website origin(s) allowed to call the API. |
 | `DATA_DIR` | Where the master and per-user SQLite files live (a persistent volume). |
-| `GROK_API_KEY`, `GROK_BASE_URL`, `GROK_MODEL` | Any OpenAI-compatible LLM endpoint (e.g. Groq with `openai/gpt-oss-120b`). |
+| `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_FALLBACK_MODELS`, `LLM_REASONING` | Chat LLM. Defaults to Google Gemini's OpenAI-compatible endpoint; blank key falls back to `MEME_API_KEY`. |
 | `RELEASE_TOKEN` | Lets CI publish Android updates to the server. |
 | `AI_DAILY_LIMIT` (60), `AI_PER_MIN` (10), `UPLOADS_PER_HOUR` (10), `MAX_UPLOAD_MB` (10), `USER_STORAGE_MB` (50) | Per-user guardrails. |
 | `ALLOWED_EMAILS`, `MAX_USERS` | Optional: restrict sign-up to a list, or cap the number of accounts. |
