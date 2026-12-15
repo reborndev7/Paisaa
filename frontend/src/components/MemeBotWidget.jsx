@@ -143,6 +143,22 @@ function TrafficLight({ color, label, glyph, onClick }) {
   )
 }
 
+// Opening line, one picked at random each time the widget mounts.
+const GREETINGS = [
+  "Ask me where your money went. Spoiler: you were there.",
+  "I've seen your transactions. We need to talk. You go first.",
+  "Bhai, your bank balance called. It wants answers. Ask away.",
+  "Ask me anything about your money. I'll be honest. Brutally honest.",
+  "Your salary came in and left like a guest who didn't like the food. Want to know where it went?",
+  "I read your ledger so your CA doesn't have to cry. What's the question?",
+  "Kharcha ho gaya, ab hisaab bhi ho jaaye? Ask me anything.",
+  "Every rupee leaves a trail. I follow it. Where do we start?",
+  "Your cards have been busy. Want the highlights or the full horror?",
+  "Real numbers, no judgement. Okay, a little judgement. Ask away.",
+  "I've got your spends, your SIPs and your excuses. Ask me anything.",
+  "Month-end crisis or mid-month crisis? Either way, I've got the numbers.",
+]
+
 export function MemeBotWidget() {
   const bp = useBreakpoint()
   const { theme } = useTheme()
@@ -150,7 +166,7 @@ export function MemeBotWidget() {
   const [open, setOpen] = useState(false)
   const [view, setView] = useState('normal')   // 'normal' | 'min' | 'max'
   const [messages, setMessages] = useState([
-    { role: 'bot', type: 'text', content: "Ask me anything about your money. I'll dig into your actual transactions and give you a real answer." },
+    { role: 'bot', type: 'text', content: GREETINGS[Math.floor(Math.random() * GREETINGS.length)] },
   ])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
@@ -166,6 +182,20 @@ export function MemeBotWidget() {
 
   useEffect(() => {
     if (open && inputRef.current) setTimeout(() => inputRef.current?.focus(), 240)
+  }, [open])
+
+  // On first open, ask for a personal opening line from the user's data; keep the canned one if it
+  // isn't back in ~4s, hide amounts is on, or the user already started typing to the bot.
+  const greetedRef = useRef(false)
+  useEffect(() => {
+    if (!open || greetedRef.current || privacy.hidden) return
+    greetedRef.current = true
+    fetch(`${BFF}/api/ai/greeting`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+      body: JSON.stringify({ private: privacy.hidden }), signal: AbortSignal.timeout(4500),
+    }).then(r => (r.ok ? r.json() : null)).then(d => {
+      if (d?.line) setMessages(prev => (prev.length === 1 ? [{ ...prev[0], content: d.line }] : prev))
+    }).catch(() => {})
   }, [open])
 
   const send = async (text) => {

@@ -114,3 +114,19 @@ question: "How much did I spend on the gym?" answer: "Rs 18,000 membership, 3 vi
 {{"joke":"Paying for the gym feels like working out, so each visit cost Rs 6k.","template":"gb","lines":["Going to the gym","Planning to go to the gym","Buying the Rs 18k membership","3 visits = Rs 6k per pushup"]}}
 
 Reply with ONLY the JSON object: {{"joke": "...", "template": "<id>", "lines": [...one string per slot...]}}"""
+
+
+GREETINGS = """\
+Write 5 different opening lines for a money app's chat assistant, shown when the user opens the chat.
+Voice: a deadpan Indian stand-up roasting a friend's spending. Dry, understated, mock-serious.
+Light Hinglish where it lands (bhai, kharcha, scene kya hai). Each line ends by inviting a question.
+
+THIS USER'S FACTS (today {today}):
+{facts}
+
+Rules:
+- Each line uses ONE specific fact above (a category, an amount, a card, a merchant). Vary which fact.
+- Amounts exactly as given, in short form (Rs 61K or ₹61K). Never invent numbers, merchants or categories.
+- 8 to 22 words each. No emojis, no hashtags, no numbering, no quotes.
+- Roast the spending, never the person. No jokes about loans owed, medical costs or losses.
+Output exactly 5 lines, one per line, nothing else."""

@@ -17,7 +17,8 @@ API_KEY   = _env("LLM_API_KEY", "MEME_API_KEY")
 BASE      = _env("LLM_BASE_URL", default="https://generativelanguage.googleapis.com/v1beta/openai").rstrip("/")
 MODEL     = _env("LLM_MODEL", default="gemini-flash-latest")
 # Tried in order when the main model is rate-limited or overloaded (each Gemini model has its own quota).
-FALLBACKS = [m.strip() for m in _env("LLM_FALLBACK_MODELS", default="gemini-3.5-flash,gemini-3.5-flash-lite").split(",")
+# flash-lite first: it answers in seconds; 3.5-flash thinks for 30-80s, so it's the last resort.
+FALLBACKS = [m.strip() for m in _env("LLM_FALLBACK_MODELS", default="gemini-3.5-flash-lite,gemini-3.5-flash").split(",")
              if m.strip() and m.strip() != MODEL]
 # Gemini "thinking" level for chat answers: none | low | medium | high. Some thinking makes the
 # arithmetic over the user's figures far more reliable; it counts against max_tokens.

@@ -312,6 +312,30 @@ ${splitLines.length ? '--- SPLITS ---\n' + splitLines.join('\n') : ''}
 }
 
 /** Budgets vs this month, recurring payments, wealth goal and net-worth history. */
+/** Short facts for the chat's personal opening lines: this month so far, last month, cards. */
+export function buildGreetingFacts(db, crypto) {
+  const q = NOT_SPEND.map(() => '?').join(',')
+  const now = new Date(), m = thisMonth()
+  const prev = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)).toISOString().slice(0, 7)
+  const total = mk => db.prepare(`SELECT COALESCE(SUM(amount), 0) t FROM expenses WHERE month_key = ? AND category NOT IN (${q})`).get(mk, ...NOT_SPEND).t
+  const cats = db.prepare(`SELECT category, SUM(amount) t FROM expenses WHERE month_key = ? AND category NOT IN (${q})
+    GROUP BY category ORDER BY t DESC LIMIT 3`).all(m, ...NOT_SPEND)
+  const big = db.prepare(`SELECT description, amount, category FROM expenses WHERE month_key = ? AND category NOT IN (${q})
+    ORDER BY amount DESC LIMIT 1`).get(m, ...NOT_SPEND)
+  if (big && crypto) crypto.decryptRows([big], ['description'])
+  const out = [
+    `Spend so far this month (day ${now.getUTCDate()}): ${inr(total(m))}`,
+    `Last month's spend: ${inr(total(prev))}`,
+  ]
+  if (cats.length) out.push(`Top categories this month: ${cats.map(c => `${c.category} ${inr(c.t)}`).join(', ')}`)
+  if (big) out.push(`Biggest single spend this month: ${inr(big.amount)} on "${String(big.description || big.category).slice(0, 40)}" (${big.category})`)
+  try {
+    const { cards } = cardStatus(db, crypto)
+    if (cards.length) out.push(`Credit card outstanding: ${cards.map(c => `${c.label} ${inr(c.outstanding)}`).join(', ')}`)
+  } catch {}
+  return out.join('\n')
+}
+
 export function buildCardsContext(db, crypto) {
   const { cards } = cardStatus(db, crypto)
   if (!cards.length) return ''

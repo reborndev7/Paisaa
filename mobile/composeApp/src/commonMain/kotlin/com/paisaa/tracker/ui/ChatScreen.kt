@@ -73,6 +73,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.utils.io.readUTF8Line
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -88,18 +89,48 @@ internal fun stripThink(s: String): String {
     return (if (open >= 0) r.substring(0, open) else r).trim()
 }
 
+// Opening line, one picked at random each time the chat opens.
+private val GREETINGS = listOf(
+    "Ask me where your money went. Spoiler: you were there.",
+    "I've seen your transactions. We need to talk. You go first.",
+    "Bhai, your bank balance called. It wants answers. Ask away.",
+    "Ask me anything about your money. I'll be honest. Brutally honest.",
+    "Your salary came in and left like a guest who didn't like the food. Want to know where it went?",
+    "I read your ledger so your CA doesn't have to cry. What's the question?",
+    "Kharcha ho gaya, ab hisaab bhi ho jaaye? Ask me anything.",
+    "Every rupee leaves a trail. I follow it. Where do we start?",
+    "Your cards have been busy. Want the highlights or the full horror?",
+    "Real numbers, no judgement. Okay, a little judgement. Ask away.",
+    "I've got your spends, your SIPs and your excuses. Ask me anything.",
+    "Month-end crisis or mid-month crisis? Either way, I've got the numbers.",
+)
 private val SUGGESTIONS = listOf("Where did my money go this month?", "Am I saving enough?", "Biggest spends last week?", "How are my investments doing?")
 
 /** "paisaa bolega" — the MemeBotWidget chat, streaming from /api/ai/chat (SSE) with the user's real data as context. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun ChatScreen(contentPadding: PaddingValues) {
-    val messages = remember { mutableStateListOf(Msg(false, "Ask me anything about your money. I'll dig into your actual transactions and give you a real answer.")) }
+    val messages = remember { mutableStateListOf(Msg(false, GREETINGS.random())) }
     var input by remember { mutableStateOf("") }
     var job by remember { mutableStateOf<Job?>(null) }
     val session = remember { "app-" + Platform.secureRandomBytes(8).joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') } }
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
+    // Personal opening line from the user's data; keep the canned one if it isn't back in ~4.5s,
+    // hide amounts is on, or the user already asked something.
+    LaunchedEffect(Unit) {
+        if (com.paisaa.tracker.data.Privacy.hidden) return@LaunchedEffect
+        val line = withTimeoutOrNull(4_500) {
+            runCatching {
+                Api.client.preparePost("${Api.BASE}/ai/greeting") {
+                    Api.token?.let { bearerAuth(it) }
+                    contentType(ContentType.Application.Json)
+                    setBody(JsonObject(mapOf("private" to JsonPrimitive(false))))
+                }.execute { resp -> if (resp.status.isSuccess()) Api.json.parseToJsonElement(resp.bodyAsText()).jsonObject["line"]?.jsonPrimitive?.contentOrNull else null }
+            }.getOrNull()
+        }
+        if (!line.isNullOrBlank() && messages.size == 1) messages[0] = Msg(false, line)
+    }
     LaunchedEffect(messages.size, messages.lastOrNull()?.text?.length) { if (messages.isNotEmpty()) list.animateScrollToItem(messages.size - 1) }
 
     fun send(text: String) {
