@@ -320,15 +320,15 @@ export function buildGreetingFacts(db, crypto) {
   const total = mk => db.prepare(`SELECT COALESCE(SUM(amount), 0) t FROM expenses WHERE month_key = ? AND category NOT IN (${q})`).get(mk, ...NOT_SPEND).t
   const cats = db.prepare(`SELECT category, SUM(amount) t FROM expenses WHERE month_key = ? AND category NOT IN (${q})
     GROUP BY category ORDER BY t DESC LIMIT 3`).all(m, ...NOT_SPEND)
-  const big = db.prepare(`SELECT description, amount, category FROM expenses WHERE month_key = ? AND category NOT IN (${q})
+  // Category only: descriptions hold people's names and loans, which don't belong in a joke or in the LLM prompt.
+  const big = db.prepare(`SELECT amount, category FROM expenses WHERE month_key = ? AND category NOT IN (${q}, 'Loan')
     ORDER BY amount DESC LIMIT 1`).get(m, ...NOT_SPEND)
-  if (big && crypto) crypto.decryptRows([big], ['description'])
   const out = [
     `Spend so far this month (day ${now.getUTCDate()}): ${inr(total(m))}`,
     `Last month's spend: ${inr(total(prev))}`,
   ]
   if (cats.length) out.push(`Top categories this month: ${cats.map(c => `${c.category} ${inr(c.t)}`).join(', ')}`)
-  if (big) out.push(`Biggest single spend this month: ${inr(big.amount)} on "${String(big.description || big.category).slice(0, 40)}" (${big.category})`)
+  if (big) out.push(`Biggest single spend this month: ${inr(big.amount)} in ${big.category}`)
   try {
     const { cards } = cardStatus(db, crypto)
     if (cards.length) out.push(`Credit card outstanding: ${cards.map(c => `${c.label} ${inr(c.outstanding)}`).join(', ')}`)
