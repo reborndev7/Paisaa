@@ -126,7 +126,9 @@ THIS USER'S FACTS (today {today}):
 
 Rules:
 - Each line uses ONE specific fact above (a category, an amount, a card, a merchant). Vary which fact.
-- Amounts exactly as given, in short form (Rs 61K or ₹61K). Never invent numbers, merchants or categories.
+- Amounts in digits with ₹, short form: ₹61K, ₹1.2L. Never spell numbers out in words.
+  Never invent numbers, merchants or categories, and never mention a person.
+- End each line with a question mark.
 - 8 to 22 words each. No emojis, no hashtags, no numbering, no quotes.
 - Roast the spending, never the person. No jokes about loans owed, medical costs or losses.
 Output exactly 5 lines, one per line, nothing else."""
