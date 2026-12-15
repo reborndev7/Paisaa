@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { stripEmoji } from '../utils/formatters.js'
+import { stripEmoji, privacy } from '../utils/formatters.js'
 import { buildMemeFromRoast } from './MemeBot.jsx'
 import { monthKeyNow } from '../utils/formatters.js'
 import { Icon, CoinSpinner } from './icons.jsx'
@@ -197,6 +197,7 @@ export function MemeBotWidget() {
           message: msg,
           session_id: sessionId.current,
           month_key: monthKeyNow(),
+          private: privacy.hidden,
         }),
         signal: ctrl.signal,
       })

@@ -189,7 +189,7 @@ function CategoryChips({ breakdown, total, activeCat, onSelect }) {
       {breakdown.slice(0, 8).map(c => {
         const amt = c.total ?? c.amount ?? 0
         const color = getCategoryColor(c.category)
-        const isActive = activeCat === c.category
+        const isActive = (activeCat ?? '').split('|').includes(c.category)
         return (
           <button key={c.category} onClick={() => onSelect(c.category)} type="button"
             style={{
@@ -214,8 +214,9 @@ function CategoryChips({ breakdown, total, activeCat, onSelect }) {
 // ─── Current bank balance chip (live: reflects income + expenses) ──────────
 /** Card dues next to the bank balances; the arrow opens the per-card view. */
 function DuesChip({ cards, onOpen }) {
+  // Headline = everything owed on the cards (bank's "total outstanding"); the line below says what's due next.
+  const owed = cards.reduce((t, c) => t + c.outstanding, 0)
   const due = cards.reduce((t, c) => t + c.billed_due, 0)
-  const unbilled = cards.reduce((t, c) => t + c.unbilled, 0)
   const next = cards.filter(c => c.status !== 'paid').sort((a, b) => a.due_date.localeCompare(b.due_date))[0]
   const late = cards.some(c => c.status === 'overdue')
   const when = next ? `${next.label} due ${new Date(`${next.due_date}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : 'Nothing due'
@@ -226,8 +227,8 @@ function DuesChip({ cards, onOpen }) {
     }}>
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
         <span style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Card dues</span>
-        <span className="mono" style={{ fontSize: 17, fontWeight: 800, letterSpacing: '-0.01em', whiteSpace: 'nowrap', color: late ? 'var(--danger)' : 'var(--text)' }}>{fmtINR(due)}</span>
-        <span style={{ fontSize: 11, color: 'var(--text-2)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{when}{unbilled > 0 ? ` · ${fmtINR(unbilled)} unbilled` : ''}</span>
+        <span className="mono" style={{ fontSize: 17, fontWeight: 800, letterSpacing: '-0.01em', whiteSpace: 'nowrap', color: late ? 'var(--danger)' : 'var(--text)' }}>{fmtINR(owed)}</span>
+        <span style={{ fontSize: 11, color: 'var(--text-2)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{due > 0 ? `${fmtINR(due)} · ` : ''}{when}</span>
       </div>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--text-2)', flexShrink: 0 }}><path d="M9 6l6 6-6 6" /></svg>
     </button>
@@ -264,13 +265,13 @@ function InlineFilters({ months, filters, onChange, categories, paymentModes }) 
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <PSelect value={filters.month ?? ''} onChange={e => onChange({ ...filters, month: e.target.value || undefined })}
-          style={{ flex: '1 1 140px' }}
+          style={{ flex: '1 1 140px' }} multiple
           options={[{ value: '', label: 'All months' }, ...months.map(m => ({ value: m, label: fmtMonthKey(m) }))]} />
         <PSelect value={filters.category ?? ''} onChange={e => onChange({ ...filters, category: e.target.value || undefined })}
-          style={{ flex: '1 1 140px' }}
+          style={{ flex: '1 1 140px' }} multiple
           options={[{ value: '', label: 'All categories' }, ...categories.map(c => ({ value: c, label: c }))]} />
         <PSelect value={filters.mode ?? ''} onChange={e => onChange({ ...filters, mode: e.target.value || undefined })}
-          style={{ flex: '1 1 130px' }}
+          style={{ flex: '1 1 130px' }} multiple
           options={[{ value: '', label: 'All modes' }, ...paymentModes.map(m => ({ value: m, label: m }))]} />
       </div>
     </div>
@@ -395,7 +396,8 @@ export default function Transactions({ setPage: setAppPage }) {
   useEffect(loadBankBalances, [rows])
 
   const loadSummary = () => {
-    if (expFilters.month) get(`/analytics/summary/${expFilters.month}`).then(setSummary).catch(() => {})
+    // Category totals are per month: none when several months are picked.
+    if (expFilters.month && !expFilters.month.includes('|')) get(`/analytics/summary/${expFilters.month}`).then(setSummary).catch(() => {})
     else setSummary(null)
   }
   useEffect(loadSummary, [expFilters.month])
@@ -416,7 +418,7 @@ export default function Transactions({ setPage: setAppPage }) {
     [income]
   )
   const filteredIncome = income.filter(i =>
-    (!monthFilter || i.date?.startsWith(monthFilter)) && (!catFilter || i.category === catFilter)
+    (!monthFilter || monthFilter.split('|').includes(i.date?.slice(0, 7))) && (!catFilter || catFilter.split('|').includes(i.category))
   )
   const filteredTotal = filteredIncome.reduce((s, i) => s + i.amount, 0)
   const byCategory = Object.entries(
@@ -496,7 +498,11 @@ export default function Transactions({ setPage: setAppPage }) {
             {breakdown.length > 0 && (
               <CategoryChips breakdown={breakdown} total={monthTotal}
                 activeCat={expFilters.category}
-                onSelect={cat => setExpFilters(f => ({ ...f, category: f.category === cat ? undefined : cat }))} />
+                onSelect={cat => setExpFilters(f => {
+                  const cur = (f.category ?? '').split('|').filter(Boolean)
+                  const next = cur.includes(cat) ? cur.filter(c => c !== cat) : [...cur, cat]
+                  return { ...f, category: next.join('|') || undefined }
+                })} />
             )}
 
             {/* Ledger card */}
@@ -596,12 +602,12 @@ export default function Transactions({ setPage: setAppPage }) {
                     {byCategory.map(c => {
                       const color = getCategoryColor(c.cat)
                       return (
-                        <button key={c.cat} onClick={() => setCatFilter(f => f === c.cat ? '' : c.cat)} type="button"
+                        <button key={c.cat} onClick={() => setCatFilter(f => { const cur = f.split('|').filter(Boolean); return (cur.includes(c.cat) ? cur.filter(x => x !== c.cat) : [...cur, c.cat]).join('|') })} type="button"
                           style={{
                             flexShrink: 0, display: 'flex', alignItems: 'center', gap: 10,
                             padding: '10px 14px', borderRadius: 16, border: 'none', cursor: 'pointer',
-                            background: catFilter === c.cat ? `${color}22` : 'var(--surface)',
-                            outline: catFilter === c.cat ? `1.5px solid ${color}` : '1px solid var(--border)',
+                            background: catFilter.split('|').includes(c.cat) ? `${color}22` : 'var(--surface)',
+                            outline: catFilter.split('|').includes(c.cat) ? `1.5px solid ${color}` : '1px solid var(--border)',
                             outlineOffset: -1, transition: 'all 0.2s',
                           }}>
                           <CategoryIcon category={c.cat} size={32} />
@@ -626,9 +632,9 @@ export default function Transactions({ setPage: setAppPage }) {
 
                   {/* Income filters */}
                   <div style={{ padding: bp.isMobile ? '12px 14px' : '12px 20px', borderBottom: '1px solid var(--border)', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    <PSelect value={monthFilter} onChange={e => setMonthFilter(e.target.value)} style={{ flex: '1 1 140px' }}
+                    <PSelect value={monthFilter} onChange={e => setMonthFilter(e.target.value)} style={{ flex: '1 1 140px' }} multiple
                       options={[{ value: '', label: 'All months' }, ...availableIncomeMonths.map(m => ({ value: m, label: fmtMonthKey(m) }))]} />
-                    <PSelect value={catFilter} onChange={e => setCatFilter(e.target.value)} style={{ flex: '1 1 140px' }}
+                    <PSelect value={catFilter} onChange={e => setCatFilter(e.target.value)} style={{ flex: '1 1 140px' }} multiple
                       options={[{ value: '', label: 'All sources' }, ...[...new Set(income.map(i => i.category).filter(Boolean))].sort().map(c => ({ value: c, label: c }))]} />
                   </div>
 

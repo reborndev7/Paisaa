@@ -205,7 +205,8 @@ export function PInput({ value, onChange, placeholder, type, style, onKeyDown, o
 
 // Custom-styled select (avoids the ugly native macOS dropdown).
 // Renders a button + animated dropdown panel. Keyboard accessible.
-export function PSelect({ value, onChange, options, style, placeholder, bare, align = 'left' }) {
+// `multiple`: value is the picked values joined by "|" ("" = none); the "" option clears them all.
+export function PSelect({ value, onChange, options, style, placeholder, bare, align = 'left', multiple }) {
   const [open, setOpen]   = useState(false)
   const [focus, setFocus] = useState(false)
   const [hov, setHov]     = useState(-1)
@@ -214,7 +215,12 @@ export function PSelect({ value, onChange, options, style, placeholder, bare, al
   const listRef = useRef(null)
 
   const norm = (options ?? []).map(o => typeof o === 'string' ? { value: o, label: o } : o)
-  const selected = norm.find(o => String(o.value) === String(value))
+  const picked = multiple ? String(value ?? '').split('|').filter(Boolean) : []
+  const isPicked = (o) => multiple ? (o.value === '' ? !picked.length : picked.includes(String(o.value))) : String(o.value) === String(value)
+  const shown = norm.filter(o => o.value !== '' || !multiple).filter(isPicked)
+  const selected = multiple
+    ? (picked.length ? { label: shown[0]?.label + (picked.length > 1 ? ` +${picked.length - 1}` : '') } : norm.find(o => o.value === ''))
+    : norm.find(isPicked)
 
   // The list is portalled to <body> with fixed positioning so a modal's scroll
   // container can't clip it; it flips upward when there's no room below.
@@ -244,6 +250,11 @@ export function PSelect({ value, onChange, options, style, placeholder, bare, al
   }, [open])
 
   const pick = (opt) => {
+    if (multiple) {
+      const v = String(opt.value)
+      const next = v === '' ? [] : picked.includes(v) ? picked.filter(x => x !== v) : [...picked, v]
+      return onChange?.({ target: { value: next.join('|') } })
+    }
     setOpen(false)
     onChange?.({ target: { value: opt.value } })
   }
@@ -296,7 +307,7 @@ export function PSelect({ value, onChange, options, style, placeholder, bare, al
           animation: 'paisaaSlideUp 0.15s ease-out',
         }}>
           {norm.map((opt, i) => {
-            const isSel = String(opt.value) === String(value)
+            const isSel = isPicked(opt)
             const isHov = hov === i
             return (
               <button type="button" key={String(opt.value) + i}
