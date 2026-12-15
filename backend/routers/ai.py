@@ -3,7 +3,7 @@ from datetime import date
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from models.schemas import ChatRequest
-from models.prompts import MONTHLY_SUMMARY, ANOMALY, CHAT_SYSTEM, INVESTMENT_ANALYSIS, MEME_ROAST
+from models.prompts import MONTHLY_SUMMARY, ANOMALY, CHAT_SYSTEM, INVESTMENT_ANALYSIS, MEME_ROAST, GREETINGS
 import logging
 import os
 import asyncio
@@ -48,6 +48,22 @@ async def chat(req: ChatRequest):
         yield 'data: [DONE]\n\n'
 
     return StreamingResponse(event_stream(), media_type='text/event-stream')
+
+
+@router.post('/greetings')
+async def greetings(body: dict):
+    """Five personal opening lines for the chat, from a short facts summary. Empty list on any failure."""
+    facts = str(body.get('facts', ''))[:2000]
+    if not facts.strip():
+        return {'lines': []}
+    prompt = GREETINGS.format(today=str(date.today()), facts=facts)
+    try:
+        out = await llm_client.complete([{'role': 'user', 'content': prompt}], thinking=False, max_tokens=1500)
+    except Exception as e:
+        log.warning(f'greetings failed: {e}')
+        return {'lines': []}
+    lines = [_re.sub(r'^\s*(?:[-*\u2022]|\d+[.)])\s*', '', l).strip().strip('"') for l in (out or '').splitlines()]
+    return {'lines': [l for l in lines if 20 <= len(l) <= 200][:5]}
 
 
 @router.get('/anomalies/{month_key}')

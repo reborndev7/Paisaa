@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { strictLimiter } from '../middleware/security.js'
 import { userAiLimiter, aiDailyQuota } from '../middleware/quotas.js'
-import { buildChatContext } from '../services/chatContext.js'
+import { buildChatContext, buildGreetingFacts } from '../services/chatContext.js'
 
 const PY = () => process.env.PYTHON_BACKEND_URL ?? 'http://localhost:8000'
 const internalHeaders = () => (
@@ -25,6 +25,30 @@ export function aiRouter() {
     } catch {
       res.json({ ok: false })
     }
+  })
+
+  // Personal opening lines: one LLM call per user per day writes five, each chat open picks one.
+  // The first open of the day waits up to ~3.5s; if generation runs longer it still fills the cache.
+  // ponytail: in-memory cache, lost on restart (just regenerates); move to the DB if that matters.
+  const greetCache = new Map()   // `${userId}:${day}` -> lines[]
+  const greetPending = new Map() // same key -> Promise<lines[]>
+  r.post('/greeting', strictLimiter, userAiLimiter, async (req, res) => {
+    if (req.body?.private) return res.json({ line: null })   // hide amounts on: nothing leaves the server
+    const key = `${req.user.id}:${new Date().toISOString().slice(0, 10)}`
+    const pick = lines => (lines?.length ? lines[Math.floor(Math.random() * lines.length)] : null)
+    if (greetCache.has(key)) return res.json({ line: pick(greetCache.get(key)) })
+    if (!greetPending.has(key)) {
+      let facts = ''
+      try { facts = buildGreetingFacts(req.db, req.crypto) } catch (e) { console.error('[greeting] facts:', e.message) }
+      const p = fetch(`${PY()}/ai/greetings`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...internalHeaders() },
+        body: JSON.stringify({ facts }), signal: AbortSignal.timeout(90_000),
+      }).then(r => (r.ok ? r.json() : { lines: [] })).then(d => d.lines || []).catch(() => [])
+        .then(lines => { if (lines.length) greetCache.set(key, lines); greetPending.delete(key); return lines })
+      greetPending.set(key, p)
+    }
+    const lines = await Promise.race([greetPending.get(key), new Promise(r => setTimeout(() => r(null), 3500))])
+    res.json({ line: pick(lines) })
   })
 
   r.post('/monthly-report', strictLimiter, userAiLimiter, aiDailyQuota, async (req, res) => {
