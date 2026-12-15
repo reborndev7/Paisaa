@@ -9,7 +9,8 @@
  *
  * Per card, statement by statement (older history is ignored: combined "Credit Card Bills" payments and gaps in
  * logging made an all-time running balance unreliable):
- *   statement  = net spend in the last statement period (previous statement date, last statement date]
+ *   statement  = net spend in the last statement period [previous statement date, last statement date): a spend
+ *                dated on the statement day itself posts after the cut and lands on the next statement
  *   billed due = statement - payments since the last statement date
  *   unbilled   = net spend since the last statement date (payments never reduce it)
  */
@@ -21,6 +22,8 @@ const daysIn = (y, m) => new Date(y, m, 0).getDate()               // m is 1-12
 const ymd = (y, m, d) => `${y}-${pad(m)}-${pad(Math.min(d, daysIn(y, m)))}`
 const shift = (y, m, by) => { const t = y * 12 + (m - 1) + by; return [Math.floor(t / 12), (t % 12) + 1] }
 const r2 = n => Math.round((n + Number.EPSILON) * 100) / 100
+const addDays = (d, n) => new Date(Date.parse(d) + n * 86_400_000).toISOString().slice(0, 10)
+const POSTING_LAG_DAYS = 3
 
 /** Cards from settings, cleaned. Entries without modes are ignored (legacy regex-only groups). */
 export function getCards(db) {
@@ -108,7 +111,7 @@ export function cardStatus(db, crypto, today = new Date().toISOString().slice(0,
     if (e.category === BILL_CATEGORY) {
       const k = billCard(cards, e, e.description)
       if (k) events[k].push({ date: e.date, amt: -e.amount, kind: 'payment', desc: e.description, mode: e.payment_mode })
-      else if (e.date > since) { unassigned.count++; unassigned.total = r2(unassigned.total + e.amount) }
+      else if (e.date >= since) { unassigned.count++; unassigned.total = r2(unassigned.total + e.amount) }
     } else {
       const k = cardOfMode(cards, e.payment_mode)
       if (k) events[k].push({ date: e.date, amt: e.amount, kind: 'charge', desc: e.description, mode: e.payment_mode, category: e.category })
@@ -116,20 +119,34 @@ export function cardStatus(db, crypto, today = new Date().toISOString().slice(0,
   }
   for (const i of inc) {
     const k = cardOfMode(cards, i.account)                      // refund credited to the card
-    if (k) events[k].push({ date: i.date, amt: -i.amount, kind: 'refund', desc: i.description, mode: i.account })
+    if (!k) continue
+    // A bill payment is often logged twice: the bank-side expense and an "income" into the card. The second
+    // copy is the same money, not a refund; counting it wiped the next statement.
+    const dupOfPayment = events[k].some(e => e.kind === 'payment' && Math.abs(-e.amt - i.amount) < 1
+      && Math.abs(Date.parse(e.date) - Date.parse(i.date)) <= 2 * 86_400_000)
+    if (dupOfPayment) continue
+    // Logged only on the card side ("Billpayment Payment", "Credit Card Bill"): a payment, not a refund.
+    const kind = /bill|payment/i.test(i.description ?? '') ? 'payment' : 'refund'
+    events[k].push({ date: i.date, amt: -i.amount, kind, desc: i.description, mode: i.account })
   }
 
   const out = cards.map(c => {
     const { last, prev, due, next } = cycleDates(today, c.statement_day, c.due_day)
     const ev = events[c.key].sort((a, b) => a.date.localeCompare(b.date))
-    let unbilled = 0, statement = 0, paidSince = 0
+    let unbilled = 0, statement = 0, paidSince = 0, lateSpend = 0
+    const lagFrom = addDays(last, -POSTING_LAG_DAYS)
     for (const e of ev) {
-      if (e.kind === 'payment') { if (e.date > last) paidSince -= e.amt; continue }
-      if (e.date > last) unbilled += e.amt
-      else if (e.date > prev) statement += e.amt
+      if (e.kind === 'payment') { if (e.date >= last) paidSince -= e.amt; continue }
+      if (e.date >= last) unbilled += e.amt
+      else if (e.date >= prev) { statement += e.amt; if (e.date >= lagFrom && e.kind === 'charge') lateSpend += e.amt }
     }
     statement = Math.max(0, statement)
-    const billedDue = Math.max(0, statement - paidSince)
+    let billedDue = Math.max(0, statement - paidSince)
+    // Spends from the last few days before the statement date often post after it and land on the next
+    // statement. When the bill was paid and what's left is no more than those spends, they moved: show them as
+    // unbilled instead of an overdue balance.
+    // ponytail: fixed 3-day lag guess; a per-card "statement amount" field would make this exact.
+    if (paidSince > 0 && billedDue > 0 && billedDue <= lateSpend) { unbilled += billedDue; billedDue = 0 }
     // Unbilled is exactly the card's spend since the statement. Payments only settle the billed amount: a payment
     // bigger than the logged statement usually means spends missing from the log, not money paid ahead.
     unbilled = Math.max(0, unbilled)
@@ -142,9 +159,9 @@ export function cardStatus(db, crypto, today = new Date().toISOString().slice(0,
       statement_amount: r2(statement), paid_since_statement: r2(paidSince),
       billed_due: r2(billedDue), unbilled: r2(unbilled), outstanding: r2(outstanding), status,
       // Everything since the last statement period began, newest first: the statement's spends and this cycle's.
-      transactions: ev.filter(e => e.date > prev).reverse().slice(0, 100).map(e => ({
+      transactions: ev.filter(e => e.date >= prev).reverse().slice(0, 100).map(e => ({
         date: e.date, amount: r2(Math.abs(e.amt)), kind: e.kind, description: e.desc ?? '', mode: e.mode ?? null,
-        category: e.category ?? null, period: e.kind === 'payment' ? 'payment' : e.date > last ? 'unbilled' : 'statement',
+        category: e.category ?? null, period: e.kind === 'payment' ? 'payment' : e.date >= last ? 'unbilled' : 'statement',
       })),
     }
   })

@@ -83,9 +83,13 @@ fun LedgerScreen(contentPadding: PaddingValues) {
         return
     }
     var months by remember { mutableStateOf(emptyList<String>()) }
-    var month by remember { mutableStateOf<String?>(monthKeyNow()) }
-    var category by remember { mutableStateOf<String?>(null) }
-    var mode by remember { mutableStateOf<String?>(null) }
+    // Multi-select filters: empty = all. Sent to the server joined by "|".
+    var pickedMonths by remember { mutableStateOf(listOf(monthKeyNow())) }
+    var cats by remember { mutableStateOf(emptyList<String>()) }
+    var modes by remember { mutableStateOf(emptyList<String>()) }
+    val month = pickedMonths.joinToString("|").ifEmpty { null }
+    val category = cats.joinToString("|").ifEmpty { null }
+    val mode = modes.joinToString("|").ifEmpty { null }
     var query by remember { mutableStateOf("") }
     var rows by remember { mutableStateOf<List<LedgerRow>?>(null) }
     var total by remember { mutableIntStateOf(0) }
@@ -104,7 +108,8 @@ fun LedgerScreen(contentPadding: PaddingValues) {
         months = runCatching { Api.get<List<String>>("/analytics/available-months") }.getOrDefault(months)
         balances = runCatching { Api.get<LedgerPage>("/expenses", "with_balance" to 1, "page" to 1, "limit" to 1).rows.firstOrNull() }.getOrNull() ?: balances
     }
-    LaunchedEffect(month, version) { summary = month?.let { m -> runCatching { Api.get<Summary>("/analytics/summary/$m") }.getOrNull() } ?: summary }
+    // Category totals are per month: shown only when exactly one month is picked.
+    LaunchedEffect(month, version) { summary = pickedMonths.singleOrNull()?.let { m -> runCatching { Api.get<Summary>("/analytics/summary/$m") }.getOrNull() ?: summary } }
     var loadedFor by remember { mutableStateOf<List<String?>?>(null) }
     LaunchedEffect(month, category, mode, query, version) {
         val filters = listOf(month, category, mode, query)
@@ -154,17 +159,17 @@ fun LedgerScreen(contentPadding: PaddingValues) {
                 item { SearchField(query) { query = it } }
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterMenu(month?.let { fmtMonthKey(it) } ?: "All months", listOf<String?>(null) + months, { it?.let(::fmtMonthKey) ?: "All months" }, { month = it }, Modifier.weight(1f))
-                        FilterMenu(category ?: "Category", listOf<String?>(null) + Vocab.current?.expense?.map { it.label }.orEmpty(), { it ?: "All categories" }, { category = it }, Modifier.weight(1f))
-                        FilterMenu(mode ?: "Mode", listOf<String?>(null) + Vocab.current?.modes.orEmpty(), { it ?: "All modes" }, { mode = it }, Modifier.weight(1f))
+                        FilterMenu("All months", months, ::fmtMonthKey, pickedMonths, { pickedMonths = it }, Modifier.weight(1f))
+                        FilterMenu("All categories", Vocab.current?.expense?.map { it.label }.orEmpty(), { it }, cats, { cats = it }, Modifier.weight(1f))
+                        FilterMenu("All modes", Vocab.current?.modes.orEmpty(), { it }, modes, { modes = it }, Modifier.weight(1f))
                     }
                 }
                 val breakdown = summary?.categoryBreakdown.orEmpty().filter { it.value > 0 }
                 if (breakdown.isNotEmpty()) item {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(breakdown.take(12), key = { it.category }) { c ->
-                            GlassChip("${c.category}  ${fmtINRCompact(c.value)}", selected = category == c.category,
-                                onClick = { category = if (category == c.category) null else c.category },
+                            GlassChip("${c.category}  ${fmtINRCompact(c.value)}", selected = c.category in cats,
+                                onClick = { cats = if (c.category in cats) cats - c.category else cats + c.category },
                                 leading = { CategoryIcon(c.category, 24.dp) })
                         }
                     }
@@ -240,8 +245,10 @@ private fun SearchField(value: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-private fun <T> FilterMenu(label: String, options: List<T>, display: (T) -> String, onPick: (T) -> Unit, modifier: Modifier) {
+private fun FilterMenu(allLabel: String, options: List<String>, display: (String) -> String, picked: List<String>,
+                       onChange: (List<String>) -> Unit, modifier: Modifier) {
     var open by remember { mutableStateOf(false) }
+    val label = picked.firstOrNull()?.let { display(it) + if (picked.size > 1) " +${picked.size - 1}" else "" } ?: allLabel
     Box(modifier) {
         Row(Modifier.fillMaxWidth().height(Dim.chip + 4.dp).glass(RoundedCornerShape(Dim.radiusSm), elevation = 3.dp).pressable({ open = true })
             .padding(start = 14.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -249,7 +256,11 @@ private fun <T> FilterMenu(label: String, options: List<T>, display: (T) -> Stri
             AnimatedIcon(Glyph.ChevronDown, 14.dp, p.text2, replayKey = open)
         }
         DropdownMenu(open, { open = false }, containerColor = p.surface) {
-            options.forEach { o -> DropdownMenuItem({ Text(display(o), maxLines = 1) }, { onPick(o); open = false }) }
+            // Stays open so several can be ticked; "All …" clears the picks.
+            @Composable fun item(text: String, sel: Boolean, go: () -> Unit) = DropdownMenuItem({ Text(text, maxLines = 1) }, go,
+                trailingIcon = { if (sel) Text("✓", color = p.accent) })
+            item(allLabel, picked.isEmpty()) { onChange(emptyList()); open = false }
+            options.forEach { o -> item(display(o), o in picked) { onChange(if (o in picked) picked - o else picked + o) } }
         }
     }
 }
@@ -302,16 +313,17 @@ private fun ago(at: Long): String {
 /** Total card dues with the next due date; tapping opens the per-card view. */
 @Composable
 private fun DuesTile(cards: List<com.paisaa.tracker.data.CardDue>, onOpen: () -> Unit) {
+    // Headline = everything owed on the cards (bank's "total outstanding"); the line below says what's due next.
+    val owed = cards.sumOf { it.outstanding }
     val due = cards.sumOf { it.billedDue }
-    val unbilled = cards.sumOf { it.unbilled }
     val next = cards.filter { it.status != "paid" }.minByOrNull { it.dueDate }
     val late = cards.any { it.status == "overdue" }
     Row(Modifier.fillMaxWidth().glass(RoundedCornerShape(Dim.radiusSm)).pressable(onOpen).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("Credit card dues", fontSize = 12.sp, color = p.text2, fontWeight = FontWeight.SemiBold)
-            Text(fmtINR(due), fontFamily = fonts.mono, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = if (late) p.danger else p.text)
-            Text((next?.let { "${it.label} due ${fmtDate(it.dueDate)}" } ?: "Nothing due") + if (unbilled > 0) " · ${fmtINR(unbilled)} unbilled" else "",
+            Text(fmtINR(owed), fontFamily = fonts.mono, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = if (late) p.danger else p.text)
+            Text((if (due > 0) "${fmtINR(due)} · " else "") + (next?.let { "${it.label} due ${fmtDate(it.dueDate)}" } ?: "Nothing due"),
                 fontSize = 12.sp, color = p.text2)
         }
         AnimatedIcon(Glyph.ChevronRight, 20.dp, p.text2)

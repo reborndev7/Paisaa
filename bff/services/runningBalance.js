@@ -389,8 +389,7 @@ export function fetchExpensesWithBalance(db, { monthKey, category, mode, q, page
   }
 
   let visible = stamped
-  if (category) visible = visible.filter(r => r.category === category)
-  if (mode)     visible = visible.filter(r => r.payment_mode === mode)
+  visible = applyListFilters(visible, { category, mode })
   if (q) {
     const needle = String(q).toLowerCase()
     visible = visible.filter(r => (r.description || '').toLowerCase().includes(needle))
@@ -408,6 +407,14 @@ export function fetchExpensesWithBalance(db, { monthKey, category, mode, q, page
   return { rows, total, page, limit }
 }
 
+/** Ledger filters: category/mode/months are each a list (any match); empty or missing = no filter. */
+export const filterList = v => (v == null ? [] : [].concat(v).flatMap(x => String(x).split('|'))).filter(Boolean)
+function applyListFilters(rows, { months, category, mode }) {
+  const m = filterList(months), c = filterList(category), p = filterList(mode)
+  return rows.filter(r => (!m.length || m.includes(r.date?.slice(0, 7)))
+    && (!c.length || c.includes(r.category)) && (!p.length || p.includes(r.payment_mode)))
+}
+
 function getPrevMonthKey(mk) {
   const [y, m] = mk.split('-').map(Number)
   if (m === 1) return `${y - 1}-12`
@@ -419,7 +426,7 @@ function getPrevMonthKey(mk) {
  * bank balance that carries over correctly across month boundaries.
  * Credit-mode spends don't reduce bankBal; CC bill repayments do.
  */
-export function fetchAllWithBalance(db, { category, mode, q, page = 1, limit = 50, crypto, includeIncome = false }) {
+export function fetchAllWithBalance(db, { months: monthFilter, category, mode, q, page = 1, limit = 50, crypto, includeIncome = false }) {
   useCards(db)
   const months = db.prepare(`
     SELECT DISTINCT month_key FROM (
@@ -544,8 +551,7 @@ export function fetchAllWithBalance(db, { category, mode, q, page = 1, limit = 5
   }
 
   let visible = allStamped
-  if (category) visible = visible.filter(r => r.category === category)
-  if (mode)     visible = visible.filter(r => r.payment_mode === mode)
+  visible = applyListFilters(visible, { months: monthFilter, category, mode })
   if (q) {
     const needle = String(q).toLowerCase()
     visible = visible.filter(r => (r.description || '').toLowerCase().includes(needle))

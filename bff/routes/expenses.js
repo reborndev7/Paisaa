@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { validate, expenseSchema } from '../middleware/validate.js'
 import { sanitizeBody } from '../middleware/security.js'
-import { fetchExpensesWithBalance, fetchAllWithBalance } from '../services/runningBalance.js'
+import { fetchExpensesWithBalance, fetchAllWithBalance, filterList } from '../services/runningBalance.js'
 import { applyInvest, reverseInvest } from '../services/investRouting.js'
 
 const ENCRYPTED_FIELDS = ['description']
@@ -11,7 +11,11 @@ export function expensesRouter() {
 
   r.get('/', (req, res) => {
     const db = req.db
-    const { month, category, mode, q, page = 1, limit = 50, with_balance, include_income } = req.query
+    const { q, page = 1, limit = 50, with_balance, include_income } = req.query
+    // Each filter may hold several values joined by "|" (multi-select in the ledger).
+    const months = filterList(req.query.month), cats = filterList(req.query.category), modes = filterList(req.query.mode)
+    const month = months.length === 1 ? months[0] : undefined
+    const category = cats.length ? cats : undefined, mode = modes.length ? modes : undefined
     const includeIncome = include_income === '1'
 
     if (with_balance === '1' && month) {
@@ -33,7 +37,7 @@ export function expensesRouter() {
     if (with_balance === '1' && !month) {
       try {
         const data = fetchAllWithBalance(db, {
-          category, mode, q,
+          months, category, mode, q,
           page: parseInt(page),
           limit: parseInt(limit),
           crypto: req.crypto,
@@ -52,9 +56,11 @@ export function expensesRouter() {
       LEFT JOIN loans l ON l.linked_expense_id = e.id AND l.settled = 0
       WHERE 1=1`
     const params = []
-    if (month)    { sql += ' AND e.month_key = ?';    params.push(month) }
-    if (category) { sql += ' AND e.category = ?';     params.push(category) }
-    if (mode)     { sql += ' AND e.payment_mode = ?'; params.push(mode) }
+    const inList = (col, vals) => vals.length ? ` AND ${col} IN (${vals.map(() => '?').join(',')})` : ''
+    const where = inList('month_key', months) + inList('category', cats) + inList('payment_mode', modes)
+    const whereParams = [...months, ...cats, ...modes]
+    sql += where.replaceAll(' AND ', ' AND e.')
+    params.push(...whereParams)
     sql += ' ORDER BY e.date DESC, e.id DESC LIMIT ? OFFSET ?'
     params.push(parseInt(limit), (parseInt(page) - 1) * parseInt(limit))
 
@@ -75,15 +81,7 @@ export function expensesRouter() {
       // q is filtered in-memory (encrypted descriptions); count = filtered results
       total = rows.length
     } else {
-      const countSql = 'SELECT COUNT(*) as n FROM expenses WHERE 1=1'
-        + (month    ? ' AND month_key = ?'    : '')
-        + (category ? ' AND category = ?'     : '')
-        + (mode     ? ' AND payment_mode = ?' : '')
-      const countParams = []
-      if (month)    countParams.push(month)
-      if (category) countParams.push(category)
-      if (mode)     countParams.push(mode)
-      total = db.prepare(countSql).get(...countParams).n
+      total = db.prepare('SELECT COUNT(*) as n FROM expenses WHERE 1=1' + where).get(...whereParams).n
     }
     res.json({ rows, total, page: parseInt(page), limit: parseInt(limit) })
   })
