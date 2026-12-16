@@ -13,7 +13,8 @@
  *   statement  = net spend in [previous cycle end, last cycle end): a spend dated on the cycle's last day posts
  *                after the cut and lands on the next bill
  *   billed due = statement - payments since the last statement date
- *   unbilled   = net spend since the last statement date, less anything paid beyond the statement
+ *   unbilled   = net spend since the last statement date (payments never reduce it)
+ *   outstanding = statement + unbilled - payments since the last statement date
  */
 
 export const BILL_CATEGORY = 'Credit Card Bill'
@@ -140,10 +141,10 @@ export function cardStatus(db, crypto, today = new Date().toISOString().slice(0,
     }
     statement = Math.max(0, statement)
     const billedDue = Math.max(0, statement - paidSince)
-    // Money paid beyond the statement is paid ahead: it comes off this cycle's spend.
+    // Like the bank: unbilled is the cycle's spend, and money paid beyond the statement comes off the outstanding.
     // ponytail: assumes the logged statement is complete; spends missing from the log make it look paid ahead.
-    unbilled = Math.max(0, unbilled - Math.max(0, paidSince - statement))
-    const outstanding = billedDue + unbilled
+    unbilled = Math.max(0, unbilled)
+    const outstanding = Math.max(0, statement + unbilled - paidSince)
     const daysToDue = Math.round((Date.parse(due) - Date.parse(today)) / 86_400_000)
     const status = billedDue <= 0 ? 'paid' : daysToDue < 0 ? 'overdue' : daysToDue <= 5 ? 'due_soon' : 'due'
     return {

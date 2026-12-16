@@ -97,7 +97,7 @@ function CardPanel({ c }) {
         <Fact label="Last statement" value={fmtINR(c.statement_amount)} sub={shortDate(c.last_statement_date)} />
         <Fact label="Paid since" value={fmtINR(c.paid_since_statement)} sub="towards it" />
         <Fact label="Unbilled so far" value={fmtINR(c.unbilled)} sub={`Next statement ${shortDate(c.next_statement_date)}`} />
-        <Fact label="Total owed" value={fmtINR(c.outstanding)} sub="statement + unbilled" />
+        <Fact label="Total owed" value={fmtINR(c.outstanding)} sub="after payments" />
       </div>
 
       {groups.length === 0

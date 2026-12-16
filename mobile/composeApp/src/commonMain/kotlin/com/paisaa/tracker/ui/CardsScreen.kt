@@ -107,7 +107,7 @@ private fun CardPanel(c: CardDue) {
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Fact("Paid since", fmtINR(c.paidSince), "towards it", Modifier.weight(1f))
-            Fact("Total owed", fmtINR(c.outstanding), "statement + unbilled", Modifier.weight(1f))
+            Fact("Total owed", fmtINR(c.outstanding), "after payments", Modifier.weight(1f))
         }
         val groups = listOf(
             "This cycle, not billed yet" to c.transactions.filter { it.period == "unbilled" },
