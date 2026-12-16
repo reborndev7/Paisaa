@@ -147,7 +147,7 @@ data class LedgerRow(
 }
 
 @Serializable
-data class LedgerPage(val rows: List<LedgerRow> = emptyList(), val total: Int = 0)
+data class LedgerPage(val rows: List<LedgerRow> = emptyList(), val total: Int = 0, val balances: LedgerRow? = null)
 
 fun JsonElement?.truthy(): Boolean =
     (this as? JsonPrimitive)?.let { it.booleanOrNull ?: it.doubleOrNull?.let { n -> n != 0.0 } ?: (it.content == "1") } ?: false

@@ -106,7 +106,7 @@ fun LedgerScreen(contentPadding: PaddingValues) {
     LaunchedEffect(Unit) { Vocab.load(); Settings.load() }
     LaunchedEffect(version) {
         months = runCatching { Api.get<List<String>>("/analytics/available-months") }.getOrDefault(months)
-        balances = runCatching { Api.get<LedgerPage>("/expenses", "with_balance" to 1, "page" to 1, "limit" to 1).rows.firstOrNull() }.getOrNull() ?: balances
+        balances = runCatching { Api.get<LedgerPage>("/expenses", "with_balance" to 1, "page" to 1, "limit" to 1).let { it.balances ?: it.rows.firstOrNull() } }.getOrNull() ?: balances
     }
     // Category totals are per month: shown only when exactly one month is picked.
     LaunchedEffect(month, version) { summary = pickedMonths.singleOrNull()?.let { m -> runCatching { Api.get<Summary>("/analytics/summary/$m") }.getOrNull() ?: summary } }
@@ -295,7 +295,7 @@ private fun ReviewCard() {
                     FitText(listOfNotNull(t.bank, t.account?.let { a -> "··$a" }, t.mode, ago(it.at)).joinToString("  ·  "), metaStyle())
                 }
                 GlassIconButton(Glyph.Close, { ReviewQueue.remove(it.key) }, Modifier.padding(end = 8.dp), contentDescription = "Dismiss")
-                Box(Modifier.size(48.dp).liquidAccent().pressable({ ReviewQueue.remove(it.key); PendingTxn.value = t }), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(48.dp).liquidAccent().pressable({ ReviewQueue.consume(t, it.at); PendingTxn.value = t }), contentAlignment = Alignment.Center) {
                     AnimatedIcon(Glyph.Add, 20.dp, androidx.compose.ui.graphics.Color.White)
                 }
             }

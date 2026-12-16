@@ -64,3 +64,13 @@ test('a bill paid only on the card side counts as a payment, not a refund', () =
   const b = card(d, 'b')
   assert.deepEqual([b.statement_amount, b.billed_due, b.outstanding], [3000, 0, 700])
 })
+
+test('paying more than the statement comes off the unbilled spend', () => {
+  const d = db([
+    ['2026-11-01', 1000, 'Card B', 'Food', 'x', null],
+    ['2026-12-01', 3000, 'Card B', 'Food', 'x', null],
+    ['2026-12-05', 2500, 'UPI', 'Credit Card Bill', 'Credit Card Bill - Card B', 'b'],
+  ])
+  const b = card(d, 'b')
+  assert.deepEqual([b.billed_due, b.unbilled, b.outstanding, b.status], [0, 1500, 1500, 'paid'])
+})
