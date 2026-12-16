@@ -78,7 +78,7 @@ actual object PaymentDetect {
                 PaisaaTheme {
                     PaymentPopupCard(txn,
                         onAdd = {
-                            ReviewQueue.remove(key)
+                            ReviewQueue.consume(txn)
                             dismiss(wm)
                             c.startActivity(Intent(c, MainActivity::class.java)
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -123,7 +123,7 @@ class SmsReceiver : BroadcastReceiver() {
         Telephony.Sms.Intents.getMessagesFromIntent(intent).groupBy { it.originatingAddress.orEmpty() }.forEach { (sender, parts) ->
             val txn = parseBankSms(parts.joinToString("") { it.messageBody.orEmpty() }, sender) ?: return@forEach
             val key = txn.ref ?: "${txn.amount}|${txn.account}|${parts.first().timestampMillis / 60_000}"
-            if (PaymentDetect.seen(key)) return@forEach
+            if (PaymentDetect.seen(key) || ReviewQueue.consumed(txn)) return@forEach
             ReviewQueue.add(key, txn)   // stays in Ledger → To review until added or dismissed
             PaymentDetect.show(context, txn, key)
         }

@@ -13,6 +13,7 @@ import com.paisaa.tracker.ui.PaymentPopupCard
 import com.paisaa.tracker.ui.ResumeTick
 import com.paisaa.tracker.data.EmailAlerts
 import com.paisaa.tracker.data.PendingTxn
+import com.paisaa.tracker.data.ReviewQueue
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.snapshotFlow
@@ -196,7 +197,7 @@ private fun MainShell(user: User) {
             Box(Modifier.align(Alignment.TopCenter).padding(top = top)) {
                 androidx.compose.runtime.key(id) {
                     PaymentPopupCard(txn,
-                        onAdd = { PendingTxn.value = txn; scope.launch { EmailAlerts.done(id) } },
+                        onAdd = { ReviewQueue.consume(txn); PendingTxn.value = txn; scope.launch { EmailAlerts.done(id); EmailAlerts.refresh() } },
                         onIgnore = { scope.launch { EmailAlerts.done(id) } })
                 }
             }

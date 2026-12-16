@@ -566,5 +566,6 @@ export function fetchAllWithBalance(db, { months: monthFilter, category, mode, q
   const start = (page - 1) * limit
   const rows  = visible.slice(start, start + limit)
 
-  return { rows, total, page, limit }
+  // Live balances after every row, income included: the latest expense row misses income logged after it.
+  return { rows, total, page, limit, balances: { account_bal: bankBal, sbi_bal: sbiBal } }
 }

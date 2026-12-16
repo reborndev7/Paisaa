@@ -110,8 +110,11 @@ object EmailAlerts {
 
     suspend fun refresh() {
         val alerts = runCatching { Api.get<List<InboxAlert>>("/alerts") }.getOrNull() ?: return
-        val parsed = alerts.mapNotNull { a -> parseBankSms(a.text)?.let { a.id to it } }
-        // Not a payment (promo, statement summary): clear it so it isn't fetched again.
+        val parsed = alerts.mapNotNull { a -> parseBankSms(a.text)?.let { a to it } }
+            // Already added from its SMS copy: not a new payment.
+            .filterNot { (a, t) -> ReviewQueue.consumed(t, runCatching { kotlinx.datetime.Instant.parse(a.receivedAt).toEpochMilliseconds() }.getOrElse { kotlinx.datetime.Clock.System.now().toEpochMilliseconds() }) }
+            .map { (a, t) -> a.id to t }
+        // Not a payment (promo, statement summary), or already added: clear it so it isn't fetched again.
         alerts.filter { a -> parsed.none { it.first == a.id } }.forEach { done(it.id) }
         queue = parsed
     }

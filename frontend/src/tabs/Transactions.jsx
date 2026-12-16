@@ -375,7 +375,7 @@ export default function Transactions({ setPage: setAppPage }) {
   const [bankBal, setBankBal] = useState({ primary: null, secondary: null })
   const loadBankBalances = () => {
     get('/expenses', { with_balance: 1, page: 1, limit: 1 }).then(d => {
-      const row = (d?.rows ?? [])[0] ?? {}
+      const row = d?.balances ?? (d?.rows ?? [])[0] ?? {}
       setBankBal({ primary: row.account_bal ?? null, secondary: row.sbi_bal ?? null })
     }).catch(() => {})
   }

@@ -87,6 +87,24 @@ object ReviewQueue {
     fun add(key: String, txn: DetectedTxn) { if (items.none { it.key == key }) store((listOf(Item(key, txn)) + items).take(MAX)) }
     fun remove(key: String) = store(items.filterNot { it.key == key })
     fun clear() = store(emptyList())
+
+    // One payment often arrives twice (SMS + email alert, or two SMS with different refs). Once a copy is added,
+    // drop the others, including copies that arrive later. Same amount and direction within 2 h = same (SMS and
+    // email name the account differently). ponytail: two real same-amount payments within 2 h prompt once.
+    private const val DONE = "detect_added"
+    private const val WINDOW_MS = 2 * 60 * 60 * 1000L
+    private fun fp(t: DetectedTxn) = "${t.amount}|${t.credit}"
+    private fun added() = Platform.getPref(DONE)?.split(',').orEmpty().mapNotNull { e ->
+        e.substringAfterLast('@').toLongOrNull()?.let { e.substringBeforeLast('@') to it } }
+
+    fun consumed(t: DetectedTxn, at: Long = Clock.System.now().toEpochMilliseconds()) =
+        added().any { (f, w) -> f == fp(t) && kotlin.math.abs(w - at) < WINDOW_MS }
+
+    /** The user is adding [t] (seen at [at]): forget every queued copy of it. */
+    fun consume(t: DetectedTxn, at: Long = Clock.System.now().toEpochMilliseconds()) {
+        Platform.setPref(DONE, (listOf("${fp(t)}@$at") + added().map { "${it.first}@${it.second}" }).take(20).joinToString(","))
+        store(items.filterNot { fp(it.txn) == fp(t) && kotlin.math.abs(it.at - at) < WINDOW_MS })
+    }
 }
 
 /**
